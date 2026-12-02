@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('../../src/ui/node_modules/typescript');
 const { updateVersions } = require('./share-versions.cjs');
-const [oldPath, plazaPath, hostPath, mockPath, historyPath, versionsPath, oldDir, newDir, client, season] = process.argv.slice(2);
+const [oldPath, plazaPath, hostPath, mockPath, historyPath, versionsPath, oldDir, newDir, client, season, date] = process.argv.slice(2);
 const read = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const old = read(oldPath), current = read(plazaPath), history = read(historyPath);
 const source = path.resolve(__dirname, '../../src/ui/src/lib/share.ts');
@@ -18,7 +18,7 @@ new Function('exports', 'require', js)(codec, name => {
 const prev = codec.fingerprint(old), next = codec.fingerprint(current);
 const hex = prev.toString(16).padStart(4, '0');
 const currentHex = next.toString(16).padStart(4, '0');
-updateVersions(versionsPath, currentHex, client, season, oldDir, newDir);
+updateVersions(versionsPath, currentHex, client, season, oldDir, newDir, date);
 if (!read(versionsPath).versions.at(-1).fingerprints.includes(currentHex))
   throw Error('当前目录指纹不在最新游戏版本记录中：' + currentHex);
 if (prev !== next && !history[hex]) {

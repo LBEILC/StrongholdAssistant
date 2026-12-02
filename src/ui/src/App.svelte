@@ -22,6 +22,7 @@
   import Toast from './components/Toast.svelte'
   import ChangelogSheet from './components/ChangelogSheet.svelte'
   import WhatsNew from './components/WhatsNew.svelte'
+  import GameVersionNew from './components/GameVersionNew.svelte'
   import PlazaPasswordGate from './components/PlazaPasswordGate.svelte'
   import Tooltip from './components/Tooltip.svelte'
   import { api, reportUiError } from './lib/api'
@@ -223,7 +224,7 @@
 {/snippet}
 <ContextMenu />
 <Tooltip />
-{#if app.phase !== 'boot'}<WhatsNew />{/if}
+{#if app.phase !== 'boot'}<WhatsNew /><GameVersionNew />{/if}
 <!-- 阵容广场账号还没密码：先设密码（v0.9.2） -->
 <PlazaPasswordGate />
 

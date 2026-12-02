@@ -2,6 +2,7 @@
 import { api } from './api'
 import { shareText } from './share'
 import { unseenNotes } from './changelog'
+import { unseenGameVersion } from './game-versions'
 import { plaza } from './plaza.svelte'
 import { cloud } from './sync.svelte'
 import { untrack } from 'svelte'
@@ -71,6 +72,8 @@ export class AppState {
   tab = $state<Tab>((location.hash.slice(1) as Tab) || 'match')
   /** 顶栏追踪的「N 项」点进图鉴时置 true，图鉴页打开「追踪中」后清掉（v1.2.7） */
   codexTracked = $state(false)
+  /** 从「本版改动」弹窗点进来：图鉴切到「版本」 */
+  codexVersion = $state(false)
   lineupView = $state<LineupView>('target')
   /** 详情是一叠面板（SA-14）：面板里点干员、盟约、装备压一层，关闭只关最上面一层 */
   detailStack = $state<Detail[]>([])
@@ -125,6 +128,8 @@ export class AppState {
   changelogOpen = $state(false)
   /** 更新后第一次打开要弹的「这一版有什么新东西」 */
   whatsNew = $state(unseenNotes(appInfo.version))
+  /** 换了游戏版本后第一次打开要弹的「本版改动」（434），排在 whatsNew 后面 */
+  gameNews = $state(unseenGameVersion())
   /** 底部轻提示，几秒后自动消失；bad = 操作失败 */
   toast = $state<{ text: string; bad?: boolean } | null>(null)
   private toastTimer = 0

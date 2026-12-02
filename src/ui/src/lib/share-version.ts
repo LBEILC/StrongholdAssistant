@@ -10,6 +10,13 @@ import log from './share-versions.json'
 
 /** 一名干员从旧到新的变化（效果是普通状态的特质说明，多条用「；」连起来） */
 export type Change<T> = { name: string; from: T; to: T }
+export type FieldChange = { label: string; from: string; to: string }
+export type CatalogDiff = {
+  added: string[]
+  removed: string[]
+  changed: { name: string; fields: FieldChange[] }[]
+}
+export type CovenantTier = { condition: string; text: string }
 export type GameVersionChanges = {
   /** 进池 */
   added: string[]
@@ -20,19 +27,26 @@ export type GameVersionChanges = {
   /** 盟约归属变了（核心 + 附加，按游戏里的顺序） */
   covenant: Change<string[]>[]
   /** 盟约本身的效果数值或说明改了 */
-  covenants: { id: string; name: string }[]
+  covenants: { id: string; name: string; from: CovenantTier[]; to: CovenantTier[] }[]
+  tier: Change<number>[]
+  equipment: CatalogDiff
+  strategies: CatalogDiff
+  bosses: CatalogDiff
+  enemies: CatalogDiff
 }
-export type GameVersion = { client: string; season: string; fingerprints: string[]; changes?: GameVersionChanges }
+export type GameVersion = { client: string; season: string; date: string; fingerprints: string[]; changes?: GameVersionChanges }
 
 const versions: GameVersion[] = log.versions
 
 /** 当前数据的游戏版本 */
 export const currentGameVersion = versions[versions.length - 1].client
 
-/** 指纹对应的游戏版本；不在记录里（更早的赛季）返回 null */
+/** 指纹对应的最近游戏版本；不在记录里（更早的赛季）返回 null */
 export function gameVersionOf(fp: number) {
   const hex = fp.toString(16).padStart(4, '0')
-  return versions.find((v) => v.fingerprints.includes(hex))?.client ?? null
+  for (let i = versions.length - 1; i >= 0; i--)
+    if (versions[i].fingerprints.includes(hex)) return versions[i].client
+  return null
 }
 
 /** 导入提示：这份阵容在 from 版本之后受影响的内容，只列阵容里用到的；同版本或没有受影响的返回 null */

@@ -13,11 +13,13 @@
   import { roster } from '../lib/roster.svelte'
   import { fly } from 'svelte/transition'
   import { cubicOut } from 'svelte/easing'
+  import VersionLog from '../components/VersionLog.svelte'
+  import { gameVersions } from '../lib/game-versions'
 
 
   // 图鉴：干员 / 装备网格，筛选常驻展开；点卡片在底部面板看详情（不靠悬停）。
   // 策略只有名字、发起者和一句效果，做成列表直接看全，本局策略排最前
-  type Kind = 'operator' | 'equipment' | 'strategy' | 'boss' | 'bounty'
+  type Kind = 'operator' | 'equipment' | 'strategy' | 'boss' | 'bounty' | 'version'
   let kind = $state<Kind>('operator')
   const kinds: { id: Kind; label: string; count: number }[] = [
     { id: 'operator', label: '干员', count: app.catalog.operators.length },
@@ -25,6 +27,8 @@
     { id: 'strategy', label: '策略', count: app.catalog.strategies.length },
     { id: 'boss', label: '首领', count: app.catalog.bosses.length },
     { id: 'bounty', label: '悬赏', count: (app.catalog.bounties ?? []).length },
+    // 游戏版本改动（434）：数的是记了改动的版本
+    { id: 'version', label: '版本', count: gameVersions.filter((v) => v.changes).length },
   ]
   // 首领：本局首领排最前；血量显示本局模式的，没读到模式时显示规程等级 1
   const bosses = $derived(
@@ -72,6 +76,11 @@
     app.codexTracked = false
     kind = 'operator'
     onlyTracked = true
+  })
+  $effect(() => {
+    if (!app.codexVersion) return
+    app.codexVersion = false
+    kind = 'version'
   })
   let onlyFocus = $state(false)
   let hideBanned = $state(false)
@@ -140,6 +149,7 @@
   <!-- 只让类型切换和搜索吸顶，筛选条件随页面滚走，免得占掉半屏 -->
   <div class="top" bind:clientHeight={topH}>
     <Seg items={kinds} value={kind} onchange={pick} height={26} />
+    {#if kind !== 'version'}
     <div class="search">
       <span class="si"><Icon name="search" size={15} /></span>
       <input bind:value={q} placeholder={kind === 'operator' ? '搜索干员' : kind === 'equipment' ? '搜索装备' : kind === 'boss' ? '搜索首领' : kind === 'bounty' ? '搜索悬赏或敌人' : '搜索策略、发起者或效果'} />
@@ -147,10 +157,13 @@
         <button class="clear" onclick={() => { q = ''; tiers = []; bonds = []; timings = []; onlyTracked = false; onlyFocus = false; hideBanned = false; onlyIncomplete = false; cat = null; bKind = null; bCoin = null }}>清除筛选</button>
       {/if}
     </div>
+    {/if}
   </div>
   {#key kind}
   <div in:fly={{ x: 24 * dir, duration: 220, easing: cubicOut }}>
-  {#if kind === 'strategy'}
+  {#if kind === 'version'}
+    <VersionLog />
+  {:else if kind === 'strategy'}
     <!-- 仿游戏「策略报告」：上面详情（默认本局策略），下面按泛用型 / 盟约型分组排头像 -->
     <div class="strats" style:--sticky-top="{topH}px"><StrategyGrid {q} current={app.match.strategyId} /></div>
   {:else if kind === 'boss'}

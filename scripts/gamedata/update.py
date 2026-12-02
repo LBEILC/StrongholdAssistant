@@ -16,7 +16,7 @@ from assets import review as review_assets
 from manual import review as review_manual
 from generate import Tables, generate_core, save
 from report import catalog_report, operator_report
-from source import fetch, read
+from source import client_date, fetch, read
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
@@ -75,7 +75,7 @@ def generate(stage, old, new):
     return conflicts
 
 
-def export(stage, details, client, season):
+def export(stage, details, client, season, date):
     ui = ROOT / "src/ui"
     if not (ui / "node_modules/typescript/package.json").exists():
         run("npm.cmd", "ci", "--prefix", ui, "--no-audit", "--no-fund")
@@ -93,7 +93,7 @@ def export(stage, details, client, season):
     copy(ROOT / SHARE_VERSIONS, stage / SHARE_VERSIONS)
     details.append(run("node", SCRIPTS / "gamedata/share.cjs", ROOT / PLAZA, plaza,
                        host_file, stage / MOCK, stage / HISTORY, stage / SHARE_VERSIONS,
-                       ROOT / "data", stage / "data", client, season))
+                       ROOT / "data", stage / "data", client, season, date))
 
 
 def tests(stage, target):
@@ -233,7 +233,9 @@ def update(args, output):
                 with step("导出广场、同步预览、验证历史分享码"):
                     client_file = source / "client.txt"
                     client = "" if args.source and not client_file.is_file() else client_file.read_text().strip()
-                    export(stage, details, client, season)
+                    latest = read(ROOT / SHARE_VERSIONS)["versions"][-1]
+                    date = client_date(source, sha, client) if client and client != latest["client"] else latest["date"]
+                    export(stage, details, client, season, date)
                 with step("目录关系与森空岛解析测试"):
                     details.append(tests(stage, stage / "test-bin"))
                 if not args.source:

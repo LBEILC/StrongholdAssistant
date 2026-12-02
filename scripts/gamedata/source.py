@@ -3,6 +3,7 @@ import json
 import re
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 from urllib.request import urlopen
@@ -11,6 +12,7 @@ API = "https://api.github.com/repos/Kengxxiao/ArknightsGameData"
 RAW = "https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData"
 TABLES = ("activity_table", "character_table", "skill_table", "range_table", "uniequip_table",
           "handbook_team_table", "battle_equip_table", "skin_table", "enemy_handbook_table", "char_patch_table")
+CLIENT = re.compile(r"\bClient:\s*(\d+\.\d+\.\d+)\b")
 
 
 def read(path):
@@ -24,6 +26,37 @@ def current(activity):
     version = max((v for v in seasons[act] if re.fullmatch(r"V\d+(?:_\d+)*", v)),
                   key=lambda v: tuple(map(int, v[1:].split("_"))))
     return act, version
+
+
+def client_date(source, sha, client):
+    record = source / "date.txt"
+    if record.is_file():
+        return record.read_text().strip()
+    # 更新器可能跳过同客户端的几次热更新，沿国服版本表找到这个客户端第一次出现的提交。
+    page = 1
+    first = None
+    while True:
+        url = f"{API}/commits?sha={sha}&path=zh_CN/gamedata/excel/data_version.txt&per_page=30&page={page}"
+        with urlopen(url, timeout=60) as response:
+            commits = json.load(response)
+        for item in commits:
+            commit = item["commit"]
+            version = CLIENT.search(commit["message"].partition("\n")[0])
+            if not version:
+                continue
+            if version[1] != client:
+                break
+            first = commit["committer"]["date"]
+        else:
+            if len(commits) == 30:
+                page += 1
+                continue
+        break
+    if first is None:
+        raise ValueError(f"未在上游版本表提交中找到客户端 {client}")
+    date = datetime.fromisoformat(first.replace("Z", "+00:00")).astimezone(timezone(timedelta(hours=8))).date().isoformat()
+    record.write_text(date + "\n", encoding="ascii")
+    return date
 
 
 def fetch(cache, commit, *, with_client=False):
@@ -41,7 +74,7 @@ def fetch(cache, commit, *, with_client=False):
             metadata = json.load(response)
         sha = metadata["sha"]
         title = metadata["commit"]["message"].partition("\n")[0]
-        match = re.search(r"\bClient:\s*(\d+\.\d+\.\d+)\b", title)
+        match = CLIENT.search(title)
         if match:
             client = match[1]
         elif with_client:
