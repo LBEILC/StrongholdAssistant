@@ -911,6 +911,11 @@ export interface Settings {
   focusCovenants: CovenantId[]
   focusOperators: string[]
   /**
+   * 置顶的阵容（v1.3.14，任务 435）：Lineup.id 列表，先置顶的在前。「我的阵容」里置顶的排在最前、卡上有图钉。
+   * 旧设置文件没有这一项时宿主补空数组；删阵容时界面自己把 id 移掉，宿主不校验 id 是否存在。进备份（合并时取并集），不进云同步
+   */
+  pinnedLineups: string[]
+  /**
    * 收起 / 展开的全局快捷键（v0.7.0，默认 'Alt+S'；原定 Alt+Q 在用户电脑上被别的软件占用）。写法：修饰键按 Ctrl、Alt、Shift、Win 的顺序，再接主键，用 + 连接，
    * 如 'Ctrl+Shift+F2'；'' 为关闭。只能经 setHotkey 改，saveSettings 里改了这一项宿主忽略。
    * v0.7.2 起允许单键（不带修饰键，如 'Tab'、'D'、'F2'、'`'）：单键不注册系统热键（那样别的程序里就按不出这个键了），
@@ -1073,6 +1078,41 @@ export interface BackupSummary {
   lineups: number
   focusCovenants: number
   focusOperators: number
+  /** 我的错题本条数（436）；更早版本导出的备份没有这一项，按 0 */
+  tips: number
+}
+
+// ── Tips 与我的错题本（436，设计见 docs/specs/436-可共享Tips与错题本.md）──
+
+/** 类别：pitfall 踩坑，trick 技巧 */
+export type TipKind = 'pitfall' | 'trick'
+export type TipTargetKind = 'operator' | 'equipment' | 'covenant' | 'boss' | 'enemy' | 'strategy'
+/** 一条 Tip 挂在什么上：干员、装备用名字（和阵容里一样），盟约、首领、敌人、策略用 id */
+export interface TipTarget {
+  kind: TipTargetKind
+  id: string
+}
+
+/**
+ * 本机错题本里的一条（436）。宿主原样存在数据文件夹 tips.json（数组），不解读字段；
+ * 登录并打开云同步时由界面跟着账号同步（CloudTip）。
+ */
+export interface MyTip {
+  /** 本机生成的随机 id（32 位十六进制，同阵容） */
+  id: string
+  kind: TipKind
+  /** 纯文本 1～300 字，可以换行 */
+  text: string
+  /** 0～3 个，空数组是「通用」 */
+  targets: TipTarget[]
+  /** 写下或最近一次「按当前版本确认」时的游戏客户端版本（如 '2.8.01'） */
+  gameVersion: string
+  createdAt: string
+  updatedAt: string
+  /** 共享到广场后，广场那条的 Tip.id；没共享或取消共享后没有 */
+  sharedId?: string
+  /** 自己标了「已修复 / 已过时」 */
+  fixed?: boolean
 }
 
 /**
@@ -1664,6 +1704,13 @@ export interface Api {
    */
   putLineups(lineups: Lineup[], removed: string[]): Promise<Lineup[]>
   deleteLineup(id: string): Promise<void>
+  /** 我的错题本（436），新的在前（按 updatedAt） */
+  tips(): Promise<MyTip[]>
+  /** 新建（id 为空串，宿主生成 id、createdAt）或覆盖保存；updatedAt 改成现在，返回保存后的 */
+  saveTip(t: MyTip): Promise<MyTip>
+  /** 云同步写入：按 id 原样写入或新建（保留传进来的 id 和 updatedAt），再删掉 removed 里的 id；返回全部。只有同步逻辑用 */
+  putTips(tips: MyTip[], removed: string[]): Promise<MyTip[]>
+  deleteTip(id: string): Promise<void>
   session(): Promise<Session>
   saveSession(s: Session): Promise<void>
   settings(): Promise<Settings>

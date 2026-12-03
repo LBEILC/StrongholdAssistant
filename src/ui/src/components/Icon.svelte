@@ -32,6 +32,7 @@
   import folder from 'remixicon/icons/Document/folder-open-line.svg?raw'
   import pin from 'remixicon/icons/Map/pushpin-line.svg?raw'
   import pinFill from 'remixicon/icons/Map/pushpin-fill.svg?raw'
+  import multiSelect from 'remixicon/icons/System/checkbox-multiple-line.svg?raw'
   import heart from 'remixicon/icons/Health & Medical/heart-3-line.svg?raw'
   import heartFill from 'remixicon/icons/Health & Medical/heart-3-fill.svg?raw'
   import share from 'remixicon/icons/System/share-forward-line.svg?raw'
@@ -58,8 +59,13 @@
   import skip from 'remixicon/icons/Media/skip-forward-line.svg?raw'
   import warn from 'remixicon/icons/System/error-warning-line.svg?raw'
   import robot from 'remixicon/icons/User & Faces/robot-2-line.svg?raw'
+  import thumb from 'remixicon/icons/System/thumb-up-line.svg?raw'
+  import thumbFill from 'remixicon/icons/System/thumb-up-fill.svg?raw'
+  import more from 'remixicon/icons/System/more-line.svg?raw'
+  import bulb from 'remixicon/icons/Others/lightbulb-line.svg?raw'
+  import book from 'remixicon/icons/Document/book-marked-line.svg?raw'
 
-  const icons = { settings, cloud, cloudOff, subtract, close, refresh, search, grid, focus, add, star, starFill, check, arrowRight, arrowLeft, arrowDown, arrowUp, contractLeft, expandRight, pencil, trash, lock, lockFill, forbid, magic, scan, stop, heart, heartFill, pin, pinFill, download, upload, folder, share, paste, cut, copy, selectAll, chat, flag, reply, workbench, sidebar, history, chart, eye, eyeOff, bell, award, maximize, restore, play, pause, repeat, skip, warn, robot }
+  const icons = { settings, cloud, cloudOff, subtract, close, refresh, search, grid, focus, add, star, starFill, check, arrowRight, arrowLeft, arrowDown, arrowUp, contractLeft, expandRight, pencil, trash, lock, lockFill, forbid, magic, scan, stop, heart, heartFill, pin, pinFill, multiSelect, download, upload, folder, share, paste, cut, copy, selectAll, chat, flag, reply, workbench, sidebar, history, chart, eye, eyeOff, bell, award, maximize, restore, play, pause, repeat, skip, warn, robot, thumb, thumbFill, more, bulb, book }
   export type IconName = keyof typeof icons
 </script>
 

@@ -20,7 +20,7 @@ let serial = 0
 before(async () => {
  mf = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response() } }', d1Databases: ['DB'], compatibilityDate: '2025-10-11' })
  db = await mf.getD1Database('DB')
- for (const file of ['0001_init.sql', '0002_password.sql', '0003_comments_reports.sql', '0004_sync_favorites_income.sql', '0005_server_privacy.sql', '0006_notices.sql', '0007_admin_stats.sql', '0008_traffic.sql', '0009_ratings.sql', '0010_read_optimization.sql']) {
+ for (const file of ['0001_init.sql', '0002_password.sql', '0003_comments_reports.sql', '0004_sync_favorites_income.sql', '0005_server_privacy.sql', '0006_notices.sql', '0007_admin_stats.sql', '0008_traffic.sql', '0009_ratings.sql', '0010_read_optimization.sql', '0011_tips.sql']) {
   const sql = await readFile('migrations/' + file, 'utf8')
   // D1 exec 按行分语句；保留触发器整体，迁移一次执行。
   await db.exec(sql.replace(/\r?\n/g, ' '))
@@ -53,7 +53,7 @@ before(async () => {
  }
 })
 beforeEach(async () => {
- await db.batch(['ratings', 'rating_usage', 'notice_actors', 'notices', 'favorites', 'cloud_lineups', 'cloud_prefs', 'sync_usage', 'income_reports', 'income_samples', 'income_summary', 'reports', 'report_usage', 'comments', 'likes', 'imports', 'posts', 'sessions', 'login_codes', 'password_attempts', 'users'].map(t => db.prepare('DELETE FROM ' + t)))
+ await db.batch(['tip_likes', 'tip_favorites', 'tip_outdated', 'tip_usage', 'tips', 'cloud_tips', 'ratings', 'rating_usage', 'notice_actors', 'notices', 'favorites', 'cloud_lineups', 'cloud_prefs', 'sync_usage', 'sync_clocks', 'income_reports', 'income_samples', 'income_summary', 'reports', 'report_usage', 'comments', 'likes', 'imports', 'posts', 'sessions', 'login_codes', 'password_attempts', 'users'].map(t => db.prepare('DELETE FROM ' + t)))
  await db.prepare('UPDATE stats_cache SET data=NULL,updated_at=0 WHERE id=1').run()
  mails.clear()
 })
@@ -1318,7 +1318,7 @@ test('115 看板权限、累计、北京时间趋势与旧记录', async t => {
  const started = performance.now()
  const result = await ok('/api/admin/stats', { headers })
  t.diagnostic(`看板请求耗时 ${(performance.now() - started).toFixed(1)} ms（本地 D1）`)
- assert.deepEqual(result.totals, { users: 4, posts: 2, likes: 3, imports: 3, comments: 2, favorites: 2, cloudSync: 3, openReports: 1 })
+ assert.deepEqual(result.totals, { users: 4, posts: 2, tips: 0, likes: 3, imports: 3, comments: 2, favorites: 2, cloudSync: 3, openReports: 1 })
  assert.equal(result.totals.openReports, (await ok('/api/admin/reports', { headers })).openCount)
  assert.equal(result.at, now)
  for (const [key, today] of Object.entries({ users: 3, posts: 2, likes: 2, imports: 2, comments: 2, incomeGames: 1 })) {
@@ -1655,4 +1655,123 @@ test('260 统计共享缓存、并发重算与五分钟过期', async t => {
  assert.equal(expired.totals.users, first.totals.users + 1)
  assert.equal(expired.at, new Date(time).toISOString())
  assert.equal((await db.prepare('SELECT n FROM stats_refresh_test').first()).n, 2)
+})
+
+const createTip = (u, body) => ok('/api/tips', { method: 'POST', token: u.token, body })
+const tipWrite = (u, id, action, method = 'POST', body) =>
+ request('/api/tips/' + id + (action ? '/' + action : ''), { method, token: u.token, body })
+
+test('436 发布与搜索、分页、过时排序、作者确认和通知', async () => {
+ const owner = await login('技巧作者'), a = await login(), b = await login(), c = await login(null)
+ const boss = { kind: 'boss', id: catalog.bosses[0].id }, enemy = { kind: 'enemy', id: catalog.enemies[0].id }
+ const body = { kind: 'pitfall', text: '  AOE\n第二行  ', targets: [boss, enemy], gameVersion: 'obsolete' }
+ const invalid = data => request('/api/tips', { method: 'POST', token: owner.token, body: { ...body, ...data } })
+ assert.equal((await invalid({ text: '加微信' })).data.error, 'blocked_words')
+ assert.equal((await invalid({ targets: [boss, boss] })).data.error, 'bad_target')
+ assert.equal((await invalid({ targets: [{ kind: 'enemy', id: 'missing' }] })).data.error, 'bad_target')
+ const first = await createTip(owner, body), other = await createTip(b, { kind: 'trick', text: '通用经验', targets: [] })
+ assert.equal(first.gameVersion, currentGameVersion)
+ assert.equal(first.text, 'AOE\n第二行')
+ assert.deepEqual(first.targets, [boss, enemy])
+ assert.equal(first.mine, true)
+ assert.equal((await invalid({})).data.error, 'rate_limited')
+ const query = new URLSearchParams({ target: 'enemy:' + enemy.id, kind: 'pitfall', q: 'aoe 技巧作者 ' + boss.id })
+ assert.deepEqual((await ok('/api/tips?' + query)).tips.map(t => t.id), [first.id])
+ assert.equal((await tipWrite(a, first.id, '', 'PATCH', { text: '别人的' })).status, 403)
+ const text = '正文' + '🌟'.repeat(65)
+ const edited = (await tipWrite(owner, first.id, '', 'PATCH', { text })).data
+ assert.equal(edited.mine, true)
+ assert.equal(edited.author.id, owner.me.id)
+ assert.ok(edited.updatedAt > first.updatedAt)
+ assert.deepEqual((await tipWrite(a, first.id, 'like')).data, { likes: 1, liked: true })
+ await tipWrite(b, first.id, 'like')
+ await tipWrite(b, first.id, 'like')
+ await tipWrite(c, first.id, 'favorite')
+ const notices = (await inbox(owner)).notices
+ const likes = notices.find(n => n.kind === 'tip_like')
+ assert.equal(likes.actorCount, 2)
+ assert.equal(likes.post, null)
+ assert.equal(likes.tip.text, [...text].slice(0, 60).join(''))
+ assert.equal(notices.find(n => n.kind === 'tip_favorite').actors[0].nickname, '')
+ assert.equal((await ok('/api/tips?favorite=1', { token: c.token })).tips[0].favorited, true)
+ assert.equal((await ok('/api/tips?limit=1')).tips[0].id, first.id)
+ assert.equal((await tipWrite(owner, first.id, 'outdated')).data.error, 'own_tip')
+ for (const [i, user] of [a, b, c].entries()) {
+  assert.deepEqual((await tipWrite(user, first.id, 'outdated')).data, { outdated: i + 1, outdatedMine: true, stale: i === 2 })
+ }
+ const page = await ok('/api/tips?limit=1')
+ assert.equal(page.tips[0].id, other.id)
+ assert.equal((await ok('/api/tips?limit=1&cursor=' + encodeURIComponent(page.cursor))).tips[0].id, first.id)
+ const confirmed = (await tipWrite(owner, first.id, '', 'PATCH', { confirm: true })).data
+ assert.equal(confirmed.outdated, 0)
+ assert.equal(confirmed.stale, false)
+ assert.equal(confirmed.updatedAt, edited.updatedAt)
+ assert.ok(confirmed.confirmedAt > edited.confirmedAt)
+ const anon = await request('/api/public/tips', { token: owner.token })
+ assert.equal(anon.headers.get('Cache-Control'), 'public, max-age=0, s-maxage=120')
+ assert.equal(anon.data.tips[0].mine, false)
+ assert.equal((await request('/api/public/tips?favorite=1')).status, 400)
+ assert.equal((await tipWrite(a, first.id, 'outdated')).data.outdated, 1)
+ assert.equal((await tipWrite(owner, first.id, '', 'PATCH', { fixed: true })).data.stale, true)
+})
+
+test('436 举报、后台下架与恢复、删除清理互动', async () => {
+ const author = await login(), actor = await login(), headers = await access('admin@example.com')
+ const tip = await createTip(author, { text: '版本经验', targets: [], kind: 'trick' })
+ const path = '/api/tips/' + tip.id
+ await tipWrite(actor, tip.id, 'favorite')
+ await tipWrite(actor, tip.id, 'like')
+ await tipWrite(actor, tip.id, 'outdated')
+ assert.equal((await reportTarget(actor, 'tip', tip.id, 'broken')).data.error, 'bad_reason')
+ assert.equal((await reportTarget(actor, 'tip', tip.id)).status, 204)
+ const report = (await ok('/api/admin/reports', { headers })).reports[0]
+ assert.equal(report.post, null)
+ assert.equal(report.tip.id, tip.id)
+ assert.equal(report.tip.authorEmailMasked, author.me.emailMasked)
+ assert.equal((await resolve(headers, 'tip', tip.id, 'hide')).status, 204)
+ assert.equal((await request(path)).status, 404)
+ assert.equal((await ok(path, { token: author.token })).hidden, true)
+ assert.deepEqual((await ok('/api/tips?favorite=1', { token: actor.token })).tips, [])
+ assert.equal((await ok('/api/admin/tips?status=hidden', { headers })).tips[0].id, tip.id)
+ assert.equal((await request('/api/admin/tips/' + tip.id, { method: 'PATCH', headers, body: { status: 'visible' } })).status, 204)
+ assert.equal((await ok('/api/admin/stats', { headers })).totals.tips, 1)
+ assert.equal((await tipWrite(author, tip.id, '', 'DELETE')).status, 204)
+ assert.equal((await request(path, { token: author.token })).status, 404)
+ assert.deepEqual((await inbox(author)).notices.map(n => n.kind), ['tip_hidden'])
+ assert.equal((await ok('/api/admin/reports?status=resolved', { headers })).reports.length, 0)
+ for (const table of ['tip_likes', 'tip_favorites', 'tip_outdated'])
+  assert.equal(await db.prepare('SELECT COUNT(*) FROM ' + table).first('COUNT(*)'), 0)
+})
+
+test('436 错题本云同步往返、冲突和墓碑，封号与注销', async () => {
+ const author = await login(), actor = await login(), headers = await access('admin@example.com')
+ const tip = await createTip(author, { text: '共享', targets: [], kind: 'pitfall' })
+ const mine = { id: 'local', kind: tip.kind, text: tip.text, targets: [], gameVersion: tip.gameVersion,
+  createdAt: tip.createdAt, updatedAt: tip.updatedAt, sharedId: tip.id, fixed: true }
+ const record = { id: mine.id, data: mine, updatedAt: mine.updatedAt, deleted: false }
+ const sync = (tips, since = null) => ok('/api/sync', { method: 'POST', token: author.token, body: { lineups: [], tips, since } })
+ assert.deepEqual((await sync([record])).tips, [])
+ const pulled = await sync([])
+ assert.deepEqual(pulled.tips, [record])
+ const older = { ...record, updatedAt: '2001-01-01T00:00:00.000Z' }
+ assert.deepEqual((await sync([older], pulled.now)).tipConflicts, [record])
+ const tomb = { ...record, data: null, deleted: true }
+ await sync([tomb], pulled.now)
+ assert.deepEqual((await sync([], pulled.now)).tips, [tomb])
+ assert.deepEqual((await sync([])).tips, [])
+ const parallel = await Promise.all(['one', 'two'].map(id => sync([{ ...record, id, data: { ...mine, id } }], pulled.now)))
+ assert.notEqual(parallel[0].now, parallel[1].now)
+ const earlier = parallel[0].now < parallel[1].now ? 0 : 1
+ assert.deepEqual((await sync([], parallel[earlier].now)).tips.map(t => t.id), [earlier === 0 ? 'two' : 'one'])
+ const ban = banned => request('/api/admin/users/' + author.me.id, { method: 'PATCH', headers, body: { banned } })
+ await ban(true)
+ assert.equal((await request('/api/tips/' + tip.id, { token: actor.token })).status, 404)
+ assert.equal((await ok('/api/admin/tips?status=hidden', { headers })).tips[0].id, tip.id)
+ await ban(false)
+ await db.prepare('UPDATE login_codes SET created_at=? WHERE email=?').bind('2020-01-01T00:00:00.000Z', author.email).run()
+ const code = await codeFor(author.email)
+ const fresh = await ok('/api/auth/verify', { method: 'POST', body: { email: author.email, code } })
+ assert.equal((await request('/api/me', { method: 'DELETE', token: fresh.token })).status, 204)
+ for (const table of ['tips', 'cloud_tips', 'tip_usage'])
+  assert.equal(await db.prepare('SELECT COUNT(*) FROM ' + table).first('COUNT(*)'), 0)
 })

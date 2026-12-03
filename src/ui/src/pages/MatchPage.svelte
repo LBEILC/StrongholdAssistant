@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BossTip from '../components/BossTip.svelte'
   import { slide } from 'svelte/transition'
   import { cubicOut } from 'svelte/easing'
   import { app } from '../lib/state.svelte'
@@ -507,6 +508,7 @@
           </span>
           <span class="more term">Detail<Icon name="arrowRight" size={12} /></span>
         </button>
+        <BossTip bossId={boss.id} />
       {/if}
       {#each m.enemyTypes as code (code)}
         {@const t = app.catalog.enemyTypes.find((x) => x.code === code)!}

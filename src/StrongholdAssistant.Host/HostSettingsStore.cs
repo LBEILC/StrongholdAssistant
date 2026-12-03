@@ -95,6 +95,7 @@ public sealed class HostSettingsStore(string path)
             CollapseMode = json["collapseMode"]?.GetValue<string>() ?? "strip",
             FocusCovenants = json["focusCovenants"]?.Deserialize<string[]>() ?? [],
             FocusOperators = json["focusOperators"]?.Deserialize<string[]>() ?? [],
+            PinnedLineups = json["pinnedLineups"]?.Deserialize<string[]>() ?? [],
             OperatorDefaults = json["operatorDefaults"]?.Deserialize<Dictionary<string, OperatorDefaults>>(HostApi.JsonOptions) ?? []
         };
         ValidateSides(settings);

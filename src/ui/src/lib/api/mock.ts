@@ -1,6 +1,6 @@
 // 原型用的假后端：数据取自参考项目的当期数据表，本局信息仿照 TestData/info-ingame-1920x1080.png。
 // 禁用推算是粗略的假实现，只为让界面能走通；真实逻辑在参考项目的 BanScreenAnalyzer。
-import type { Api, BanGroup, ControlJob, ControlMode, GameAction, BoardView, Catalog, CollectionMatch, CovenantGoal, Economy, EmulatorInstance, FieldState, PlacementPlan, Income, Lineup, MatchInfo, MatchRecord, Roster, RosterOperator, RosterScanStatus, RoundEnemies, RoundEnemy, RoundEnemyOptions, ScanStatus, Session, StrategyAdvice, AdaptAdvice, Settings, UpdateStatus } from './types'
+import type { Api, BanGroup, ControlJob, ControlMode, GameAction, BoardView, Catalog, CollectionMatch, CovenantGoal, Economy, EmulatorInstance, FieldState, PlacementPlan, Income, Lineup, MatchInfo, MatchRecord, MyTip, Roster, RosterOperator, RosterScanStatus, RoundEnemies, RoundEnemy, RoundEnemyOptions, ScanStatus, Session, StrategyAdvice, AdaptAdvice, Settings, UpdateStatus } from './types'
 import raw from '../mock/catalog.json'
 import boardData from '../mock/board.json'
 import bossBoards from '../mock/boss-boards.json'
@@ -255,6 +255,10 @@ let lineups: Lineup[] = [
   build('l-lethania', '莱塔尼亚 · 叠层', [{ id: 'lethania', level: 1 }, { id: 'visi', level: 1 }]),
   build('l-sargon', '萨尔贡 · 流沙', [{ id: 'sargon', level: 1 }], '后期补伊比利亚'),
 ]
+// 样例（435）：游戏 2.8.01 更新前保存的旧阵容，一套名单里有已出池的乌有、矩，方便看「管理」的快捷勾选
+lineups.push({ ...build('l-yan-old', '炎 · 旧版速攻', [{ id: 'yan', level: 1 }]), updatedAt: '2026-11-20T12:00:00Z' })
+lineups[4].members.push({ name: '乌有' }, { name: '矩' })
+lineups[2].updatedAt = '2026-11-25T08:00:00Z'
 // 样例：目标阵容带两件装备，另外单独追踪一件
 lineups[0].equipment = catalog.equipment.filter((e) => e.tier >= 4).slice(0, 2).map((e) => e.name)
 lineups[0].strategyId = catalog.strategies[0].id
@@ -271,6 +275,29 @@ const low = catalog.operators.filter((o) => o.tier <= 2 && (hasCov(o, 'siracusa'
 lineups[0].stages = [
   { name: '', fromRound: 1, toRound: 3, goals: [{ id: 'siracusa', level: 1 }], members: low.slice(0, 5).map((o) => ({ name: o.name })), equipment: [] },
   { name: '过渡', fromRound: 4, toRound: 8, goals: [{ id: 'siracusa', level: 1 }, { id: 'stead', level: 1 }], members: [...low.slice(3, 7), ...lineups[0].members.slice(2, 5)].map((m) => ({ name: m.name })), equipment: [] },
+]
+
+// 我的错题本（436）假数据：一条共享过的（广场假数据里 id t-1）、一条仅自己的旧版本
+let myTips: MyTip[] = [
+  {
+    id: 'mt1',
+    kind: 'pitfall',
+    text: '塔露拉带双模机械臂触发不了侵蚀损伤，别给她带。',
+    targets: [{ kind: 'operator', id: '塔露拉' }, { kind: 'equipment', id: '双模机械臂' }],
+    gameVersion: '2.8.01',
+    createdAt: '2026-12-02T10:00:00.000Z',
+    updatedAt: '2026-12-02T10:00:00.000Z',
+    sharedId: 't-1',
+  },
+  {
+    id: 'mt2',
+    kind: 'trick',
+    text: '昆图斯的盐晶会优先砸最前排，主力往后挪一格再开打。\n自己记一下，还没在多人里试过。',
+    targets: [{ kind: 'boss', id: 'enemy_1521_dslily' }],
+    gameVersion: '2.7.91',
+    createdAt: '2026-11-28T10:00:00.000Z',
+    updatedAt: '2026-11-28T10:00:00.000Z',
+  },
 ]
 
 let session: Session = {
@@ -322,6 +349,7 @@ let settings: Settings = {
   hideFromTaskbar: false,
   focusCovenants: ['sargon', 'visi'],
   focusOperators: autoBanned().slice(0, 2),
+  pinnedLineups: [],
   toggleHotkey: 'Alt+S',
   refreshKey: 'D',
   runAsAdmin: true,
@@ -752,6 +780,21 @@ export const mockApi: Api = {
   deleteLineup: async (id) => {
     lineups.splice(lineups.findIndex((x) => x.id === id), 1)
   },
+  tips: () => wait(structuredClone(myTips)),
+  saveTip: async (t) => {
+    const now = new Date().toISOString()
+    const saved: MyTip = { ...structuredClone(t), id: t.id || crypto.randomUUID().replace(/-/g, ''), createdAt: t.createdAt || now, updatedAt: now }
+    myTips = [saved, ...myTips.filter((x) => x.id !== saved.id)]
+    return wait(structuredClone(saved), 120)
+  },
+  putTips: async (put, removed) => {
+    for (const t of put) myTips = [structuredClone(t), ...myTips.filter((x) => x.id !== t.id)]
+    myTips = myTips.filter((x) => !removed.includes(x.id)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    return wait(structuredClone(myTips), 60)
+  },
+  deleteTip: async (id) => {
+    myTips = myTips.filter((x) => x.id !== id)
+  },
   putLineups: async (put, removed) => {
     for (const l of put) {
       const i = lineups.findIndex((x) => x.id === l.id)
@@ -853,7 +896,7 @@ export const mockApi: Api = {
     ]),
   exportData: () => wait(String.raw`C:\Users\你\Desktop\高效雅雅-备份-2026-11-11.json`, 300),
   pickBackup: () =>
-    wait({ token: 'mock', summary: { appVersion: '0.2.0', exportedAt: new Date(Date.now() - 3 * 86400_000).toISOString(), lineups: 6, focusCovenants: 2, focusOperators: 4 } }, 300),
+    wait({ token: 'mock', summary: { appVersion: '0.2.0', exportedAt: new Date(Date.now() - 3 * 86400_000).toISOString(), lineups: 6, focusCovenants: 2, focusOperators: 4, tips: 3 } }, 300),
   importData: () => wait(undefined, 400),
   // 假数据：每次检查都发现 0.4.3，方便看界面。更新源选 Mirror酱 时：CDK 填 bad 算 CDK 错误，填别的算有效
   checkUpdate: async () => {

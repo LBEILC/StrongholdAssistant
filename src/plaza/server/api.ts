@@ -6,6 +6,7 @@ import { posts, publicPosts } from './posts'
 import { comments } from './comments'
 import { report } from './reports'
 import { ratings } from './ratings'
+import { tips } from './tips'
 import { notices } from './notices'
 import { sync } from './sync'
 import { incomeTable, reportIncome } from './income'
@@ -29,6 +30,7 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   else if (/^\/api\/posts\/[^/]+\/comments$/.test(url.pathname) || /^\/api\/comments\/[^/]+$/.test(url.pathname)) response = await comments(ctx, url.pathname)
   else if (url.pathname === '/api/notices' || url.pathname.startsWith('/api/notices/')) response = await notices(ctx, url.pathname)
   else if (url.pathname === '/api/public/ratings' || url.pathname === '/api/ratings' || url.pathname.startsWith('/api/ratings/')) response = await ratings(ctx, url.pathname)
+  else if (url.pathname === '/api/public/tips' || url.pathname === '/api/tips' || url.pathname.startsWith('/api/tips/')) response = await tips(ctx, url.pathname)
   else if (url.pathname === '/api/reports' && request.method === 'POST') response = await report(ctx)
   else if (url.pathname === '/api/sync' && request.method === 'POST') response = await sync(ctx)
   else if (url.pathname === '/api/income' && request.method === 'POST') response = await reportIncome(ctx)

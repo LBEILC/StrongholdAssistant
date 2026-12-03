@@ -200,6 +200,7 @@ export function lineupMenu(l: Lineup): Omit<MenuState, 'x' | 'y'> {
       { label: '发布到广场', icon: 'upload', run: () => (plaza.publishing = $state.snapshot(l) as Lineup) },
       { label: '用这套阵容更新我的默认', icon: 'magic', run: () => app.defaultsFromLineup(l) },
       isT ? { label: '取消目标', icon: 'close', run: () => app.setTarget(null) } : { label: '设为目标', icon: 'focus', run: () => app.setTarget(l.id) },
+      { label: '置顶', icon: 'pin', on: app.pinned.has(l.id), run: () => app.setPinned([l.id], !app.pinned.has(l.id)) },
       'sep',
       { label: '删除', icon: 'trash', tone: 'danger', confirm: '再点一次删除', run: () => app.deleteLineup(l.id) },
     ],

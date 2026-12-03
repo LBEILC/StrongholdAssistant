@@ -23,6 +23,7 @@ export async function stats({ env }: Context) {
  const totals = `${cte} SELECT
   (SELECT COUNT(*) FROM active_users) AS users,
   (SELECT COUNT(*) FROM counted_posts) AS posts,
+  (SELECT COUNT(*) FROM tips WHERE status<>'deleted') AS tips,
   (SELECT COUNT(*) FROM (${sources.imports})) AS imports,
   (SELECT COUNT(*) FROM (${sources.likes})) AS likes,
   (SELECT COUNT(*) FROM (${sources.comments})) AS comments,
@@ -41,7 +42,7 @@ export async function stats({ env }: Context) {
  // 过期判断与聚合在同一条 UPDATE 中，跨实例并发也只重算一次。
  const rowsJson = (sql: string, keys: string[]) => `(SELECT json_group_array(json_object(${keys.map(key => `'${key}',${key}`).join(',')})) FROM (${sql}))`
  const queries = [
-  rowsJson(totals, ['users', 'posts', 'imports', 'likes', 'comments', 'favorites', 'cloudSync', 'openReports']),
+  rowsJson(totals, ['users', 'posts', 'tips', 'imports', 'likes', 'comments', 'favorites', 'cloudSync', 'openReports']),
   ...dailyKeys.map(key => rowsJson(`${cte} SELECT date(created_at,'+8 hours') AS date,COUNT(*) AS count
    FROM (${sources[key]}) WHERE created_at>=?2 AND created_at<?3 GROUP BY date(created_at,'+8 hours')`, ['date', 'count'])),
   rowsJson(`SELECT (SELECT date(MIN(created_at),'+8 hours') FROM likes) AS likes,

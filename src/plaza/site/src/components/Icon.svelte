@@ -25,8 +25,14 @@
   import bell from 'remixicon/icons/Media/notification-3-line.svg?raw'
   import award from 'remixicon/icons/Business/award-line.svg?raw'
   import search from 'remixicon/icons/System/search-line.svg?raw'
+  import thumb from 'remixicon/icons/System/thumb-up-line.svg?raw'
+  import thumbFill from 'remixicon/icons/System/thumb-up-fill.svg?raw'
+  import history from 'remixicon/icons/System/history-line.svg?raw'
+  import bulb from 'remixicon/icons/Others/lightbulb-line.svg?raw'
+  import warn from 'remixicon/icons/System/error-warning-line.svg?raw'
+  import plus from 'remixicon/icons/System/add-line.svg?raw'
 
-  const icons = { heart, heartFill, download, copy, check, close, user, star, starLine, arrowLeft, mail, shield, trash, pencil, eyeOff, eye, forbid, github, external, chat, flag, reply, bell, award, search }
+  const icons = { heart, heartFill, download, copy, check, close, user, star, starLine, arrowLeft, mail, shield, trash, pencil, eyeOff, eye, forbid, github, external, chat, flag, reply, bell, award, search, thumb, thumbFill, history, bulb, warn, plus }
   export type IconName = keyof typeof icons
 </script>
 

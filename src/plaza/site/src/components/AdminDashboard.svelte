@@ -36,6 +36,7 @@
       { label: '点赞', value: stats.totals.likes, today: last(stats.daily.likes) },
       { label: '评论', value: stats.totals.comments, today: last(stats.daily.comments) },
       { label: '收藏', value: stats.totals.favorites, today: null },
+      { label: 'Tips', value: stats.totals.tips ?? 0, today: null },
       { label: '打开云同步', value: stats.totals.cloudSync, today: null },
     ],
   )
@@ -55,7 +56,7 @@
     const rnd = (k: number, from = 0) => days.map((date, i) => ({ date, count: i < from ? null : Math.round(Math.max(0, k * (0.4 + Math.sin(i / 3) * 0.3 + i / 40) + Math.random() * k * 0.5)) }))
     const rank = (k: number) => Array.from({ length: 10 }, (_, i) => ({ post: { id: 'demo-' + i, name: ['叙拉古速攻', '莱塔尼亚法术流', '卡西米尔骑士', '萨尔贡续航', '雷姆必拓爆破', '维多利亚阵地', '乌萨斯铁卫', '东国快攻', '炎国均衡', '拉特兰射手'][i], author: ['能天使', '史尔特尔', '临光', '星熊', '推进之王', '陈', '凯尔希', '银灰', '阿米娅', '德克萨斯'][i] }, count: Math.round(k / (i + 1)) }))
     return {
-      totals: { users: 1286, posts: 342, imports: 9821, likes: 2210, comments: 486, favorites: 731, cloudSync: 214, openReports: 3 },
+      totals: { users: 1286, posts: 342, imports: 9821, likes: 2210, comments: 486, favorites: 731, cloudSync: 214, openReports: 3, tips: 57 },
       daily: { users: rnd(12), posts: rnd(5), imports: rnd(80, 29), likes: rnd(30, 29), comments: rnd(8), incomeGames: rnd(60) },
       topImported: rank(120),
       topLiked: rank(40),

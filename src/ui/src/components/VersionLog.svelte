@@ -1,7 +1,13 @@
+<script module lang="ts">
+  import { gameVersions } from '../lib/game-versions'
+  // 哪几张版本卡展开放在模块里：切走顶栏标签页再回来还是原样（SA-31）
+  let open = $state<Record<string, boolean>>({ [gameVersions[0].client]: true })
+</script>
+
 <script lang="ts">
   import { app } from '../lib/state.svelte'
   import { asset } from '../lib/assets'
-  import { CATALOGS, gameVersions, opChanges, summary, diffCount, plain } from '../lib/game-versions'
+  import { CATALOGS, opChanges, summary, diffCount, plain } from '../lib/game-versions'
   import type { CovenantTier, FieldChange } from '../lib/share-version'
   import BondIcon from './BondIcon.svelte'
   import GameText from './GameText.svelte'
@@ -10,7 +16,6 @@
 
   // 图鉴「版本」（434）：每个游戏版本一张卡，新的在前、最新的默认展开。
   // 改动一律「旧 → 新」：短的（数值、档位）同一行，长的（效果文字）上下两行，新文字里变了的数字高亮
-  let open = $state<Record<string, boolean>>({ [gameVersions[0].client]: true })
   const covs = (list: string[]) => list.join(' · ') || '无'
   const short = (f: FieldChange) => f.from.length + f.to.length <= 24 && !/\n/.test(f.from + f.to)
   /** 盟约只列变了的那几档 */

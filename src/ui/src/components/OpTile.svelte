@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app } from '../lib/state.svelte'
-  import { asset, ROMAN } from '../lib/assets'
+  import { asset } from '../lib/assets'
   import Icon from './Icon.svelte'
   import TierBadge from './TierBadge.svelte'
   import { openMenu, operatorMenu } from '../lib/menu.svelte'
@@ -36,7 +36,7 @@
   const focus = $derived(app.focusOps.has(name))
 </script>
 
-<button class="tile" class:owned class:dim class:banned class:banlook={banned && banLook} class:focus style:--s="{size}px" style:--c="var(--tier-{op.tier})" {onclick} oncontextmenu={oncontext ?? (menu ? (e) => openMenu(e, operatorMenu(name)) : undefined)} title="{name} · {ROMAN[op.tier]} 阶{banned ? ' · 本局禁用' : ''}">
+<button class="tile" class:owned class:dim class:banned class:banlook={banned && banLook} class:focus style:--s="{size}px" style:--c="var(--tier-{op.tier})" {onclick} oncontextmenu={oncontext ?? (menu ? (e) => openMenu(e, operatorMenu(name)) : undefined)} title={app.opTip(name, transform)}>
   <span class="pic">
     <img class="av" src={asset.operator(name)} alt="" loading="lazy" />
     {#if owned}<span class="check"><Icon name="check" size={11} /></span>{/if}

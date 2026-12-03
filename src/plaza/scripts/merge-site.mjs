@@ -25,6 +25,6 @@ if (clashes.length) throw new Error('官网和广场有同名但内容不同的�
 cpSync(site, plaza, { recursive: true })
 
 // 广场的前端路由（router.svelte.ts）；/api 归 Functions，不用写
-const routes = ['/plaza/*', '/p/*', '/new', '/me', '/login', '/privacy', '/admin', '/admin/*', '/rate']
+const routes = ['/plaza/*', '/p/*', '/new', '/me', '/login', '/privacy', '/admin', '/admin/*', '/rate', '/tips']
 writeFileSync(join(plaza, '_redirects'), routes.map((r) => `${r} /plaza 200`).join('\n') + '\n')
 console.log('已合并官网：plaza.html + 官网 ' + readdirSync(site).length + ' 项，_redirects ' + routes.length + ' 条')

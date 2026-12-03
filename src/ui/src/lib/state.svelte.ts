@@ -1,10 +1,12 @@
 // 界面状态：从 api 取数据，派生出各页要用的视图
+import { ROMAN } from './assets'
 import { api } from './api'
 import { shareText } from './share'
 import { unseenNotes } from './changelog'
 import { unseenGameVersion } from './game-versions'
 import { plaza } from './plaza.svelte'
 import { cloud } from './sync.svelte'
+import { tips } from './tips.svelte'
 import { untrack } from 'svelte'
 import { currentStage, stageView, editStage } from './stages'
 import { ELITE_COVENANT, fillDefaults, defaultsFromLineup } from './opconfig'
@@ -180,6 +182,7 @@ export class AppState {
   })
   /** 特别关注（跨局保留） */
   focusOps = $derived(new Set(this.settings.focusOperators))
+  pinned = $derived(new Set(this.settings.pinnedLineups))
   focusCovs = $derived(new Set(this.settings.focusCovenants))
 
   constructor() {
@@ -225,7 +228,8 @@ export class AppState {
     // 一直开着的人发现不了新版，失败也不提示）
     this.autoCheckUpdate()
     setInterval(() => this.autoCheckUpdate(), 60_000)
-    cloud.init(this)
+    // 我的错题本（436）读好再开云同步
+    tips.init().then(() => cloud.init(this))
   }
 
   saveSettings() {
@@ -296,6 +300,19 @@ export class AppState {
   }
   op(name: string): Operator {
     return operatorByName.get(name)!
+  }
+  /** 干员头像、图鉴卡的悬停提示（435）：名字等阶、核心 / 附加盟约，再按需加转职、不可招募、本局禁用 */
+  opTip(name: string, transform?: string) {
+    const o = this.op(name)
+    const names = (ids: string[]) => ids.map((id) => this.cov(id).name).join('、')
+    return [
+      `${name} · ${ROMAN[o.tier]} 阶`,
+      o.core.length && `核心：${names(o.core)}`,
+      o.extra.length && `附加：${names(o.extra)}`,
+      transform && `转职：${this.cov(transform).name}`,
+      o.obtain,
+      this.banned.has(name) && '本局禁用',
+    ].filter(Boolean).join('\n')
   }
   eq(name: string): Equipment {
     return equipmentByName.get(name)!
@@ -520,13 +537,29 @@ export class AppState {
     return saved
   }
   deleteLineup(id: string) {
+    return this.deleteLineups([id])
+  }
+  /** 批量删除（435）：逐套走宿主的 deleteLineup；置顶里的 id 一并移掉 */
+  deleteLineups(ids: string[]) {
     return this.attempt(async () => {
-      await api.deleteLineup(id)
-      cloud.deleted(id)
-      if (this.session.targetLineupId === id) this.setTarget(null)
+      for (const id of ids) {
+        await api.deleteLineup(id)
+        cloud.deleted(id)
+      }
+      if (ids.includes(this.session.targetLineupId!)) this.setTarget(null)
+      if (this.settings.pinnedLineups.some((id) => ids.includes(id))) {
+        this.settings.pinnedLineups = this.settings.pinnedLineups.filter((id) => !ids.includes(id))
+        this.saveSettings()
+      }
       this.lineups = await api.lineups()
       this.editing = null
     })
+  }
+  /** 置顶 / 取消置顶（435）：新置顶的排在已置顶的后面 */
+  setPinned(ids: string[], on: boolean) {
+    const s = this.settings.pinnedLineups.filter((id) => !ids.includes(id))
+    this.settings.pinnedLineups = on ? [...s, ...ids] : s
+    this.saveSettings()
   }
 
   /** 编辑器里切换目标盟约档位：无 → I → II → 无 */
@@ -570,6 +603,7 @@ export class AppState {
   /** 导入备份后重新读阵容、本局状态和设置 */
   async reloadData() {
     ;[this.lineups, this.session, this.settings] = await Promise.all([api.lineups(), api.session(), api.settings()])
+    await tips.init()
   }
   toggleOnTop() {
     this.settings.alwaysOnTop = !this.settings.alwaysOnTop

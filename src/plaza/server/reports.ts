@@ -6,12 +6,13 @@ import { getPost, toAdminPost } from './posts'
 import { pagination } from './pagination'
 import { adminNotice } from './notices'
 import { getRating } from './ratings'
+import { getTip, toAdminTip } from './tips'
 
 export async function report(ctx: Context) {
  const { env, request } = ctx
  const u = (await authenticate(ctx))!, input = await body(request)
  const target = input.target as ReportTarget | undefined
- if (!target || !['post', 'comment', 'rating'].includes(target.kind) || typeof target.id !== 'string')
+ if (!target || !['post', 'comment', 'rating', 'tip'].includes(target.kind) || typeof target.id !== 'string')
   fail(400, 'bad_target', '举报目标不正确。')
  if (!['spam', 'offensive', 'unrelated', 'broken', 'other'].includes(String(input.reason)) ||
   (target.kind !== 'post' && input.reason === 'broken')) fail(400, 'bad_reason', '举报理由不适用于这个目标。')
@@ -20,7 +21,7 @@ export async function report(ctx: Context) {
  if (target.kind === 'rating') {
   const rating = await getRating(env, target.id)
   if (!rating || rating.comment_hidden || !rating.comment) fail(404, 'not_found', '举报目标不存在或不可见。')
- } else {
+ } else if (target.kind !== 'tip') {
   const c = target.kind === 'comment' ? await getComment(env, target.id) : null
   const p = await getPost(env, target.kind === 'post' ? target.id : c?.post_id ?? '', null)
   if (!p || p.status !== 'visible' || (target.kind === 'comment' && c?.status !== 'visible'))
@@ -29,9 +30,12 @@ export async function report(ctx: Context) {
  // 单独计次，重复更新同一举报也消耗当天额度；触发器和写入在同一事务内。
  const inserted = await stmt(env, `INSERT INTO reports(target_kind,target_id,user_id,reason,detail,created_at)
   SELECT ?,?,?,?,?,? WHERE COALESCE((SELECT count FROM report_usage WHERE user_id=? AND day=date(?,'+8 hours')),0)<20
+  AND (?<>'tip' OR EXISTS(SELECT 1 FROM tips WHERE id=? AND status='visible'))
   ON CONFLICT(target_kind,target_id,user_id) DO UPDATE SET reason=excluded.reason,detail=excluded.detail,
   created_at=excluded.created_at,resolved_at=NULL RETURNING target_id`,
-  target.kind, target.id, u.id, String(input.reason), (input.detail as string | undefined ?? '').trim(), iso(), u.id, dayStart()).first()
+  target.kind, target.id, u.id, String(input.reason), (input.detail as string | undefined ?? '').trim(), iso(), u.id, dayStart(), target.kind, target.id).first()
+ if (!inserted && target.kind === 'tip' && (await getTip(env, target.id))?.status !== 'visible')
+  fail(404, 'not_found', '举报目标不存在或不可见。')
  if (!inserted) fail(429, 'rate_limited', '今天举报次数已用完，请明天再试。')
  return empty()
 }
@@ -49,17 +53,18 @@ export async function listReports(ctx: Context) {
  const groups = (await stmt(env, `SELECT * FROM (${grouped}) WHERE open=?` +
   (page.after ? ' AND (last_at,key)<(?,?)' : '') + ' ORDER BY last_at DESC,key DESC LIMIT ?',
   ...args, page.limit + 1).all<ReportGroup>()).results
- // TODO(design): AdminReport 需补充 rating 字段并允许 post 为 null，暂用局部类型承接。
- const reports: (Omit<AdminReport, 'post'> & { post: AdminReport['post'] | null; rating: Awaited<ReturnType<typeof getRating>> })[] = []
+ const reports: AdminReport[] = []
  for (const g of groups.slice(0, page.limit)) {
   const c = g.target_kind === 'comment' ? (await getComment(env, g.target_id))! : null
   const rating = g.target_kind === 'rating' ? await getRating(env, g.target_id) : null
-  const p = g.target_kind === 'rating' ? null : (await getPost(env, c ? c.post_id : g.target_id, null))!
+  const tip = g.target_kind === 'tip' ? await getTip(env, g.target_id) : null
+  const p = c || g.target_kind === 'post' ? await getPost(env, c ? c.post_id : g.target_id, null) : null
   const reasons = (await stmt(env, `SELECT reason,COUNT(*) AS n FROM reports WHERE target_kind=? AND target_id=? GROUP BY reason`,
    g.target_kind, g.target_id).all<{ reason: ReportReason; n: number }>()).results
   const details = (await stmt(env, `SELECT detail FROM reports WHERE target_kind=? AND target_id=? AND detail<>''
    ORDER BY created_at DESC,user_id DESC LIMIT 5`, g.target_kind, g.target_id).all<{ detail: string }>()).results
   reports.push({ target: { kind: g.target_kind, id: g.target_id }, post: p ? toAdminPost(p) : null, rating, comment: c ? toAdminComment(c) : null,
+   ...(tip && { tip: toAdminTip(tip) }),
    count: g.count, reasons: Object.fromEntries(reasons.map(r => [r.reason, r.n])), details: details.map(r => r.detail),
    firstAt: g.first_at, lastAt: g.last_at, status: g.open ? 'open' : 'resolved' })
  }
@@ -69,12 +74,14 @@ export async function listReports(ctx: Context) {
 }
 export async function resolveReport(ctx: Context, kind: string, id: string) {
  const { env, request } = ctx, input = await body(request)
- if (!['post', 'comment', 'rating'].includes(kind)) fail(400, 'bad_target', '举报目标不正确。')
+ if (!['post', 'comment', 'rating', 'tip'].includes(kind)) fail(400, 'bad_target', '举报目标不正确。')
  if (!['dismiss', 'hide', 'delete'].includes(String(input.action))) fail(400, 'bad_action', '举报处理方式不正确。')
  if (!await stmt(env, 'SELECT 1 FROM reports WHERE target_kind=? AND target_id=?', kind, id).first())
   fail(404, 'not_found', '举报不存在。')
  const changes = [stmt(env, 'UPDATE reports SET resolved_at=? WHERE target_kind=? AND target_id=?', iso(), kind, id)]
- if (kind === 'rating') {
+ if (kind === 'tip') {
+  if (input.action !== 'dismiss') changes.push(stmt(env, 'UPDATE tips SET status=? WHERE id=?', input.action === 'hide' ? 'hidden' : 'deleted', id))
+ } else if (kind === 'rating') {
   if (input.action === 'hide') changes.push(stmt(env, 'UPDATE ratings SET comment_hidden=1 WHERE id=?', id))
   if (input.action === 'delete') changes.push(stmt(env, 'DELETE FROM ratings WHERE id=?', id))
  } else if (input.action !== 'dismiss') {

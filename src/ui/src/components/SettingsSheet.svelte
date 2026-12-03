@@ -1295,7 +1295,7 @@
         <div class="imp">
           <p>
             备份来自 v{s.appVersion} · {new Date(s.exportedAt).toLocaleDateString()}：<b>{s.lineups}</b> 套阵容，关注
-            <b>{s.focusCovenants}</b> 个盟约、<b>{s.focusOperators}</b> 名干员
+            <b>{s.focusCovenants}</b> 个盟约、<b>{s.focusOperators}</b> 名干员{#if s.tips}，错题本 <b>{s.tips}</b> 条{/if}
           </p>
           <div class="modes">
             {#each modes as m (m.id)}

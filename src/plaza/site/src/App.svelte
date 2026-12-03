@@ -4,6 +4,7 @@
   import Home from './pages/Home.svelte'
   import PostPage from './pages/PostPage.svelte'
   import RatePage from './pages/RatePage.svelte'
+  import TipsPage from './pages/TipsPage.svelte'
   import Login from './pages/Login.svelte'
   import MePage from './pages/MePage.svelte'
   import Privacy from './pages/Privacy.svelte'
@@ -28,7 +29,7 @@
 
   // 标签页标题跟着页面走
   $effect(() => {
-    const t = { home: '阵容广场', post: '阵容', login: '登录', me: '我的', new: '新建阵容', privacy: '隐私说明', admin: '后台', rate: r.page === 'rate' && r.name ? `${r.name} · 评分` : '评分', notfound: '找不到页面' }[r.page]
+    const t = { home: '阵容广场', post: '阵容', login: '登录', me: '我的', new: '新建阵容', privacy: '隐私说明', admin: '后台', rate: r.page === 'rate' && r.name ? `${r.name} · 评分` : '评分', tips: 'Tips', notfound: '找不到页面' }[r.page]
     document.title = `${t} · 高效雅雅·卫戍协议助手`
   })
 </script>
@@ -46,6 +47,7 @@
     <nav>
       <a href="/plaza" use:link class:on={r.page === 'home' || r.page === 'post'}>广场</a>
       <a href="/rate" use:link class:on={r.page === 'rate'}>评分</a>
+      <a href="/tips" use:link class:on={r.page === 'tips'}>Tips</a>
       <a href="/new" use:link class:on={r.page === 'new'}>新建阵容</a>
       <a href="/#download">下载助手</a>
       {#if session.ready}
@@ -78,6 +80,8 @@
     {#key location.search}<MePage />{/key}
   {:else if r.page === 'new'}
     {#key `${r.edit}|${r.post}`}<Editor edit={r.edit} post={r.post} />{/key}
+  {:else if r.page === 'tips'}
+    <TipsPage target={r.target} tip={r.tip} view={r.view} />
   {:else if r.page === 'rate'}
     <RatePage kind={r.kind} name={r.name} />
   {:else if r.page === 'privacy'}

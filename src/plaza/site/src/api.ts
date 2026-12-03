@@ -15,6 +15,16 @@ import type {
   CreateReportRequest,
   AdminUpdatePost,
   AdminUser,
+  AdminTip,
+  AdminTipList,
+  CreateTipRequest,
+  Tip,
+  TipDetail,
+  TipKind,
+  TipList,
+  TipOutdatedResponse,
+  TipTarget,
+  UpdateTipRequest,
   FavoriteResponse,
   SyncRequest,
   SyncResponse,
@@ -35,7 +45,9 @@ import type {
   RatingSummary,
 } from '../../shared/api'
 
-export type { AdminComment, AdminMirrorStats, AdminTrafficStats, AdminPost, AdminReport, AdminStats, AdminUser, CloudLineup, Comment, Me, Notice, Post, PostDetail }
+export type { TipList } from '../../shared/api'
+export type { AdminComment, AdminMirrorStats, AdminTrafficStats, AdminPost, AdminReport, AdminStats, AdminTip, AdminUser, CloudLineup, Comment, Me, Notice, Post, PostDetail, Tip, TipDetail, TipKind, TipTarget }
+export { TIP_STALE_AT } from '../../shared/api'
 export { REPORT_REASONS, type ReportReason, type ReportTarget } from '../../shared/api'
 export type { RatingComment, RatingDetail, RatingKind, RatingList, RatingSummary } from '../../shared/api'
 
@@ -137,6 +149,25 @@ export const api = {
   myRatings: () => req<MyRatings>('GET', '/ratings/mine'),
   rate: (r: PutRatingRequest) => req<RatingSummary>('PUT', '/ratings', r),
   unrate: (kind: RatingKind, name: string) => req<void>('DELETE', `/ratings?kind=${kind}&name=${encodeURIComponent(name)}`),
+  /** Tips（436）：没登录走公开列表（可缓存） */
+  tips(q: { target?: TipTarget | null; kind?: TipKind | null; q?: string; sort?: 'useful' | 'new'; author?: string; favorite?: boolean; cursor?: string | null; anon?: boolean }) {
+    const p = new URLSearchParams()
+    if (q.target) p.set('target', `${q.target.kind}:${q.target.id}`)
+    if (q.kind) p.set('kind', q.kind)
+    if (q.q?.trim()) p.set('q', q.q.trim())
+    if (q.sort) p.set('sort', q.sort)
+    if (q.author) p.set('author', q.author)
+    if (q.favorite) p.set('favorite', '1')
+    if (q.cursor) p.set('cursor', q.cursor)
+    return req<TipList>('GET', (q.anon && !q.favorite && !q.author ? '/public/tips?' : '/tips?') + p)
+  },
+  tip: (id: string) => req<TipDetail>('GET', `/tips/${encodeURIComponent(id)}`),
+  createTip: (r: CreateTipRequest) => req<Tip>('POST', '/tips', r),
+  updateTip: (id: string, r: UpdateTipRequest) => req<Tip>('PATCH', `/tips/${encodeURIComponent(id)}`, r),
+  deleteTip: (id: string) => req<void>('DELETE', `/tips/${encodeURIComponent(id)}`),
+  likeTip: (id: string, on: boolean) => req<LikeResponse>(on ? 'POST' : 'DELETE', `/tips/${encodeURIComponent(id)}/like`),
+  favoriteTip: (id: string, on: boolean) => req<FavoriteResponse>(on ? 'POST' : 'DELETE', `/tips/${encodeURIComponent(id)}/favorite`),
+  outdatedTip: (id: string, on: boolean) => req<TipOutdatedResponse>(on ? 'POST' : 'DELETE', `/tips/${encodeURIComponent(id)}/outdated`),
   /** 站内消息（v0.9.3） */
   notices: (cursor: string | null) => req<NoticeList>('GET', '/notices' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : '')),
   unread: () => req<{ unread: number }>('GET', '/notices/unread'),
@@ -181,6 +212,13 @@ export const api = {
     },
     resolveReport: (r: AdminReport['target'], action: AdminResolveReport['action']) =>
       req<void>('PATCH', `/admin/reports/${r.kind}/${encodeURIComponent(r.id)}`, { action }),
+    tips: (status: AdminTip['status'] | null, cursor: string | null) => {
+      const p = new URLSearchParams()
+      if (status) p.set('status', status)
+      if (cursor) p.set('cursor', cursor)
+      return req<AdminTipList>('GET', '/admin/tips?' + p)
+    },
+    updateTip: (id: string, status: AdminTip['status']) => req<void>('PATCH', `/admin/tips/${encodeURIComponent(id)}`, { status }),
     users: (q: string) => req<AdminUser[]>('GET', '/admin/users?q=' + encodeURIComponent(q)),
     setBanned: (id: string, banned: boolean) => req<AdminUser>('PATCH', `/admin/users/${encodeURIComponent(id)}`, { banned }),
   },

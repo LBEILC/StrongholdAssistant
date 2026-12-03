@@ -235,6 +235,7 @@
       <div class="ht">
         <b>{name}</b>
         <span class="muted">{kind === 'operator' ? '干员' : '装备'} · {ROMAN[tierOf(name)]} 阶{#if detail} · 赛季 {detail.season}{/if}</span>
+        <a class="tipl" href="/tips?target={encodeURIComponent(kind + ':' + name)}" use:link>看 {name} 的 Tips →</a>
       </div>
       <button class="x" onclick={() => go(kind, null)} aria-label="关闭"><Icon name="close" size={20} /></button>
     </header>
@@ -532,6 +533,13 @@
       transform: translateX(24px);
       opacity: 0;
     }
+  }
+  .tipl {
+    font-size: 13px;
+    color: var(--mint);
+  }
+  .tipl:hover {
+    text-decoration: underline;
   }
   .sheet header {
     display: flex;

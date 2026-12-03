@@ -85,6 +85,19 @@ public sealed class LineupGoalsTests : IDisposable
     }
 
     [Fact]
+    public async Task LegacySettingsStartWithNoPinnedLineupsAndPreservePinOrderAfterRestart()
+    {
+        Directory.CreateDirectory(_directory);
+        await File.WriteAllTextAsync(Path.Combine(_directory, "settings.json"), """{ "alwaysOnTop": true }""");
+        var api = await CreateApi();
+        Assert.Empty(api.Settings.PinnedLineups);
+        var settings = api.Settings with { PinnedLineups = ["lineup-b", "lineup-a"] };
+        await api.InvokeAsync("saveSettings", [JsonSerializer.SerializeToElement(settings, HostApi.JsonOptions)]);
+        var loaded = Assert.IsType<SettingsDto>(await (await CreateApi()).InvokeAsync("settings", []));
+        Assert.Equal(settings.PinnedLineups, loaded.PinnedLineups);
+    }
+
+    [Fact]
     public async Task FocusSettingsRoundTripAndRejectInvalidIds()
     {
         var api = await CreateApi();

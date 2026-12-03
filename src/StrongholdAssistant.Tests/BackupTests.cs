@@ -20,9 +20,12 @@ public sealed class BackupTests : IDisposable
         await api.ExportBackupAsync(BackupPath);
         var root = JsonNode.Parse(await File.ReadAllTextAsync(BackupPath))!;
         root["settings"]!.AsObject().Remove("uiSkin");
+        root.AsObject().Remove("tips");
         await File.WriteAllTextAsync(BackupPath, root.ToJsonString());
         var selection = await api.ReadBackupAsync(BackupPath);
         await api.ImportDataAsync(selection.Token, "replace");
+        Assert.Equal(0, selection.Summary.Tips);
+        Assert.Empty(api.Tips());
         Assert.Equal("follow", api.Settings.UiSkin);
         Assert.Equal("follow", api.SettingsStore.LoadSettings().UiSkin);
     }
@@ -63,7 +66,7 @@ public sealed class BackupTests : IDisposable
         {
             AlwaysOnTop = true, HideFromTaskbar = true, UiScale = JsonSerializer.SerializeToElement(1.5),
             FollowGame = false, CollapseMode = "up",
-            FocusCovenants = ["yan"], FocusOperators = ["折光"]
+            FocusCovenants = ["yan"], FocusOperators = ["折光"], PinnedLineups = [lineup.Id]
         };
         api.SaveSettings(settings);
         api.SettingsStore.SaveDock(new(420, new SidePanelOffset(12, 34), new SidePanelOffset(56, 78)));
@@ -72,7 +75,7 @@ public sealed class BackupTests : IDisposable
         var dock = api.SettingsStore.LoadDock();
         await api.ExportBackupAsync(BackupPath);
         var root = JsonNode.Parse(await File.ReadAllTextAsync(BackupPath))!.AsObject();
-        Assert.Equal(new[] { "format", "version", "appVersion", "exportedAt", "settings", "lineups", "history", "deletedSklandIds" }, root.Select(p => p.Key));
+        Assert.Equal(new[] { "format", "version", "appVersion", "exportedAt", "settings", "lineups", "history", "deletedSklandIds", "tips" }, root.Select(p => p.Key));
         Assert.Equal("stronghold-assistant-backup", root["format"]!.GetValue<string>());
         Assert.Equal(1, root["version"]!.GetValue<int>());
         Assert.Equal("github", root["settings"]!["updateSource"]!.GetValue<string>());
@@ -81,7 +84,7 @@ public sealed class BackupTests : IDisposable
         Assert.Equal(1, selection.Summary.Lineups);
         Assert.Equal(1, selection.Summary.FocusCovenants);
         Assert.Equal(1, selection.Summary.FocusOperators);
-        api.SaveSettings(new("terminal", true, true));
+        api.SaveSettings(new("terminal", true, true) { PinnedLineups = ["local-only"] });
         await api.SaveLineupAsync(lineup with { Name = "修改过" });
         await api.ImportDataAsync(selection.Token, "replace");
         var imported = Assert.Single(await api.LineupsAsync());
@@ -93,13 +96,13 @@ public sealed class BackupTests : IDisposable
     }
 
     [Fact]
-    public async Task MergeOverwritesSameIdAddsNewIdAndUnionsFocusWithoutChangingPreferences()
+    public async Task MergeOverwritesSameIdAddsNewIdAndUnionsFocusAndPinsWithoutChangingPreferences()
     {
         var api = await CreateApi();
         var same = await AddLineup(api, "备份名称");
         var added = await AddLineup(api, "备份新增");
         api.SaveSettings(new("closure", false, false)
-        { FocusCovenants = ["yan"], FocusOperators = ["折光"] });
+        { FocusCovenants = ["yan"], FocusOperators = ["折光"], PinnedLineups = [same.Id, added.Id] });
         await api.ExportBackupAsync(BackupPath);
         var selection = await api.ReadBackupAsync(BackupPath);
         await api.DeleteLineupAsync(added.Id);
@@ -108,7 +111,7 @@ public sealed class BackupTests : IDisposable
         var current = new SettingsDto("ursus", true, true)
         {
             UiScale = JsonSerializer.SerializeToElement(2), AlwaysOnTop = true,
-            FocusCovenants = ["yan", "siracusa"], FocusOperators = ["车尔尼"]
+            FocusCovenants = ["yan", "siracusa"], FocusOperators = ["车尔尼"], PinnedLineups = [retained.Id, same.Id]
         };
         api.SaveSettings(current);
         await api.SaveSessionAsync(new(same.Id, ["折光"], ["车尔尼"]));
@@ -121,7 +124,10 @@ public sealed class BackupTests : IDisposable
         Assert.Equal(Json(same with { UpdatedAt = imported.UpdatedAt }), Json(imported));
         Assert.Contains(lineups, l => l.Id == added.Id);
         Assert.Contains(lineups, l => l.Id == retained.Id);
-        Assert.Equal(Json(current with { FocusOperators = ["车尔尼", "折光"] }), Json(api.Settings));
+        Assert.Equal(Json(current with
+        {
+            FocusOperators = ["车尔尼", "折光"], PinnedLineups = [retained.Id, same.Id, added.Id]
+        }), Json(api.Settings));
         Assert.Equal(session, Json(await api.SessionAsync()));
     }
 
@@ -183,6 +189,44 @@ public sealed class BackupTests : IDisposable
         await api.ImportDataAsync(selection.Token, mode);
         Assert.Equal("local-secret", api.Settings.MirrorChyanCdk);
         Assert.Equal("local-secret", api.SettingsStore.LoadSettings().MirrorChyanCdk);
+    }
+
+    [Theory]
+    [InlineData("merge")]
+    [InlineData("replace")]
+    public async Task TipsRoundTripThroughBridgeAndBackup(string mode)
+    {
+        var api = await CreateApi();
+        var input = JsonSerializer.SerializeToElement(new
+        {
+            id = "", createdAt = "", updatedAt = "", kind = "pitfall", text = "旧记录",
+            targets = new[] { new { kind = "boss", id = "boss-id" } }, gameVersion = "2.8.01", sharedId = "shared", @fixed = true
+        });
+        var saved = Assert.IsType<MyTip>(await api.InvokeAsync("saveTip", [input]));
+        Assert.Matches("^[0-9a-f]{32}$", saved.Id);
+        Assert.Equal(saved.UpdatedAt, saved.CreatedAt);
+        var modified = JsonSerializer.SerializeToNode(saved, HostApi.JsonOptions)!;
+        modified["text"] = "新记录";
+        var edited = Assert.IsType<MyTip>(await api.InvokeAsync("saveTip", [JsonSerializer.SerializeToElement(modified)]));
+        Assert.Equal(saved.CreatedAt, edited.CreatedAt);
+        Assert.Equal("新记录", edited.Fields["text"].GetString());
+        var cloud = edited with { Id = "another", UpdatedAt = "2025-01-01T00:00:00.000Z" };
+        var result = Assert.IsType<MyTip[]>(await api.InvokeAsync("putTips",
+            [JsonSerializer.SerializeToElement(new[] { cloud }, HostApi.JsonOptions), JsonSerializer.SerializeToElement(Array.Empty<string>())]));
+        Assert.Equal(new[] { saved.Id, cloud.Id }, result.Select(t => t.Id));
+        Assert.Equal(Json(cloud), Json(result[1]));
+        await api.ExportBackupAsync(BackupPath);
+        var selection = await api.ReadBackupAsync(BackupPath);
+        Assert.Equal(2, selection.Summary.Tips);
+        await api.InvokeAsync("deleteTip", [JsonSerializer.SerializeToElement(edited.Id)]);
+        Assert.Equal(cloud.Id, Assert.Single(api.Tips()).Id);
+        api.PutTips([cloud with { UpdatedAt = saved.UpdatedAt }, edited with { Id = "local" }], []);
+        await api.ImportDataAsync(selection.Token, mode);
+        var restarted = await CreateApi();
+        var imported = Assert.IsType<MyTip[]>(await restarted.InvokeAsync("tips", []));
+        Assert.Equal(mode == "merge" ? 3 : 2, imported.Length);
+        Assert.Equal(Json(edited), Json(imported.Single(t => t.Id == saved.Id)));
+        Assert.Equal(Json(cloud), Json(imported.Single(t => t.Id == cloud.Id)));
     }
 
     public void Dispose()

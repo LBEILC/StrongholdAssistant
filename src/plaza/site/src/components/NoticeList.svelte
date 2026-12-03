@@ -32,7 +32,7 @@
   }
   load()
 
-  const ICON = { comment: 'chat', reply: 'reply', favorite: 'star', like: 'heartFill', featured: 'award', post_hidden: 'eyeOff', comment_hidden: 'eyeOff' } as const
+  const ICON = { comment: 'chat', reply: 'reply', favorite: 'star', like: 'heartFill', featured: 'award', post_hidden: 'eyeOff', comment_hidden: 'eyeOff', tip_like: 'thumbFill', tip_favorite: 'star', tip_hidden: 'eyeOff' } as const
   function who(n: Notice) {
     const names = n.actors.map((a) => a.nickname || '一位玩家')
     return n.actorCount > names.length ? `${names.join('、')} 等 ${n.actorCount} 人` : names.join('、')
@@ -46,9 +46,12 @@
       case 'featured': return '你的阵容被设为精选'
       case 'post_hidden': return '你的阵容被管理员下架了'
       case 'comment_hidden': return '你的评论被管理员下架了'
+      case 'tip_like': return `${who(n)} 觉得你的 Tip 有用`
+      case 'tip_favorite': return `${who(n)} 收藏了你的 Tip`
+      case 'tip_hidden': return '你的 Tip 被管理员下架了'
     }
   }
-  const href = (n: Notice) => `/p/${encodeURIComponent(n.post.id)}` + ((n.kind === 'comment' || n.kind === 'reply') && n.comment ? `#c-${n.comment.id}` : '')
+  const href = (n: Notice) => n.tip ? `/tips?tip=${encodeURIComponent(n.tip.id)}` : `/p/${encodeURIComponent(n.post!.id)}` + ((n.kind === 'comment' || n.kind === 'reply') && n.comment ? `#c-${n.comment.id}` : '')
 </script>
 
 {#if error && !list}
@@ -65,7 +68,7 @@
         <a class="n k-{n.kind}" class:new={fresh.has(n.id)} href={href(n)} use:link>
           <span class="ni"><Icon name={ICON[n.kind]} size={16} /></span>
           <span class="nb">
-            <span class="ns">{says(n)}<span class="np">「{n.post.name}」</span></span>
+            <span class="ns">{says(n)}<span class="np">「{n.post?.name ?? n.tip?.text}」</span></span>
             {#if n.comment}<span class="nc ugc">{n.comment.body}</span>{/if}
           </span>
           <span class="nt">{ago(n.createdAt)}</span>

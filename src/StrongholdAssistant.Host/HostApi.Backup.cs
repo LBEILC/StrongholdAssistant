@@ -6,7 +6,7 @@ using Microsoft.Win32;
 
 namespace StrongholdAssistant.Host;
 
-public sealed record BackupSummary(string AppVersion, DateTime ExportedAt, int Lineups, int FocusCovenants, int FocusOperators);
+public sealed record BackupSummary(string AppVersion, DateTime ExportedAt, int Lineups, int FocusCovenants, int FocusOperators, int Tips);
 public sealed record BackupSelection(string Token, BackupSummary Summary);
 
 public sealed partial class HostApi
@@ -19,6 +19,7 @@ public sealed partial class HostApi
     {
         public MatchRecord[] History { get; init; } = [];
         public string[] DeletedSklandIds { get; init; } = [];
+        public MyTip[] Tips { get; init; } = [];
     }
 
     public async Task ExportBackupAsync(string path)
@@ -27,7 +28,7 @@ public sealed partial class HostApi
             .InformationalVersion.Split('+')[0];
         var backup = new BackupDocument(BackupFormat, 1, version, DateTime.UtcNow, Settings with
         { MirrorChyanCdk = "", GitHubToken = "", GitHubTokenExpiresAt = "", UpdateProxy = "", CloudSync = new(false, null, null, null, []) }, await LineupsAsync())
-        { History = History(), DeletedSklandIds = DeletedSklandIds() };
+        { History = History(), DeletedSklandIds = DeletedSklandIds(), Tips = Tips() };
         var document = JsonSerializer.SerializeToNode(backup, JsonOptions)!;
         document["settings"]!.AsObject().Remove("control");
         await File.WriteAllTextAsync(path, document.ToJsonString(JsonOptions));
@@ -44,6 +45,9 @@ public sealed partial class HostApi
                 || backup.Settings is null || backup.Lineups is null)
                 throw new ArgumentException(InvalidBackup);
             ValidateSettings(backup.Settings);
+            if (backup.Tips is null || backup.Tips.Any(t => t is null || string.IsNullOrEmpty(t.Id)
+                || !DateTimeOffset.TryParse(t.UpdatedAt, out _)) || backup.Tips.DistinctBy(t => t.Id).Count() != backup.Tips.Length)
+                throw new ArgumentException(InvalidBackup);
             if (backup.DeletedSklandIds is null || backup.DeletedSklandIds.Any(string.IsNullOrEmpty)
                 || backup.History is null || backup.History.Any(r => r is null || string.IsNullOrEmpty(r.Id)
                 || !DateTimeOffset.TryParse(r.Time, out _) || (r.Local is null && r.Skland is null)
@@ -66,7 +70,7 @@ public sealed partial class HostApi
         var token = Guid.NewGuid().ToString("N");
         _backups.Add(token, backup);
         return new(token, new(backup.AppVersion, backup.ExportedAt, backup.Lineups.Length,
-            backup.Settings.FocusCovenants.Length, backup.Settings.FocusOperators.Length));
+            backup.Settings.FocusCovenants.Length, backup.Settings.FocusOperators.Length, backup.Tips.Length));
     }
 
     public async Task ImportDataAsync(string token, string mode)
@@ -80,6 +84,7 @@ public sealed partial class HostApi
             foreach (var lineup in await _lineups.LoadAllAsync()) await _lineups.DeleteAsync(lineup.Id);
         foreach (var input in backup.Lineups)
             await _lineups.SaveAsync(ApplyLineup(input, new Lineup { Id = input.Id }));
+        PutTips(backup.Tips, [], replace: mode == "replace");
         MergeHistory(backup.History, backup.DeletedSklandIds);
         var session = await SessionAsync();
         if (session.TargetLineupId is not null && !(await LineupsAsync()).Any(l => l.Id == session.TargetLineupId))
@@ -89,7 +94,8 @@ public sealed partial class HostApi
         SaveSettings(mode == "replace" ? backup.Settings with { Control = Settings.Control, MirrorChyanCdk = Settings.MirrorChyanCdk, GitHubToken = Settings.GitHubToken, GitHubTokenExpiresAt = Settings.GitHubTokenExpiresAt, UpdateProxy = Settings.UpdateProxy, CloudSync = Settings.CloudSync } : Settings with
         {
             FocusCovenants = Settings.FocusCovenants.Union(backup.Settings.FocusCovenants).ToArray(),
-            FocusOperators = Settings.FocusOperators.Union(backup.Settings.FocusOperators).ToArray()
+            FocusOperators = Settings.FocusOperators.Union(backup.Settings.FocusOperators).ToArray(),
+            PinnedLineups = Settings.PinnedLineups.Union(backup.Settings.PinnedLineups).ToArray()
         });
     }
 

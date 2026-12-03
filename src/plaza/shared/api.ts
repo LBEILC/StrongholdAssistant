@@ -7,7 +7,7 @@
 // - 出错时 HTTP 状态码非 2xx，响应体是 ApiError；message 是直接给用户看的中文。
 // - 需要登录的接口没登录返回 401，被封禁返回 403。
 
-import type { CovenantGoal, Lineup, LineupGroup, LineupMember, LineupStage, LineupUpgrade, Settings } from '../../ui/src/lib/api/types'
+import type { CovenantGoal, Lineup, LineupGroup, LineupMember, LineupStage, LineupUpgrade, MyTip, Settings, TipKind, TipTarget } from '../../ui/src/lib/api/types'
 
 export interface ApiError {
   /** 机器可读的错误码，例如 'rate_limited'、'bad_code'、'season_mismatch'、'nickname_taken'、'blocked_words' */
@@ -247,6 +247,12 @@ export type NoticeKind =
   | 'post_hidden'
   /** 我的评论被管理员下架 */
   | 'comment_hidden'
+  /** 我的 Tip 被点「有用」（436）：合并规则同 like */
+  | 'tip_like'
+  /** 有人收藏了我的 Tip（436）：规则同 favorite */
+  | 'tip_favorite'
+  /** 我的 Tip 被管理员下架（436） */
+  | 'tip_hidden'
 
 export interface Notice {
   id: string
@@ -254,8 +260,10 @@ export interface Notice {
   /** 最近一次事件的时间（合并的点赞取最后一个赞的时间）；列表按它新到旧 */
   createdAt: string
   read: boolean
-  /** 相关的阵容；阵容被作者删除后，除了 post_hidden 的消息都不再出现 */
-  post: { id: string; name: string }
+  /** 相关的阵容；阵容被作者删除后，除了 post_hidden 的消息都不再出现。Tip 类消息（tip_*）为 null */
+  post: { id: string; name: string } | null
+  /** Tip 类消息（436）：相关的 Tip，text 是正文前 60 字；Tip 被作者删除后，除了 tip_hidden 的都不再出现 */
+  tip?: { id: string; text: string }
   /** 做这件事的人，新到旧；点赞最多给 3 个，其他种类 1 个；管理员的消息为空数组。收藏不要求昵称，没起昵称的人 nickname 为空串（界面显示「一位玩家」） */
   actors: { id: string; nickname: string }[]
   /** 一共几个人（点赞合并时大于 actors 的长度；其他种类和 actors 一样） */
@@ -304,8 +312,8 @@ export interface CreateReportRequest {
   detail?: string
 }
 export interface ReportTarget {
-  /** rating：举报评分的短评（任务 131），id 是 RatingComment.id；没写短评的评分不能举报 */
-  kind: 'post' | 'comment' | 'rating'
+  /** rating：举报评分的短评（任务 131），id 是 RatingComment.id；没写短评的评分不能举报。tip：举报 Tip（436），broken 不能用 */
+  kind: 'post' | 'comment' | 'rating' | 'tip'
   id: string
 }
 
@@ -321,6 +329,14 @@ export interface CloudLineup {
   /** 整套阵容（含阶段、简介、候选装备、来源）；deleted 时为 null */
   data: Lineup | null
   /** 客户端改这套阵容的时间（阵容的 updatedAt；删除时为删除时间） */
+  updatedAt: string
+  deleted: boolean
+}
+
+/** 云端的一条错题本（436）：data 是整条 MyTip 原样（含 sharedId、fixed） */
+export interface CloudTip {
+  id: string
+  data: MyTip | null
   updatedAt: string
   deleted: boolean
 }
@@ -345,6 +361,8 @@ export interface SyncRequest {
   since: string | null
   lineups: CloudLineup[]
   prefs?: CloudPrefs
+  /** 我的错题本（436）：规则和 lineups 一样（比 updatedAt、墓碑保留 90 天）；每个账号最多 1000 条（不算墓碑），单条最多 8 KB。旧版助手不带 */
+  tips?: CloudTip[]
 }
 export interface SyncResponse {
   /** since 之后云端变了的（别的设备推的、墓碑），不含这次被收下的 */
@@ -353,6 +371,9 @@ export interface SyncResponse {
   conflicts: CloudLineup[]
   /** 云端的偏好比这次推上来的新、或 since 之后变过时给出，否则为 null */
   prefs: CloudPrefs | null
+  /** 错题本（436），同 lineups / conflicts 的含义。界面处理冲突时直接取云端那份，不另存副本 */
+  tips: CloudTip[]
+  tipConflicts: CloudTip[]
   /** 服务端时间，下次当 since 用 */
   now: string
 }
@@ -451,6 +472,8 @@ export interface AdminReport {
   comment: AdminComment | null
   /** kind 为 rating 时（任务 131）：短评原文、作者昵称、评的是什么；comment_hidden 为 1 表示短评已隐藏 */
   rating?: { kind: RatingKind; name: string; nickname: string; comment: string; comment_hidden: number } | null
+  /** kind 为 tip 时（436） */
+  tip?: AdminTip | null
   /** 举报人数和各理由的人数 */
   count: number
   reasons: Partial<Record<ReportReason, number>>
@@ -508,6 +531,8 @@ export interface AdminStats {
     cloudSync: number
     /** 待处理举报（目标数，和举报标签的角标一样） */
     openReports: number
+    /** 可见和下架的 Tip（436） */
+    tips: number
   }
   /** 近 30 天每天的新增 */
   daily: {
@@ -766,4 +791,114 @@ export interface BotSummary {
     /** 最近一次收到上报的时间；从没收到过为 null */
     lastReportAt: string | null
   }
+}
+
+// ── Tips（436）──────────────────────────────────────
+// 实战技巧和踩坑记录，可以挂在干员、装备、盟约、首领、敌人、策略上。设计见 docs/specs/436-可共享Tips与错题本.md。
+// 助手里写的默认只存本机（MyTip，见 ui 的 types.ts），勾「共享到广场」才发到这里；网站上写的直接发到这里。
+// 和评分（131）是两回事：不按赛季、不打分，一个人可以写很多条。
+
+export type { TipKind, TipTarget, TipTargetKind } from '../../ui/src/lib/api/types'
+
+/** 过时反馈到这么多人就算「可能已过时」 */
+export const TIP_STALE_AT = 3
+
+export interface Tip {
+  id: string
+  author: { id: string; nickname: string }
+  kind: TipKind
+  /** 纯文本 1～300 字（按字符计），可以有换行 */
+  text: string
+  /** 0～3 个，空数组是「通用」；挂的对象后来出池了也照常返回 */
+  targets: TipTarget[]
+  /** 发布或作者最近一次「按当前版本确认」时的游戏客户端版本，服务端按 share-version.ts 的 currentGameVersion 填，不收客户端传的 */
+  gameVersion: string
+  /** 发布或最近一次确认的时间 */
+  confirmedAt: string
+  createdAt: string
+  /** 正文、类别、挂载对象最近一次改动的时间 */
+  updatedAt: string
+  /** 「有用」人数 */
+  likes: number
+  liked: boolean
+  favorites: number
+  favorited: boolean
+  /** 「已过时」反馈人数，作者确认后清零 */
+  outdated: number
+  /** 当前账号点过「已过时」 */
+  outdatedMine: boolean
+  /** 作者标了「已修复 / 已过时」 */
+  fixed: boolean
+  /** fixed 或 outdated ≥ TIP_STALE_AT：「可能已过时」，列表里排在后面 */
+  stale: boolean
+  /** 当前账号是作者 */
+  mine: boolean
+}
+
+/**
+ * GET /api/tips：列表，只列可见的。不用登录；登录了带 liked、favorited、outdatedMine、mine。
+ * 参数：target = 'kind:id'（如 'operator:塔露拉'、'boss:xxx'，只列挂了它的）；kind = 'pitfall' | 'trick'；
+ * q（最多 40 字，按空格最多 3 个词，每个词都要命中正文、作者昵称或挂载对象 id 之一，不分大小写）；
+ * sort = 'useful'（默认：stale 的在后，其余按 likes 多到少，再按 confirmedAt 新到旧）| 'new'（createdAt 新到旧，stale 不沉底）；
+ * author（账号 id）；favorite = '1'（只列当前账号收藏的，要登录，按收藏时间新到旧，忽略 sort）；cursor；limit（默认 20，最多 50）。
+ *
+ * GET /api/public/tips：同样的列表，永远按没登录处理，Cache-Control: public, max-age=0, s-maxage=120；不支持 favorite、author（400）。
+ * 助手的图鉴详情、本局首领卡、Tips 页在没登录时都用它
+ */
+export interface TipList {
+  tips: Tip[]
+  cursor: string | null
+}
+
+/** GET /api/tips/:id：单条。删除、下架的 404（作者本人能看到下架的，带 hidden: true） */
+export type TipDetail = Tip & { hidden?: boolean }
+
+/**
+ * POST /api/tips：发布（要登录、有昵称），返回新建的 Tip。
+ * 正文 1～300 字（去掉首尾空白后），过敏感词（blocked_words）；targets 最多 3 个、不能重复，对象必须在当期 catalog.json 里（400 + `bad_target`）；
+ * 每个账号每天（北京时间）最多 30 条、两条之间至少隔 10 秒（rate_limited）
+ */
+export interface CreateTipRequest {
+  kind: TipKind
+  text: string
+  targets: TipTarget[]
+}
+
+/**
+ * PATCH /api/tips/:id：作者修改（别人 403），返回最新的 Tip。只改带了的字段，校验同发布；改了 kind / text / targets 时 updatedAt 改成现在。
+ * confirm: true：「按当前版本确认」，gameVersion 换成当前、confirmedAt 改成现在、清空全部过时反馈。
+ * fixed：作者标「已修复 / 已过时」或取消。
+ * DELETE /api/tips/:id：作者删除，204；有用、收藏、过时反馈、举报一起删
+ */
+export interface UpdateTipRequest {
+  kind?: TipKind
+  text?: string
+  targets?: TipTarget[]
+  confirm?: true
+  fixed?: boolean
+}
+
+// POST / DELETE /api/tips/:id/like：「有用」/ 取消（要登录、有昵称），返回 LikeResponse；作者可以给自己点（不发消息）。
+// POST / DELETE /api/tips/:id/favorite：收藏 / 取消（要登录，不要求昵称），返回 FavoriteResponse；每个账号最多 500 条（rate_limited）。
+
+/** POST / DELETE /api/tips/:id/outdated：反馈「已过时 / 已修复」/ 撤回（要登录，不要求昵称）。作者自己点 400 + `own_tip`（作者用 PATCH fixed） */
+export interface TipOutdatedResponse {
+  outdated: number
+  outdatedMine: boolean
+  stale: boolean
+}
+
+/** 后台的 Tip：带状态和作者邮箱（打码） */
+export type AdminTip = Omit<Tip, 'liked' | 'favorited' | 'outdatedMine' | 'mine'> & {
+  status: 'visible' | 'hidden' | 'deleted'
+  authorEmailMasked: string
+}
+/** GET /api/admin/tips：全部 Tip（含下架、删除），新到旧；参数 status、cursor、limit */
+export interface AdminTipList {
+  tips: AdminTip[]
+  cursor: string | null
+}
+/** PATCH /api/admin/tips/:id：下架 / 恢复 / 删除，204。封号时他的 Tip 全部下架；注销时 Tip 和云端错题本一起删除 */
+export interface AdminUpdateTip {
+  status: 'visible' | 'hidden' | 'deleted'
 }

@@ -16,7 +16,7 @@ export function adminNotice(env: Env, kind: NoticeKind, id: string) {
 }
 
 interface NoticeRow {
- id: string; kind: NoticeKind; created_at: string; read: number; post_id: string; post_name: string
+ id: string; kind: NoticeKind; created_at: string; read: number; post_id: string; tip_id: string | null; display_text: string
  comment_id: string | null; comment_body: string | null
 }
 export async function notices(ctx: Context, path: string) {
@@ -38,8 +38,8 @@ export async function notices(ctx: Context, path: string) {
  const unread = (await stmt(env, 'SELECT COUNT(*) AS n FROM notices WHERE user_id=? AND read=0', u.id).first<{ n: number }>())!.n
  if (path === '/api/notices/unread') return json({ unread })
  const page = pagination(new URL(request.url).searchParams, 'notices:' + u.id)
- const rows = (await stmt(env, `SELECT n.*,COALESCE(json_extract(p.lineup,'$.name'),n.post_name) AS post_name
-  FROM notices n LEFT JOIN posts p ON p.id=n.post_id WHERE n.user_id=?
+ const rows = (await stmt(env, `SELECT n.*,COALESCE(substr(t.text,1,60),n.tip_text,json_extract(p.lineup,'$.name'),n.post_name) AS display_text
+  FROM notices n LEFT JOIN tips t ON t.id=n.tip_id LEFT JOIN posts p ON p.id=n.post_id WHERE n.user_id=?
   ${page.after ? 'AND (n.created_at,n.id)<(?,?)' : ''}
   ORDER BY n.created_at DESC,n.id DESC LIMIT ?`, u.id,
   ...(page.after ? [page.after.time, page.after.id] : []), page.limit + 1).all<NoticeRow>()).results
@@ -49,7 +49,9 @@ export async function notices(ctx: Context, path: string) {
    FROM notice_actors a JOIN users u ON u.id=a.user_id WHERE a.notice_id=?
    ORDER BY a.created_at DESC,a.sequence DESC LIMIT 3`, n.id).all<{ id: string; nickname: string; count: number }>()).results
   result.push({ id: n.id, kind: n.kind, createdAt: n.created_at, read: !!n.read,
-   post: { id: n.post_id, name: n.post_name }, actors: actors.map(({ id, nickname }) => ({ id, nickname })),
+   ...(n.tip_id ? { post: null, tip: { id: n.tip_id, text: n.display_text } }
+    : { post: { id: n.post_id, name: n.display_text } }),
+   actors: actors.map(({ id, nickname }) => ({ id, nickname })),
    actorCount: actors[0]?.count ?? 0,
    ...(n.comment_id && { comment: { id: n.comment_id, body: [...n.comment_body!].slice(0, 100).join('') } }),
   })

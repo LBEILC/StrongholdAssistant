@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { api, REPORT_REASONS, type AdminComment, type AdminPost, type AdminReport, type AdminUser, type ReportReason } from '../api'
+  import { api, REPORT_REASONS, type AdminComment, type AdminPost, type AdminReport, type AdminTip, type AdminUser, type ReportReason } from '../api'
+  import { KIND_LABEL, targetName } from '../tips'
   import { link } from '../router.svelte'
   import { toast } from '../session.svelte'
   import { ago } from '../data'
@@ -9,7 +10,7 @@
   // 后台：Cloudflare Access 保护（/admin 和 /api/admin/*），能打开这页说明已经过了 Access 登录。
   // sa 走阿里云 ESA 后不经过 Access（2026-11-14），后台只能从 sa-admin 进：旧地址直接跳过去
   if (location.hostname === 'sa.lubeiluchen.com') location.replace('https://sa-admin.lubeiluchen.com/admin' + location.search)
-  let tab = $state<'dash' | 'reports' | 'posts' | 'comments' | 'users'>('dash')
+  let tab = $state<'dash' | 'reports' | 'posts' | 'comments' | 'tips' | 'users'>('dash')
 
   // 危险操作点两次：第一次按钮变红「确认…」，3 秒内再点才执行
   let armed = $state<string | null>(null)
@@ -127,6 +128,39 @@
     }
   }
 
+  // Tips（436）
+  let tStatus = $state<AdminTip['status'] | null>(null)
+  let tipList = $state<AdminTip[]>([])
+  let tCursor = $state<string | null>(null)
+  let tLoading = $state(false)
+  let tError = $state('')
+  async function loadTips(more = false) {
+    tLoading = true
+    tError = ''
+    try {
+      const r = await api.admin.tips(tStatus, more ? tCursor : null)
+      tipList = more ? [...tipList, ...r.tips] : r.tips
+      tCursor = r.cursor
+    } catch (e) {
+      tError = (e as Error).message
+    } finally {
+      tLoading = false
+    }
+  }
+  $effect(() => {
+    if (tab !== 'tips') return
+    void tStatus
+    loadTips()
+  })
+  async function patchTip(t: AdminTip, status: AdminTip['status']) {
+    try {
+      await api.admin.updateTip(t.id, status)
+      tipList = tipList.map((x) => (x.id === t.id ? { ...x, status } : x))
+    } catch (e) {
+      toast.show((e as Error).message, true)
+    }
+  }
+
   // 账号
   let q = $state('')
   let users = $state<AdminUser[] | null>(null)
@@ -157,6 +191,7 @@
       <button class:on={tab === 'reports'} onclick={() => (tab = 'reports')}>举报{#if openCount}<em class="badge">{openCount}</em>{/if}</button>
       <button class:on={tab === 'posts'} onclick={() => (tab = 'posts')}>阵容</button>
       <button class:on={tab === 'comments'} onclick={() => (tab = 'comments')}>评论</button>
+      <button class:on={tab === 'tips'} onclick={() => (tab = 'tips')}>Tips</button>
       <button class:on={tab === 'users'} onclick={() => (tab = 'users')}>账号</button>
     </div>
   </div>
@@ -175,12 +210,17 @@
         {#each reports as r (rKey(r))}
           <article class="rp">
             <div class="rh">
-              <span class="kind">{r.target.kind === 'post' ? '阵容' : r.target.kind === 'rating' ? '评分' : '评论'}</span>
+              <span class="kind">{r.target.kind === 'post' ? '阵容' : r.target.kind === 'rating' ? '评分' : r.target.kind === 'tip' ? 'Tip' : '评论'}</span>
               <b class="cnt">{r.count} 人举报</b>
               <span class="sub">最近 {ago(r.lastAt)}{#if r.firstAt !== r.lastAt} · 最早 {ago(r.firstAt)}{/if}</span>
             </div>
             <div class="rbody">
-              {#if r.rating}
+              {#if r.tip}
+                <div class="quote">
+                  <div class="sub">{r.tip.author.nickname} · {r.tip.authorEmailMasked} · {KIND_LABEL[r.tip.kind]}{#if r.tip.targets.length} · {r.tip.targets.map(targetName).join('、')}{/if}{#if r.tip.status !== 'visible'} · {statusName[r.tip.status]}{/if}</div>
+                  <p>{r.tip.text}</p>
+                </div>
+              {:else if r.rating}
                 <div class="quote">
                   <div class="sub">{r.rating.nickname} · {r.rating.kind === 'operator' ? '干员' : '装备'} · {r.rating.name}{#if r.rating.comment_hidden} · {statusName.hidden}{/if}</div>
                   <p>{r.rating.comment}</p>
@@ -190,8 +230,8 @@
                   <div class="sub">{r.comment.author.nickname} · {r.comment.authorEmailMasked}{#if r.comment.status !== 'visible'} · {statusName[r.comment.status]}{/if}</div>
                   <p>{r.comment.body}</p>
                 </div>
-                <div class="sub">在 <a href="/p/{r.post.id}" use:link class="pn">{r.post.lineup.name}</a> 下</div>
-              {:else}
+                <div class="sub">在 <a href="/p/{r.post!.id}" use:link class="pn">{r.post!.lineup.name}</a> 下</div>
+              {:else if r.post}
                 <a href="/p/{r.post.id}" use:link class="pn">{r.post.lineup.name}</a>
                 <span class="sub"> · {r.post.author.nickname} · {r.post.authorEmailMasked}{#if r.post.status !== 'visible'} · {statusName[r.post.status]}{/if}</span>
                 {#if r.post.description}<div class="pd">{r.post.description}</div>{/if}
@@ -256,6 +296,47 @@
         </tbody>
       </table>
       {#if cCursor}<button class="btn ghost more" disabled={cLoading} onclick={() => loadComments(true)}>加载更多</button>{/if}
+    {/if}
+  {:else if tab === 'tips'}
+    <div class="bar">
+      {#each [[null, '全部'], ['visible', '可见'], ['hidden', '已下架'], ['deleted', '已删除']] as [v, label] (label)}
+        <button class="chip" class:on={tStatus === v} onclick={() => (tStatus = v as AdminTip['status'] | null)}>{label}</button>
+      {/each}
+    </div>
+    {#if tError}
+      <p class="err">{tError}</p>
+    {:else}
+      <table>
+        <thead><tr><th>Tip</th><th>挂在</th><th>作者</th><th>有用 / 过时</th><th>状态</th><th>时间</th><th></th></tr></thead>
+        <tbody>
+          {#each tipList as t (t.id)}
+            <tr class:dim={t.status !== 'visible'}>
+              <td>
+                <div class="sub">{KIND_LABEL[t.kind]} · {t.gameVersion}</div>
+                <div class="cb"><a href="/tips?tip={t.id}" use:link class="pn">{t.text}</a></div>
+              </td>
+              <td class="sub">{t.targets.map(targetName).join('、') || '通用'}</td>
+              <td>{t.author.nickname}<div class="sub">{t.authorEmailMasked}</div></td>
+              <td class="sub">{t.likes} / {t.outdated}{#if t.fixed} · 已修复{/if}</td>
+              <td>{statusName[t.status]}</td>
+              <td class="sub">{ago(t.createdAt)}</td>
+              <td class="ops">
+                {#if t.status === 'visible'}
+                  <button class="btn sm ghost" onclick={() => patchTip(t, 'hidden')}><Icon name="eyeOff" size={12} />下架</button>
+                {:else}
+                  <button class="btn sm ghost" onclick={() => patchTip(t, 'visible')}><Icon name="eye" size={12} />恢复</button>
+                {/if}
+                {#if t.status !== 'deleted'}
+                  <button class="btn sm" class:ghost={armed !== `tdel:${t.id}`} class:danger={armed === `tdel:${t.id}`} onclick={() => confirmTwice(`tdel:${t.id}`, () => patchTip(t, 'deleted'))}><Icon name="trash" size={12} />{armed === `tdel:${t.id}` ? '确认删除' : '删除'}</button>
+                {/if}
+              </td>
+            </tr>
+          {:else}
+            <tr><td colspan="7" class="empty">{tLoading ? '加载中…' : '没有 Tip。'}</td></tr>
+          {/each}
+        </tbody>
+      </table>
+      {#if tCursor}<button class="btn ghost more" disabled={tLoading} onclick={() => loadTips(true)}>加载更多</button>{/if}
     {/if}
   {:else if tab === 'posts'}
     <div class="bar">

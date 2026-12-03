@@ -7,6 +7,7 @@
   import OpTile from './OpTile.svelte'
   import EqTile from './EqTile.svelte'
   import { asset } from '../lib/assets'
+  import Icon from './Icon.svelte'
 
   // 阵容卡：我的阵容、本局可用阵容共用。盟约一行是目标盟约，数字是名单里有这个盟约的人数 / 目标档位人数。
   // 右键整张卡：编辑、设为目标、删除
@@ -22,8 +23,11 @@
     menu?: boolean | (() => Omit<MenuState, 'x' | 'y'>)
     /** 只留标题、盟约一行，不列头像和装备（下面另有明细时用，如广场详情） */
     headOnly?: boolean
+    /** 勾选模式（435 我的阵容「管理」）：传了 onselect 时左上出勾选框，点整张卡切换勾选，卡里的按钮和头像不响应 */
+    selected?: boolean
+    onselect?: () => void
   }
-  let { lineup, target = false, sub, actions, ontitle, menu = true, headOnly = false }: Props = $props()
+  let { lineup, target = false, sub, actions, ontitle, menu = true, headOnly = false, selected = false, onselect }: Props = $props()
   const title = $derived(lineup.name)
   const members = $derived(lineup.members)
   // 装备：通用装备 + 干员的候选装备；干员的优先装备描金框
@@ -34,8 +38,10 @@
   const progress = $derived(goalProgress(lineup.goals, members, members.map((m) => m.name), lineup.groups))
 </script>
 
-<article class="lc" class:target oncontextmenu={menu ? (e) => openMenu(e, typeof menu === 'function' ? menu() : lineupMenu(lineup)) : undefined}>
+<article class="lc" class:target class:picking={!!onselect} class:sel={onselect && selected} oncontextmenu={menu ? (e) => openMenu(e, typeof menu === 'function' ? menu() : lineupMenu(lineup)) : undefined}>
+  {#if onselect}<button class="pick" aria-pressed={selected} aria-label="勾选「{title}」" onclick={onselect}></button>{/if}
   <header>
+    {#if onselect}<span class="cb" class:on={selected}>{#if selected}<Icon name="check" size={13} />{/if}</span>{/if}
     <div class="ttl">
       {#if ontitle}
         <button class="h3" onclick={ontitle}>{title}</button>
@@ -114,6 +120,39 @@
   .lc.target {
     background: linear-gradient(90deg, var(--mint-tint), transparent 60%), var(--bg-2);
     box-shadow: inset 0 0 0 1px rgb(var(--mint-rgb) / 0.35);
+  }
+  /* 勾选模式：整张卡盖一层透明按钮，勾上的描薄荷绿 */
+  .pick {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    background: none;
+  }
+  .lc.picking:hover {
+    box-shadow: inset 0 0 0 1px var(--line-hi);
+  }
+  .lc.sel,
+  .lc.sel:hover {
+    background: linear-gradient(90deg, var(--mint-tint), transparent 70%), var(--bg-2);
+    box-shadow: inset 0 0 0 1.5px var(--mint);
+  }
+  .cb {
+    flex: none;
+    align-self: flex-start;
+    margin-top: 2px;
+    width: 17px;
+    height: 17px;
+    display: grid;
+    place-items: center;
+    color: var(--mint-ink);
+    box-shadow: inset 0 0 0 1.5px var(--fg-4);
+  }
+  .lc.picking:hover .cb:not(.on) {
+    box-shadow: inset 0 0 0 1.5px var(--fg-2);
+  }
+  .cb.on {
+    background: var(--mint);
+    box-shadow: none;
   }
   .lc.target::before {
     content: '';

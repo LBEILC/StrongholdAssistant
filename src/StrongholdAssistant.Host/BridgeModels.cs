@@ -100,6 +100,7 @@ public sealed record SettingsDto(string GameTheme, bool ShopMarkers, bool AutoCh
     public string CollapseMode { get; init; } = "strip";
     public string[] FocusCovenants { get; init; } = [];
     public string[] FocusOperators { get; init; } = [];
+    public string[] PinnedLineups { get; init; } = [];
     public System.Text.Json.JsonElement UiScale { get; init; } = System.Text.Json.JsonSerializer.SerializeToElement("auto");
     [JsonIgnore]
     public double? ScaleValue => UiScale.ValueKind == System.Text.Json.JsonValueKind.Number ? UiScale.GetDouble() : null;

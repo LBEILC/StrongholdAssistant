@@ -4,13 +4,16 @@
 // 同步状态属于一个账号（cloudSync.account）：换了账号就从头来，像第一次打开同步一样合并。
 // 第一次同步不推偏好：先拿云端的，和本机的合并（关注取并集、我的默认按干员合并、其余取云端），合并后有变化再推。
 // 启动时同步一次，改动后几秒自动上传；离线照常用，下次再传。
-import { api, type Lineup } from './api'
+// 我的错题本（436）同一个请求里一起同步，规则同阵容，冲突时直接取云端；删除记录和阵容的放在同一个 deleted 里，id 前面加「tip:」。
+import { api, type Lineup, type MyTip } from './api'
 import { plaza } from './plaza.svelte'
-import type { CloudLineup, CloudPrefsData, SyncRequest } from '../../../plaza/shared/api'
+import { tips, onTipDeleted } from './tips.svelte'
+import type { CloudLineup, CloudPrefsData, CloudTip, SyncRequest } from '../../../plaza/shared/api'
 import type { AppState as App } from './state.svelte'
 
 const PREF_KEYS = ['focusOperators', 'focusCovenants', 'gameTheme', 'shopMarkers', 'operatorDefaults'] as const
 const DELAY = 4000
+const TIP = 'tip:'
 
 class CloudSync {
   status = $state<'idle' | 'syncing' | 'error'>('idle')
@@ -35,10 +38,12 @@ class CloudSync {
       let first = true
       $effect(() => {
         void app.lineups
+        void tips.mine
         if (first) return void (first = false)
         this.schedule()
       })
     })
+    onTipDeleted((id) => this.deleted(TIP + id))
     if (this.enabled) plaza.check().then(() => this.run())
   }
 
@@ -115,11 +120,16 @@ class CloudSync {
     const startedAt = new Date().toISOString()
     const changed = app.lineups.filter((l) => !st.pushedAt || l.updatedAt > st.pushedAt)
     const tombs = [...st.deleted]
+    const changedTips = tips.mine.filter((t) => !st.pushedAt || t.updatedAt > st.pushedAt)
     const req: SyncRequest = {
       since: st.since,
       lineups: [
         ...changed.map((l): CloudLineup => ({ id: l.id, data: $state.snapshot(l) as Lineup, updatedAt: l.updatedAt, deleted: false })),
-        ...tombs.map((t): CloudLineup => ({ id: t.id, data: null, updatedAt: t.at, deleted: true })),
+        ...tombs.filter((t) => !t.id.startsWith(TIP)).map((t): CloudLineup => ({ id: t.id, data: null, updatedAt: t.at, deleted: true })),
+      ],
+      tips: [
+        ...changedTips.map((t): CloudTip => ({ id: t.id, data: $state.snapshot(t) as MyTip, updatedAt: t.updatedAt, deleted: false })),
+        ...tombs.filter((t) => t.id.startsWith(TIP)).map((t): CloudTip => ({ id: t.id.slice(TIP.length), data: null, updatedAt: t.at, deleted: true })),
       ],
       ...(!first && st.prefsAt && st.prefsAt > st.pushedAt! && { prefs: { data: this.prefsData(), updatedAt: st.prefsAt } }),
     }
@@ -150,6 +160,19 @@ class CloudSync {
       if (removed.includes(app.session.targetLineupId ?? '')) app.setTarget(null)
       app.lineups = await api.putLineups(put, removed)
     }
+    // 错题本：同阵容，但冲突直接取云端那份
+    const localTips = new Map(tips.mine.map((t) => [t.id, t]))
+    const tipGone = new Set([...goneSince].filter((id) => id.startsWith(TIP)).map((id) => id.slice(TIP.length)))
+    const putTips: MyTip[] = []
+    const removedTips: string[] = []
+    for (const c of [...res.tips, ...res.tipConflicts]) {
+      if (tipGone.has(c.id)) continue
+      const l = localTips.get(c.id)
+      if (l && l.updatedAt > c.updatedAt) continue
+      if (c.deleted || !c.data) l && removedTips.push(c.id)
+      else putTips.push(c.data)
+    }
+    if (putTips.length || removedTips.length) await tips.putAll(putTips, removedTips)
     // 请求在路上时本地改过偏好的，保留本地，下次推上去
     const prefsTouched = !!st.prefsAt && st.prefsAt > startedAt
     if (first && !prefsTouched) {

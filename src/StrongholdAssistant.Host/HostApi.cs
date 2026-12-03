@@ -543,6 +543,10 @@ public sealed partial class HostApi
                 return await RecordInformationAsync();
             case "setCovenantIncomplete": return SetCovenantIncomplete(Read<string>(0), Read<bool>(1));
             case "setOperatorBanned": return SetOperatorBanned(Read<string>(0), Read<bool>(1));
+            case "tips": return Tips();
+            case "saveTip": return SaveTip(Read<MyTip>(0));
+            case "putTips": return PutTips(Read<MyTip[]>(0), Read<string[]>(1));
+            case "deleteTip": PutTips([], [Read<string>(0)]); return null;
             case "lineups": return await LineupsAsync();
             case "putLineups": return await PutLineupsAsync(Read<LineupDto[]>(0), Read<string[]>(1));
             case "setRoundEnemy": return SetRoundEnemy(Read<string>(0), Read<bool>(1));

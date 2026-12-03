@@ -2,6 +2,7 @@
 // 方便看排版、试导入（也不会把线上用户的内容拍进截图）。照广场网站的 src/plaza/site/src/demo.ts 做
 import type { Post } from '../plaza.svelte'
 import raw from './catalog.json'
+import { demoTips } from './tips'
 
 type Op = { name: string; tier: number; obtain: string | null; core: string[]; extra: string[]; skills?: { id: string }[] }
 const ops = raw.operators as unknown as Op[]
@@ -52,8 +53,13 @@ const posts: Post[] = [
 ]
 
 /** 只接列表、详情、导入计数、评论列表；其余照旧走线上（演示时用不到） */
-export async function demoReq(method: string, path: string): Promise<unknown> {
+export async function demoReq(method: string, path: string, body?: unknown): Promise<unknown> {
   const [p, qs] = path.split('?')
+  // Tips（436）；举报、/me 也假装成功（演示时登录框随便填）
+  const t = demoTips(method, p, qs, body as Record<string, unknown> | undefined)
+  if (t !== undefined) return t
+  if (p === '/reports') return null
+  if (p === '/me') return { id: 'demo-me', nickname: '我', emailMasked: 'de***@qq.com', createdAt: '2026-11-12T00:00:00.000Z', hasPassword: true }
   if (method === 'GET' && (p === '/public/posts' || p === '/posts')) {
     const q = new URLSearchParams(qs)
     const kw = q.get('q') ?? ''

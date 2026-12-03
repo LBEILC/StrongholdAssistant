@@ -4,6 +4,7 @@
   import { app } from '../lib/state.svelte'
   import { api } from '../lib/api'
   import { ago, plaza, postToLineup, PLAZA, REPORT_REASONS, type Notice, type ReportReason } from '../lib/plaza.svelte'
+  import { tips } from '../lib/tips.svelte'
   import PlazaComments from './PlazaComments.svelte'
   import LineupCard from './LineupCard.svelte'
   import LineupBreakdown from './LineupBreakdown.svelte'
@@ -136,13 +137,20 @@
   }
   const openNotice = (n: Notice) =>
     run(async () => {
-      const p = await plaza.post(n.post.id)
+      // Tip 的消息（436）：去图鉴 Tips 页，把这条顶在最前面
+      if (n.tip) {
+        plaza.noticesOpen = false
+        tips.focus = { target: null, tipId: n.tip.id }
+        app.tab = 'codex'
+        return
+      }
+      const p = await plaza.post(n.post!.id)
       plaza.focusComment = (n.kind === 'comment' || n.kind === 'reply') && n.comment ? n.comment.id : null
       plaza.noticesOpen = false
       plaza.fromNotices = true
       plaza.viewing = p
     })
-  const NOTICE_ICON = { comment: 'chat', reply: 'reply', favorite: 'starFill', like: 'heartFill', featured: 'award', post_hidden: 'eyeOff', comment_hidden: 'eyeOff' } as const
+  const NOTICE_ICON = { comment: 'chat', reply: 'reply', favorite: 'starFill', like: 'heartFill', featured: 'award', post_hidden: 'eyeOff', comment_hidden: 'eyeOff', tip_like: 'heartFill', tip_favorite: 'starFill', tip_hidden: 'eyeOff' } as const
   function who(n: Notice) {
     const names = n.actors.map((a) => a.nickname || '一位玩家')
     return n.actorCount > names.length ? `${names.join('、')} 等 ${n.actorCount} 人` : names.join('、')
@@ -156,6 +164,9 @@
       case 'featured': return '你的阵容被设为精选'
       case 'post_hidden': return '你的阵容被管理员下架了'
       case 'comment_hidden': return '你的评论被管理员下架了'
+      case 'tip_like': return `${who(n)} 觉得你的 Tip 有用`
+      case 'tip_favorite': return `${who(n)} 收藏了你的 Tip`
+      case 'tip_hidden': return '你的 Tip 被管理员下架了'
     }
   }
 
@@ -261,7 +272,7 @@
                 <span class="ni"><Icon name={NOTICE_ICON[n.kind]} size={14} /></span>
                 <span class="nb">
                   <span class="ns">{says(n)}</span>
-                  <span class="np">「{n.post.name}」</span>
+                  <span class="np">「{n.post?.name ?? n.tip?.text}」</span>
                   {#if n.comment}<span class="nc">{n.comment.body}</span>{/if}
                 </span>
                 <span class="nt">{ago(n.createdAt)}</span>

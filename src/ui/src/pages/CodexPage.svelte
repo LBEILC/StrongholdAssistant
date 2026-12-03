@@ -1,3 +1,39 @@
+<script module lang="ts">
+  // 筛选条件和子页放在模块里：切到别的顶栏标签页（本页被卸载）再回来时还在（SA-31，只在这次运行里）
+  type Kind = 'operator' | 'equipment' | 'strategy' | 'boss' | 'bounty' | 'tips' | 'version'
+  let kind = $state<Kind>('operator')
+  let q = $state('')
+  let tiers = $state<number[]>([])
+  let bonds = $state<string[]>([])
+  /** 选了几个盟约时：false = 全部符合（默认），true = 符合其一（v1.2.8 群友要） */
+  let bondAny = $state(false)
+  /** 只看没有核心盟约的（空弦、青枳这类，issue #9） */
+  let noCore = $state(false)
+  let timings = $state<string[]>([])
+  let onlyTracked = $state(false)
+  let onlyFocus = $state(false)
+  let hideBanned = $state(false)
+  // 我的干员（任务 163）：只看没认全的
+  let onlyIncomplete = $state(false)
+  let cat = $state<string | null>(null)
+  let bKind = $state<import('../lib/api').Bounty['kind'] | null>(null)
+  let bCoin = $state<number | null>(null)
+  function clearFilters() {
+    q = ''
+    tiers = []
+    bonds = []
+    noCore = false
+    timings = []
+    onlyTracked = false
+    onlyFocus = false
+    hideBanned = false
+    onlyIncomplete = false
+    cat = null
+    bKind = null
+    bCoin = null
+  }
+</script>
+
 <script lang="ts">
   import BondPick from '../components/BondPick.svelte'
   import { opMatches } from '../lib/opsearch'
@@ -14,19 +50,21 @@
   import { fly } from 'svelte/transition'
   import { cubicOut } from 'svelte/easing'
   import VersionLog from '../components/VersionLog.svelte'
+  import TipsView from '../components/TipsView.svelte'
+  import { tips } from '../lib/tips.svelte'
   import { gameVersions } from '../lib/game-versions'
 
 
   // 图鉴：干员 / 装备网格，筛选常驻展开；点卡片在底部面板看详情（不靠悬停）。
   // 策略只有名字、发起者和一句效果，做成列表直接看全，本局策略排最前
-  type Kind = 'operator' | 'equipment' | 'strategy' | 'boss' | 'bounty' | 'version'
-  let kind = $state<Kind>('operator')
-  const kinds: { id: Kind; label: string; count: number }[] = [
+  const kinds: { id: Kind; label: string; count?: number }[] = [
     { id: 'operator', label: '干员', count: app.catalog.operators.length },
     { id: 'equipment', label: '装备', count: app.catalog.equipment.length },
     { id: 'strategy', label: '策略', count: app.catalog.strategies.length },
     { id: 'boss', label: '首领', count: app.catalog.bosses.length },
     { id: 'bounty', label: '悬赏', count: (app.catalog.bounties ?? []).length },
+    // Tips 与我的错题本（436）：数量随广场变，不显示
+    { id: 'tips', label: 'Tips' },
     // 游戏版本改动（434）：数的是记了改动的版本
     { id: 'version', label: '版本', count: gameVersions.filter((v) => v.changes).length },
   ]
@@ -40,8 +78,6 @@
   const BTAGS = ['飞行', '频次', '损伤', '持续', '隐匿', '折射', '特异']
   const bGroupOf = (b: Bounty) => (b.rounds === null ? '每场都加' : b.tag ?? '知名敌人')
   const bGroupNames = [...BTAGS, '知名敌人', '每场都加']
-  let bKind = $state<Bounty['kind'] | null>(null)
-  let bCoin = $state<number | null>(null)
   const roundNames = $derived(new Set(app.match.roundEnemies?.round === app.match.economy?.round ? (app.match.roundEnemies?.enemies ?? []).map((e) => e.name) : []))
   const bounties = $derived(
     (app.catalog.bounties ?? []).filter(
@@ -61,33 +97,25 @@
     dir = kinds.findIndex((x) => x.id === k) >= kinds.findIndex((x) => x.id === kind) ? 1 : -1
     kind = k
   }
-  let q = $state('')
-  let tiers = $state<number[]>([])
-  let bonds = $state<string[]>([])
-  /** 选了几个盟约时：false = 全部符合（默认），true = 符合其一（v1.2.8 群友要） */
-  let bondAny = $state(false)
-  /** 只看没有核心盟约的（空弦、青枳这类，issue #9） */
-  let noCore = $state(false)
   const hasBond = (o: { core: string[]; extra: string[] }, b: string) => o.core.includes(b) || o.extra.includes(b)
-  let onlyTracked = $state(false)
   // 从顶栏追踪的「N 项」点进来：切到干员、只看追踪中
   $effect(() => {
     if (!app.codexTracked) return
     app.codexTracked = false
     kind = 'operator'
+    clearFilters()
     onlyTracked = true
+  })
+  // 从详情「全部」、站内消息点进来：切到 Tips（TipsView 自己读 tips.focus）
+  $effect(() => {
+    if (tips.focus) kind = 'tips'
   })
   $effect(() => {
     if (!app.codexVersion) return
     app.codexVersion = false
     kind = 'version'
   })
-  let onlyFocus = $state(false)
-  let hideBanned = $state(false)
-  // 我的干员（任务 163）：只看没认全的
-  let onlyIncomplete = $state(false)
   const incompleteNames = $derived(new Set(roster.incomplete.map((o) => o.name)))
-  let cat = $state<string | null>(null)
 
   // 效果时机：干员效果文字里的 <战斗中>、<休整期结束时> 这类标签，从数据里统计；少见的并成「其他时机」
   const OTHER = '其他时机'
@@ -102,7 +130,6 @@
     return t === OTHER ? [...s].some((x) => !mainTimings.includes(x)) : s.has(t)
   }
   const timingChips = [...mainTimings, ...([...timingCount.keys()].some((t) => !mainTimings.includes(t)) ? [OTHER] : [])]
-  let timings = $state<string[]>([])
 
   const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v])
 
@@ -142,19 +169,19 @@
   )
   const cur = $derived(app.detail)
   const moreOpen = $derived(!!app.folded['codex.more'])
-  const filtered = $derived(tiers.length + bonds.length + timings.length + (onlyTracked ? 1 : 0) + (onlyFocus ? 1 : 0) + (hideBanned ? 1 : 0) + (onlyIncomplete ? 1 : 0) + (cat ? 1 : 0) + (q ? 1 : 0) + (bKind ? 1 : 0) + (bCoin !== null ? 1 : 0))
+  const filtered = $derived(tiers.length + bonds.length + timings.length + +noCore + (onlyTracked ? 1 : 0) + (onlyFocus ? 1 : 0) + (hideBanned ? 1 : 0) + (onlyIncomplete ? 1 : 0) + (cat ? 1 : 0) + (q ? 1 : 0) + (bKind ? 1 : 0) + (bCoin !== null ? 1 : 0))
 </script>
 
 <div class="page">
   <!-- 只让类型切换和搜索吸顶，筛选条件随页面滚走，免得占掉半屏 -->
   <div class="top" bind:clientHeight={topH}>
     <Seg items={kinds} value={kind} onchange={pick} height={26} />
-    {#if kind !== 'version'}
+    {#if kind !== 'version' && kind !== 'tips'}
     <div class="search">
       <span class="si"><Icon name="search" size={15} /></span>
       <input bind:value={q} placeholder={kind === 'operator' ? '搜索干员' : kind === 'equipment' ? '搜索装备' : kind === 'boss' ? '搜索首领' : kind === 'bounty' ? '搜索悬赏或敌人' : '搜索策略、发起者或效果'} />
       {#if filtered}
-        <button class="clear" onclick={() => { q = ''; tiers = []; bonds = []; timings = []; onlyTracked = false; onlyFocus = false; hideBanned = false; onlyIncomplete = false; cat = null; bKind = null; bCoin = null }}>清除筛选</button>
+        <button class="clear" onclick={clearFilters}>清除筛选</button>
       {/if}
     </div>
     {/if}
@@ -163,6 +190,8 @@
   <div in:fly={{ x: 24 * dir, duration: 220, easing: cubicOut }}>
   {#if kind === 'version'}
     <VersionLog />
+  {:else if kind === 'tips'}
+    <TipsView />
   {:else if kind === 'strategy'}
     <!-- 仿游戏「策略报告」：上面详情（默认本局策略），下面按泛用型 / 盟约型分组排头像 -->
     <div class="strats" style:--sticky-top="{topH}px"><StrategyGrid {q} current={app.match.strategyId} /></div>

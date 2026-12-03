@@ -14,6 +14,9 @@
   import SklandView from '../components/SklandView.svelte'
   import { fly } from 'svelte/transition'
   import { cubicOut } from 'svelte/easing'
+  import { SvelteSet } from 'svelte/reactivity'
+  import type { Lineup } from '../lib/api'
+  import { currentGameVersion, currentGameVersionDate } from '../lib/share-version'
 
   const IMPORT_TIP = '粘贴分享码、森空岛攻略链接，或者从森空岛历史战绩里挑一局'
 
@@ -31,6 +34,7 @@
   $effect.pre(() => {
     const v = app.lineupView
     dir = order.indexOf(v) >= order.indexOf(prev) ? 1 : -1
+    if (v !== prev) managing = false
     prev = v
   })
   // 工作台：我的阵容常驻左边，右边只分目标 / 广场
@@ -51,6 +55,46 @@
   const picks = $derived(allPicks ? app.pickable : app.pickable.slice(0, 10))
   const targetEqs = $derived(a ? lineupEquipment(a) : [])
   const others = $derived(a ? otherBonds(a.goals, a.members) : [])
+
+  // 我的阵容排序：置顶的最前（按置顶先后），工作台左栏目标阵容其次，再按本局适不适合用
+  const pinRank = (l: Lineup) => {
+    const i = app.settings.pinnedLineups.indexOf(l.id)
+    return i < 0 ? 1e6 : i
+  }
+  const sortedMine = (compact: boolean) =>
+    [...app.lineups].sort((a, b) => pinRank(a) - pinRank(b) || (compact ? +(app.session.targetLineupId === b.id) - +(app.session.targetLineupId === a.id) : 0) || app.lineupPenalty(a) - app.lineupPenalty(b))
+
+  // 名单里（含回合阶段、「一组」）已出商店卡池的干员
+  const RETIRED = '已出商店卡池'
+  const retiredIn = (l: Lineup) =>
+    [...new Set([l, ...(l.stages ?? [])].flatMap((p) => [...p.members, ...(p.groups ?? []).flatMap((g) => g.members)]).map((m) => m.name))].filter((n) => app.op(n).obtain === RETIRED)
+
+  // 管理（435）：勾选后批量置顶、删除；快捷勾选含出池干员的、当前游戏版本更新前保存的
+  let managing = $state(false)
+  const sel = new SvelteSet<string>()
+  let confirmDel = $state(false)
+  const retiredIds = $derived(app.lineups.filter((l) => retiredIn(l).length).map((l) => l.id))
+  const oldIds = $derived(app.lineups.filter((l) => l.updatedAt.slice(0, 10) < currentGameVersionDate).map((l) => l.id))
+  const allPinned = $derived(sel.size > 0 && [...sel].every((id) => app.pinned.has(id)))
+  function manage(on: boolean) {
+    managing = on
+    sel.clear()
+    confirmDel = false
+  }
+  function pick(ids: string[]) {
+    sel.clear()
+    for (const id of ids) sel.add(id)
+    confirmDel = false
+  }
+  function toggle(id: string) {
+    if (!sel.delete(id)) sel.add(id)
+    confirmDel = false
+  }
+  async function del() {
+    if (!confirmDel) return (confirmDel = true)
+    await app.deleteLineups([...sel])
+    manage(app.lineups.length > 0)
+  }
 </script>
 
 <!-- 目标：目标盟约进度、想抓的干员、还能抓的干员 -->
@@ -193,12 +237,30 @@
       {/snippet}
       {#snippet right()}
         <span class="hacts">
-          <button class="ghost" onclick={() => (app.importOpen = true)} title={IMPORT_TIP}><Icon name="paste" size={14} />导入</button>
-          <button class="ghost" onclick={() => app.edit(null)}><Icon name="add" size={14} />新建</button>
+          {#if managing}
+            <button class="ghost done" onclick={() => manage(false)}><Icon name="check" size={14} />完成</button>
+          {:else}
+            {#if app.lineups.length > 1}<button class="ghost" onclick={() => manage(true)} title="批量删除、置顶"><Icon name="multiSelect" size={14} />管理</button>{/if}
+            <button class="ghost" onclick={() => (app.importOpen = true)} title={IMPORT_TIP}><Icon name="paste" size={14} />导入</button>
+            <button class="ghost" onclick={() => app.edit(null)}><Icon name="add" size={14} />新建</button>
+          {/if}
         </span>
       {/snippet}
     </SectionHeader>
-    {#if !compact}<p class="hint">点「导入」可以粘贴分享码、森空岛攻略链接，或者从森空岛历史战绩里挑一局。右键阵容卡也能编辑、复制分享码、设为目标、删除；目标盟约本局阵容不完整、名单里被禁的多的排在后面。</p>{/if}
+    {#if managing}
+      <div class="mbar">
+        <div class="mrow">
+          <span class="mcnt">已选 <b>{sel.size}</b> / {app.lineups.length} 套</span>
+          <button class="mchip" onclick={() => pick(sel.size === app.lineups.length ? [] : app.lineups.map((l) => l.id))}>{sel.size === app.lineups.length ? '全不选' : '全选'}</button>
+          <button class="mchip" disabled={!retiredIds.length} onclick={() => pick(retiredIds)} title="名单里有已出商店卡池的干员">含出池干员<em>{retiredIds.length}</em></button>
+          <button class="mchip" disabled={!oldIds.length} onclick={() => pick(oldIds)} title="上次保存在游戏 {currentGameVersion} 更新（{currentGameVersionDate}）之前，可能要按新版本核对">{currentGameVersion} 前保存<em>{oldIds.length}</em></button>
+        </div>
+        <div class="mrow">
+          <button class="mbtn" disabled={!sel.size} onclick={() => app.setPinned([...sel], !allPinned)}><Icon name={allPinned ? 'pin' : 'pinFill'} size={14} />{allPinned ? '取消置顶' : '置顶'}</button>
+          <button class="mbtn danger" class:armed={confirmDel} disabled={!sel.size} onclick={del}><Icon name="trash" size={14} />{confirmDel ? `再点一次删除 ${sel.size} 套` : '删除'}</button>
+        </div>
+      </div>
+    {:else if !compact}<p class="hint">点「导入」可以粘贴分享码、森空岛攻略链接，或者从森空岛历史战绩里挑一局。右键阵容卡也能编辑、复制分享码、设为目标、置顶、删除；点「管理」可以批量删除、置顶。置顶的排在最前，其余的目标盟约本局阵容不完整、名单里被禁的多的排在后面。</p>{/if}
     {#if !app.lineups.length}
       <div class="empty">
         <p>还没有阵容。</p>
@@ -210,13 +272,20 @@
       </div>
     {/if}
     <div class="list">
-      {#each [...app.lineups].sort((a, b) => (compact ? +(app.session.targetLineupId === b.id) - +(app.session.targetLineupId === a.id) : 0) || app.lineupPenalty(a) - app.lineupPenalty(b)) as l (l.id)}
+      {#each sortedMine(compact) as l (l.id)}
         {@const isT = app.session.targetLineupId === l.id}
-        <LineupCard lineup={l} target={isT} headOnly={compact} ontitle={() => app.edit(l)}>
-          {#snippet sub()}{#if l.note}<span class="note">{l.note}</span>{/if}{/snippet}
+        {@const pinned = app.pinned.has(l.id)}
+        {@const ret = retiredIn(l)}
+        <LineupCard lineup={l} target={isT} headOnly={compact} ontitle={() => app.edit(l)} selected={sel.has(l.id)} onselect={managing ? () => toggle(l.id) : undefined}>
+          {#snippet sub()}{#if ret.length}<span class="ret" title="已出商店卡池：{ret.join('、')}">{ret.length} 名已出池</span>{/if}{#if l.note}<span class="note">{l.note}</span>{/if}{/snippet}
           {#snippet actions()}
-            {#if !compact}<button class="act quiet" onclick={() => app.edit(l)}><span class="ei"><Icon name="pencil" size={13} /></span>编辑</button>{/if}
-            {#if !isT}<button class="act" onclick={() => app.setTarget(l.id)}>设为目标</button>{/if}
+            {#if managing}
+              {#if pinned}<span class="pin on static" title="已置顶"><Icon name="pinFill" size={14} /></span>{/if}
+            {:else}
+              <button class="act quiet pin" class:on={pinned} onclick={() => app.setPinned([l.id], !pinned)} title={pinned ? '取消置顶' : '置顶：排在我的阵容最前'}><Icon name={pinned ? 'pinFill' : 'pin'} size={14} /></button>
+              {#if !compact}<button class="act quiet" onclick={() => app.edit(l)}><span class="ei"><Icon name="pencil" size={13} /></span>编辑</button>{/if}
+              {#if !isT}<button class="act" onclick={() => app.setTarget(l.id)}>设为目标</button>{/if}
+            {/if}
           {/snippet}
         </LineupCard>
       {/each}
@@ -602,6 +671,104 @@
   .note {
     color: var(--gold);
     margin-left: 6px;
+  }
+  .ret {
+    margin-right: 6px;
+    padding: 0 4px;
+    font-size: var(--fs-xs);
+    color: var(--red);
+    box-shadow: inset 0 0 0 1px rgb(var(--red-rgb) / 0.5);
+    vertical-align: middle;
+  }
+  /* 置顶图钉：置顶的常亮金色；没置顶的只在悬停卡片时露出来 */
+  .pin {
+    display: inline-grid;
+    place-items: center;
+  }
+  /* 要压过阵容卡里 .lc .act.quiet 的灰色 */
+  :global(.lc) .pin.on,
+  :global(.lc) .act.pin.on:hover {
+    color: var(--gold);
+  }
+  .pin.static {
+    padding: 4px;
+  }
+  :global(.lc:not(:hover)) .pin:not(.on) {
+    opacity: 0;
+  }
+  .ghost.done {
+    color: var(--mint);
+  }
+  /* 管理工具栏：吸在列表顶上，滚动时一直能点 */
+  .mbar {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 8px 0 0;
+    padding: 8px;
+    background: var(--bg-1);
+    box-shadow:
+      inset 0 0 0 1px var(--line),
+      inset var(--edge) 0 0 var(--mint);
+  }
+  .mrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+  .mcnt {
+    margin-right: 4px;
+    font-size: var(--fs-sm);
+    color: var(--fg-3);
+  }
+  .mcnt b {
+    font-family: var(--font-term);
+    color: var(--mint);
+  }
+  .mchip,
+  .mbtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 9px;
+    font-size: var(--fs-base);
+    color: var(--fg-2);
+    background: var(--bg-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+    white-space: nowrap;
+  }
+  .mchip em {
+    font-style: normal;
+    font-family: var(--font-term);
+    color: var(--fg-3);
+  }
+  .mchip:hover:not(:disabled),
+  .mbtn:hover:not(:disabled) {
+    color: var(--fg-1);
+    box-shadow: inset 0 0 0 1px var(--fg-3);
+  }
+  .mchip:disabled,
+  .mbtn:disabled {
+    color: var(--fg-4);
+    cursor: default;
+  }
+  .mbtn {
+    flex: 1;
+    justify-content: center;
+    height: 30px;
+  }
+  .mbtn.danger:not(:disabled) {
+    color: var(--red);
+  }
+  .mbtn.danger.armed {
+    color: var(--fg-0);
+    background: rgb(var(--red-rgb) / 0.85);
+    box-shadow: none;
   }
   /* 宽（工作台）：阵容卡两三列 */
   @container (min-width: 720px) {

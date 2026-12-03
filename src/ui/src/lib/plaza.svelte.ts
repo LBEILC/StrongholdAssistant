@@ -51,7 +51,7 @@ class Plaza {
   private async req<T>(method: string, path: string, body?: unknown): Promise<T> {
     // 浏览器里开发、地址带 ?demo：列表、详情用示例阵容（构建产物里摇树掉）
     if (import.meta.env.DEV && !window.chrome?.webview && location.search.includes('demo')) {
-      const r = await (await import('./mock/plaza')).demoReq(method, path)
+      const r = await (await import('./mock/plaza')).demoReq(method, path, body)
       if (r !== undefined) return r as T
     }
     let r: Response
@@ -80,6 +80,9 @@ class Plaza {
     }
     return data as T
   }
+
+  /** 给 Tips（436）等其他模块调广场接口用 */
+  call = <T,>(method: string, path: string, body?: unknown) => this.req<T>(method, path, body)
 
   /** 取本地凭据并确认还有效；只在需要时调一次 */
   async check() {

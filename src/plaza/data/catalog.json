@@ -4848,5 +4848,1020 @@
     {
       "id": "band_iberia"
     }
+  ],
+  "bosses": [
+    {
+      "id": "enemy_9013_acstmk"
+    },
+    {
+      "id": "enemy_9017_achunt"
+    },
+    {
+      "id": "enemy_9021_acduml"
+    },
+    {
+      "id": "enemy_1521_dslily"
+    },
+    {
+      "id": "enemy_9032_aclionk"
+    },
+    {
+      "id": "enemy_9033_acdeer"
+    },
+    {
+      "id": "enemy_9029_acfnc"
+    },
+    {
+      "id": "enemy_9035_acspider"
+    },
+    {
+      "id": "enemy_9037_aceel"
+    },
+    {
+      "id": "enemy_2124_dyjsfg"
+    }
+  ],
+  "enemies": [
+    {
+      "id": "enemy_10001_trslim"
+    },
+    {
+      "id": "enemy_10003_trwlpl_2"
+    },
+    {
+      "id": "enemy_1000_gopro_2"
+    },
+    {
+      "id": "enemy_10018_sgrobh"
+    },
+    {
+      "id": "enemy_1001_bigbo"
+    },
+    {
+      "id": "enemy_10027_vtsk"
+    },
+    {
+      "id": "enemy_10028_vtswd"
+    },
+    {
+      "id": "enemy_10029_vtshld"
+    },
+    {
+      "id": "enemy_10030_vtwand"
+    },
+    {
+      "id": "enemy_10031_cnvsld"
+    },
+    {
+      "id": "enemy_10034_cnvsax"
+    },
+    {
+      "id": "enemy_10040_cnvbln"
+    },
+    {
+      "id": "enemy_10042_prtrop"
+    },
+    {
+      "id": "enemy_10042_prtrop_2"
+    },
+    {
+      "id": "enemy_10043_sailor"
+    },
+    {
+      "id": "enemy_10044_wintun"
+    },
+    {
+      "id": "enemy_10045_parrot"
+    },
+    {
+      "id": "enemy_10054_cjhot"
+    },
+    {
+      "id": "enemy_1005_yokai"
+    },
+    {
+      "id": "enemy_1005_yokai_2"
+    },
+    {
+      "id": "enemy_1005_yokai_3"
+    },
+    {
+      "id": "enemy_10065_ftzlc"
+    },
+    {
+      "id": "enemy_10067_ftsjc"
+    },
+    {
+      "id": "enemy_1006_shield"
+    },
+    {
+      "id": "enemy_1006_shield_2"
+    },
+    {
+      "id": "enemy_1006_shield_3"
+    },
+    {
+      "id": "enemy_10073_mpcar"
+    },
+    {
+      "id": "enemy_10077_mpbarr"
+    },
+    {
+      "id": "enemy_1007_slime"
+    },
+    {
+      "id": "enemy_10081_mpplai"
+    },
+    {
+      "id": "enemy_10083_hlbird"
+    },
+    {
+      "id": "enemy_10084_hlegle"
+    },
+    {
+      "id": "enemy_10085_hllevi_2"
+    },
+    {
+      "id": "enemy_10087_hlchgr"
+    },
+    {
+      "id": "enemy_10094_crstf"
+    },
+    {
+      "id": "enemy_10097_crshd"
+    },
+    {
+      "id": "enemy_10098_crhro"
+    },
+    {
+      "id": "enemy_10099_crvln"
+    },
+    {
+      "id": "enemy_1009_lurker"
+    },
+    {
+      "id": "enemy_1010_demon"
+    },
+    {
+      "id": "enemy_1010_demon_2"
+    },
+    {
+      "id": "enemy_10112_ymgds"
+    },
+    {
+      "id": "enemy_10116_ymgtop"
+    },
+    {
+      "id": "enemy_10118_ymgprc"
+    },
+    {
+      "id": "enemy_10122_uacann_2"
+    },
+    {
+      "id": "enemy_10123_uareap"
+    },
+    {
+      "id": "enemy_10124_uashld_2"
+    },
+    {
+      "id": "enemy_10127_rkmbst_2"
+    },
+    {
+      "id": "enemy_10138_xdsnow"
+    },
+    {
+      "id": "enemy_10141_xdpeng_2"
+    },
+    {
+      "id": "enemy_10146_nscola"
+    },
+    {
+      "id": "enemy_10147_nsbomb"
+    },
+    {
+      "id": "enemy_10156_mncrer"
+    },
+    {
+      "id": "enemy_10159_mntrjn"
+    },
+    {
+      "id": "enemy_10162_mnctpt"
+    },
+    {
+      "id": "enemy_10163_mnctur_2"
+    },
+    {
+      "id": "enemy_1017_defdrn"
+    },
+    {
+      "id": "enemy_10196_ubba"
+    },
+    {
+      "id": "enemy_10196_ubba_2"
+    },
+    {
+      "id": "enemy_1019_jshoot"
+    },
+    {
+      "id": "enemy_1019_jshoot_2"
+    },
+    {
+      "id": "enemy_1021_bslime"
+    },
+    {
+      "id": "enemy_10229_agactr_2"
+    },
+    {
+      "id": "enemy_1023_jmage"
+    },
+    {
+      "id": "enemy_1025_reveng"
+    },
+    {
+      "id": "enemy_1026_aghost"
+    },
+    {
+      "id": "enemy_1040_bombd"
+    },
+    {
+      "id": "enemy_1041_lazerd"
+    },
+    {
+      "id": "enemy_1041_lazerd_2"
+    },
+    {
+      "id": "enemy_1042_frostd"
+    },
+    {
+      "id": "enemy_1043_zomsbr"
+    },
+    {
+      "id": "enemy_1045_hammer"
+    },
+    {
+      "id": "enemy_1045_hammer_2"
+    },
+    {
+      "id": "enemy_1046_agent"
+    },
+    {
+      "id": "enemy_1050_lslime"
+    },
+    {
+      "id": "enemy_1061_zomshd"
+    },
+    {
+      "id": "enemy_1062_rager_2"
+    },
+    {
+      "id": "enemy_1064_snsbr"
+    },
+    {
+      "id": "enemy_1067_snslime"
+    },
+    {
+      "id": "enemy_1067_snslime_2"
+    },
+    {
+      "id": "enemy_1069_icebrk_2"
+    },
+    {
+      "id": "enemy_1071_dftman"
+    },
+    {
+      "id": "enemy_1072_dlancer"
+    },
+    {
+      "id": "enemy_1081_sotisd"
+    },
+    {
+      "id": "enemy_1092_mdgint"
+    },
+    {
+      "id": "enemy_1103_wdkght_2"
+    },
+    {
+      "id": "enemy_1104_lfkght"
+    },
+    {
+      "id": "enemy_1104_lfkght_3"
+    },
+    {
+      "id": "enemy_1111_ucommd_2"
+    },
+    {
+      "id": "enemy_1112_emppnt"
+    },
+    {
+      "id": "enemy_1112_emppnt_2"
+    },
+    {
+      "id": "enemy_1116_liprr"
+    },
+    {
+      "id": "enemy_1116_liprr_2"
+    },
+    {
+      "id": "enemy_1118_lidbox_2"
+    },
+    {
+      "id": "enemy_1119_vofsd"
+    },
+    {
+      "id": "enemy_1121_lifbos"
+    },
+    {
+      "id": "enemy_1121_lifbos_2"
+    },
+    {
+      "id": "enemy_1131_sbeast"
+    },
+    {
+      "id": "enemy_1131_sbeast_2"
+    },
+    {
+      "id": "enemy_1132_sarchn"
+    },
+    {
+      "id": "enemy_1132_sarchn_2"
+    },
+    {
+      "id": "enemy_1133_harchn"
+    },
+    {
+      "id": "enemy_1133_harchn_2"
+    },
+    {
+      "id": "enemy_1137_plasm"
+    },
+    {
+      "id": "enemy_1138_tumor"
+    },
+    {
+      "id": "enemy_1148_dssbr"
+    },
+    {
+      "id": "enemy_1148_dssbr_2"
+    },
+    {
+      "id": "enemy_1158_divman"
+    },
+    {
+      "id": "enemy_1160_hvyslr"
+    },
+    {
+      "id": "enemy_1160_hvyslr_2"
+    },
+    {
+      "id": "enemy_1161_tidmag"
+    },
+    {
+      "id": "enemy_1161_tidmag_2"
+    },
+    {
+      "id": "enemy_1162_magmot"
+    },
+    {
+      "id": "enemy_1165_duhond"
+    },
+    {
+      "id": "enemy_1165_duhond_2"
+    },
+    {
+      "id": "enemy_1166_dusbr"
+    },
+    {
+      "id": "enemy_1166_dusbr_2"
+    },
+    {
+      "id": "enemy_1168_dumage"
+    },
+    {
+      "id": "enemy_1168_dumage_2"
+    },
+    {
+      "id": "enemy_1169_duphlx"
+    },
+    {
+      "id": "enemy_1169_duphlx_2"
+    },
+    {
+      "id": "enemy_1170_dushld"
+    },
+    {
+      "id": "enemy_1170_dushld_2"
+    },
+    {
+      "id": "enemy_1172_dugago"
+    },
+    {
+      "id": "enemy_1172_dugago_2"
+    },
+    {
+      "id": "enemy_1174_duholy"
+    },
+    {
+      "id": "enemy_1174_duholy_2"
+    },
+    {
+      "id": "enemy_1175_dushdo_2"
+    },
+    {
+      "id": "enemy_1183_mlasrt"
+    },
+    {
+      "id": "enemy_1191_krgrg"
+    },
+    {
+      "id": "enemy_1191_krgrg_2"
+    },
+    {
+      "id": "enemy_1195_sfyin"
+    },
+    {
+      "id": "enemy_1195_sfyin_2"
+    },
+    {
+      "id": "enemy_1196_msfyin"
+    },
+    {
+      "id": "enemy_1196_msfyin_2"
+    },
+    {
+      "id": "enemy_1197_sfshu"
+    },
+    {
+      "id": "enemy_1197_sfshu_2"
+    },
+    {
+      "id": "enemy_1198_msfshu"
+    },
+    {
+      "id": "enemy_1198_msfshu_2"
+    },
+    {
+      "id": "enemy_1199_sfjin"
+    },
+    {
+      "id": "enemy_1200_msfjin"
+    },
+    {
+      "id": "enemy_1203_sfhu"
+    },
+    {
+      "id": "enemy_1203_sfhu_2"
+    },
+    {
+      "id": "enemy_1207_sfji"
+    },
+    {
+      "id": "enemy_1207_sfji_2"
+    },
+    {
+      "id": "enemy_1208_msfji"
+    },
+    {
+      "id": "enemy_1209_sfden"
+    },
+    {
+      "id": "enemy_1209_sfden_2"
+    },
+    {
+      "id": "enemy_1210_msfden_2"
+    },
+    {
+      "id": "enemy_1213_mtrsnp"
+    },
+    {
+      "id": "enemy_1216_cansld"
+    },
+    {
+      "id": "enemy_1219_mtrbty"
+    },
+    {
+      "id": "enemy_1220_dzoms"
+    },
+    {
+      "id": "enemy_1220_dzoms_2"
+    },
+    {
+      "id": "enemy_1221_dzomg"
+    },
+    {
+      "id": "enemy_1221_dzomg_2"
+    },
+    {
+      "id": "enemy_1222_dpvt"
+    },
+    {
+      "id": "enemy_1222_dpvt_2"
+    },
+    {
+      "id": "enemy_1223_dmech"
+    },
+    {
+      "id": "enemy_1223_dmech_2"
+    },
+    {
+      "id": "enemy_1224_dsuply"
+    },
+    {
+      "id": "enemy_1224_dsuply_2"
+    },
+    {
+      "id": "enemy_1225_dkmage"
+    },
+    {
+      "id": "enemy_1225_dkmage_2"
+    },
+    {
+      "id": "enemy_1226_dklord"
+    },
+    {
+      "id": "enemy_1226_dklord_2"
+    },
+    {
+      "id": "enemy_1229_darmy"
+    },
+    {
+      "id": "enemy_1229_darmy_2"
+    },
+    {
+      "id": "enemy_1234_dsubrl"
+    },
+    {
+      "id": "enemy_1234_dsubrl_2"
+    },
+    {
+      "id": "enemy_1249_lysdb_2"
+    },
+    {
+      "id": "enemy_1251_lysyta"
+    },
+    {
+      "id": "enemy_1251_lysyta_2"
+    },
+    {
+      "id": "enemy_1252_lysytb_2"
+    },
+    {
+      "id": "enemy_1254_lypa_2"
+    },
+    {
+      "id": "enemy_1267_nhpbr"
+    },
+    {
+      "id": "enemy_1267_nhpbr_2"
+    },
+    {
+      "id": "enemy_1270_nhstlk"
+    },
+    {
+      "id": "enemy_1270_nhstlk_2"
+    },
+    {
+      "id": "enemy_1272_nhtank"
+    },
+    {
+      "id": "enemy_1272_nhtank_2"
+    },
+    {
+      "id": "enemy_1273_stmgun_2"
+    },
+    {
+      "id": "enemy_1275_dwlock_2"
+    },
+    {
+      "id": "enemy_1283_sgkill"
+    },
+    {
+      "id": "enemy_1283_sgkill_2"
+    },
+    {
+      "id": "enemy_1288_duskls"
+    },
+    {
+      "id": "enemy_1288_duskls_2"
+    },
+    {
+      "id": "enemy_1292_duskld"
+    },
+    {
+      "id": "enemy_1299_ymkilr"
+    },
+    {
+      "id": "enemy_1299_ymkilr_2"
+    },
+    {
+      "id": "enemy_1302_ymtro_2"
+    },
+    {
+      "id": "enemy_1305_mhslim"
+    },
+    {
+      "id": "enemy_1305_mhslim_2"
+    },
+    {
+      "id": "enemy_1309_mhboar_2"
+    },
+    {
+      "id": "enemy_1320_wdrrl_2"
+    },
+    {
+      "id": "enemy_1321_wdarft"
+    },
+    {
+      "id": "enemy_1325_cbgpro"
+    },
+    {
+      "id": "enemy_1325_cbgpro_2"
+    },
+    {
+      "id": "enemy_1328_cbjedi"
+    },
+    {
+      "id": "enemy_1329_cbshld"
+    },
+    {
+      "id": "enemy_1329_cbshld_2"
+    },
+    {
+      "id": "enemy_1355_mrfly"
+    },
+    {
+      "id": "enemy_1355_mrfly_2"
+    },
+    {
+      "id": "enemy_1360_dfello"
+    },
+    {
+      "id": "enemy_1361_dthrow"
+    },
+    {
+      "id": "enemy_1361_dthrow_2"
+    },
+    {
+      "id": "enemy_1362_dfat"
+    },
+    {
+      "id": "enemy_1362_dfat_2"
+    },
+    {
+      "id": "enemy_1363_spnshd_2"
+    },
+    {
+      "id": "enemy_1373_ltnhor"
+    },
+    {
+      "id": "enemy_1373_ltnhor_2"
+    },
+    {
+      "id": "enemy_1375_ltnclr"
+    },
+    {
+      "id": "enemy_1375_ltnclr_2"
+    },
+    {
+      "id": "enemy_1376_ltndru"
+    },
+    {
+      "id": "enemy_1376_ltndru_2"
+    },
+    {
+      "id": "enemy_1381_winman"
+    },
+    {
+      "id": "enemy_1381_winman_2"
+    },
+    {
+      "id": "enemy_1385_winbom"
+    },
+    {
+      "id": "enemy_1385_winbom_2"
+    },
+    {
+      "id": "enemy_1387_winshd"
+    },
+    {
+      "id": "enemy_1388_wingnt"
+    },
+    {
+      "id": "enemy_1388_wingnt_2"
+    },
+    {
+      "id": "enemy_1389_winbab_2"
+    },
+    {
+      "id": "enemy_1401_pogpro_2"
+    },
+    {
+      "id": "enemy_1402_tgshd_2"
+    },
+    {
+      "id": "enemy_1403_gunsho"
+    },
+    {
+      "id": "enemy_1403_gunsho_2"
+    },
+    {
+      "id": "enemy_1404_msnip"
+    },
+    {
+      "id": "enemy_1405_boomer_2"
+    },
+    {
+      "id": "enemy_1406_chghmr"
+    },
+    {
+      "id": "enemy_1407_hummbd"
+    },
+    {
+      "id": "enemy_1409_bdguad_2"
+    },
+    {
+      "id": "enemy_1413_mmstck"
+    },
+    {
+      "id": "enemy_1415_mmkabi_2"
+    },
+    {
+      "id": "enemy_1422_lrsldr"
+    },
+    {
+      "id": "enemy_1422_lrsldr_2"
+    },
+    {
+      "id": "enemy_1424_lrboom"
+    },
+    {
+      "id": "enemy_1425_lrcmra"
+    },
+    {
+      "id": "enemy_1425_lrcmra_2"
+    },
+    {
+      "id": "enemy_1427_lrnazg"
+    },
+    {
+      "id": "enemy_1428_lrsoul"
+    },
+    {
+      "id": "enemy_1429_lrwzrd"
+    },
+    {
+      "id": "enemy_1429_lrwzrd_2"
+    },
+    {
+      "id": "enemy_1430_lrrook"
+    },
+    {
+      "id": "enemy_1431_lrmzrd"
+    },
+    {
+      "id": "enemy_1431_lrmzrd_2"
+    },
+    {
+      "id": "enemy_1433_dsbasi"
+    },
+    {
+      "id": "enemy_1433_dsbasi_2"
+    },
+    {
+      "id": "enemy_1435_dsflys"
+    },
+    {
+      "id": "enemy_1436_dsdivi"
+    },
+    {
+      "id": "enemy_1436_dsdivi_2"
+    },
+    {
+      "id": "enemy_1437_dsfull"
+    },
+    {
+      "id": "enemy_1437_dsfull_2"
+    },
+    {
+      "id": "enemy_1438_dspred"
+    },
+    {
+      "id": "enemy_1439_dslntf"
+    },
+    {
+      "id": "enemy_1439_dslntf_2"
+    },
+    {
+      "id": "enemy_1500_skulsr"
+    },
+    {
+      "id": "enemy_1501_demonk"
+    },
+    {
+      "id": "enemy_1502_crowns"
+    },
+    {
+      "id": "enemy_1504_cqbw"
+    },
+    {
+      "id": "enemy_1509_mousek"
+    },
+    {
+      "id": "enemy_1511_mdrock"
+    },
+    {
+      "id": "enemy_1512_mcmstr"
+    },
+    {
+      "id": "enemy_1513_dekght"
+    },
+    {
+      "id": "enemy_1513_dekght_2"
+    },
+    {
+      "id": "enemy_1516_jakill"
+    },
+    {
+      "id": "enemy_1517_xi"
+    },
+    {
+      "id": "enemy_1521_dslily"
+    },
+    {
+      "id": "enemy_1525_blkswb"
+    },
+    {
+      "id": "enemy_1535_wlfmster"
+    },
+    {
+      "id": "enemy_1539_reid"
+    },
+    {
+      "id": "enemy_2001_duckmi"
+    },
+    {
+      "id": "enemy_2002_bearmi"
+    },
+    {
+      "id": "enemy_2003_rockman"
+    },
+    {
+      "id": "enemy_2004_balloon"
+    },
+    {
+      "id": "enemy_2005_axetro"
+    },
+    {
+      "id": "enemy_2008_flking"
+    },
+    {
+      "id": "enemy_2009_csaudc"
+    },
+    {
+      "id": "enemy_2021_syfish"
+    },
+    {
+      "id": "enemy_2025_syufo"
+    },
+    {
+      "id": "enemy_2034_sythef"
+    },
+    {
+      "id": "enemy_2048_smgrd"
+    },
+    {
+      "id": "enemy_2050_smsha"
+    },
+    {
+      "id": "enemy_2052_smgia"
+    },
+    {
+      "id": "enemy_2085_skzjxd"
+    },
+    {
+      "id": "enemy_2124_dyjsfg"
+    },
+    {
+      "id": "enemy_2135_shkrbt"
+    },
+    {
+      "id": "enemy_9006_actoxi"
+    },
+    {
+      "id": "enemy_9007_acelem"
+    },
+    {
+      "id": "enemy_9008_acbunn"
+    },
+    {
+      "id": "enemy_9009_acfort"
+    },
+    {
+      "id": "enemy_9010_acpupp"
+    },
+    {
+      "id": "enemy_9011_acrefr"
+    },
+    {
+      "id": "enemy_9012_acloon"
+    },
+    {
+      "id": "enemy_9013_acstmk"
+    },
+    {
+      "id": "enemy_9013_acstmk_2"
+    },
+    {
+      "id": "enemy_9014_acstma"
+    },
+    {
+      "id": "enemy_9015_acstmb"
+    },
+    {
+      "id": "enemy_9016_acstmr"
+    },
+    {
+      "id": "enemy_9017_achunt"
+    },
+    {
+      "id": "enemy_9017_achunt_2"
+    },
+    {
+      "id": "enemy_9018_actrpa"
+    },
+    {
+      "id": "enemy_9019_actrpb"
+    },
+    {
+      "id": "enemy_9020_actrpc"
+    },
+    {
+      "id": "enemy_9021_acduml"
+    },
+    {
+      "id": "enemy_9021_acduml_2"
+    },
+    {
+      "id": "enemy_9022_acdumm"
+    },
+    {
+      "id": "enemy_9023_acdums"
+    },
+    {
+      "id": "enemy_9024_acsgnt"
+    },
+    {
+      "id": "enemy_9025_aclts"
+    },
+    {
+      "id": "enemy_9026_acltm"
+    },
+    {
+      "id": "enemy_9027_acfnca"
+    },
+    {
+      "id": "enemy_9028_acfncb"
+    },
+    {
+      "id": "enemy_9029_acfnc"
+    },
+    {
+      "id": "enemy_9029_acfnc_2"
+    },
+    {
+      "id": "enemy_9030_acpara"
+    },
+    {
+      "id": "enemy_9031_acrefd"
+    },
+    {
+      "id": "enemy_9032_aclionk"
+    },
+    {
+      "id": "enemy_9033_acdeer"
+    },
+    {
+      "id": "enemy_9034_acblk"
+    },
+    {
+      "id": "enemy_9035_acspider"
+    },
+    {
+      "id": "enemy_9035_acspider_2"
+    },
+    {
+      "id": "enemy_9036_acweb"
+    },
+    {
+      "id": "enemy_9037_aceel"
+    },
+    {
+      "id": "enemy_9037_aceel_2"
+    },
+    {
+      "id": "enemy_9039_acrefm"
+    },
+    {
+      "id": "enemy_9040_accrit"
+    }
   ]
 }

@@ -10,6 +10,7 @@
   import GameText from './GameText.svelte'
   import BossRoutes from './BossRoutes.svelte'
   import Icon from './Icon.svelte'
+  import TipsBlock from './TipsBlock.svelte'
   import { effective, defaultsFor, setMyDefault } from '../lib/opconfig'
   import { api, type Enemy, type Operator } from '../lib/api'
   import { roster, diyPool } from '../lib/roster.svelte'
@@ -407,6 +408,8 @@
         {/if}
       {/each}
     {/if}
+    <!-- Tips（436）：每种详情都有，放在最后 -->
+    {#key d}<TipsBlock target={d.kind === 'operator' || d.kind === 'equipment' ? { kind: d.kind, id: d.name } : { kind: d.kind, id: d.id }} />{/key}
     </div>
   </aside>
 {/if}

@@ -5,7 +5,7 @@
   import Icon from './Icon.svelte'
   import { openMenu, operatorMenu } from '../lib/menu.svelte'
 
-  // 图鉴里的干员卡，仿商店卡：头像、左上等阶、底部盟约 + 名字
+  // 图鉴里的干员卡，仿商店卡：头像、左上等阶、底部盟约 + 名字；悬停整张卡提示名字、等阶和核心 / 附加盟约（435）
   let { name, selected = false, onclick }: { name: string; selected?: boolean; onclick: () => void } = $props()
   const op = $derived(app.op(name))
   const banned = $derived(app.banned.has(name))
@@ -21,6 +21,7 @@
   style:--c="var(--tier-{op.tier})"
   style:--bg="url({asset.card('bg_common')})"
   style:--frame="url({asset.skin(op.tier >= 5 ? `frame_${op.tier}` : 'frame')})"
+  title={app.opTip(name)}
   {onclick} oncontextmenu={(e) => openMenu(e, operatorMenu(name))}>
   <span class="pic">
     <img src={asset.operator(name)} alt="" loading="lazy" />

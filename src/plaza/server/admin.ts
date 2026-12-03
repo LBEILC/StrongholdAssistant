@@ -5,6 +5,7 @@ import { getPost, listPosts, toAdminPost } from './posts'
 import { listComments, updateComment } from './comments'
 import { listReports, resolveReport } from './reports'
 import { adminNotice } from './notices'
+import { listTips, moderateTip } from './tips'
 import { stats } from './stats'
 import { mirrorStats } from './mirror'
 import { trafficStats } from './traffic'
@@ -37,6 +38,9 @@ export async function admin(ctx: Context, path: string) {
  if (comment && method === 'PATCH') return updateComment(ctx, comment[1])
  const report = path.match(/^\/api\/admin\/reports\/([^/]+)\/([^/]+)$/)
  if (report && method === 'PATCH') return resolveReport(ctx, report[1], report[2])
+ if (path === '/api/admin/tips' && method === 'GET') return listTips(ctx, null, true)
+ const tip = path.match(/^\/api\/admin\/tips\/([^/]+)$/)
+ if (tip && method === 'PATCH') return moderateTip(ctx, tip[1])
  if (path === '/api/admin/posts' && method === 'GET') return listPosts(ctx, null, true)
  if (path === '/api/admin/users' && method === 'GET') {
   const query = new URL(request.url).searchParams.get('q') ?? ''
@@ -71,6 +75,7 @@ export async function admin(ctx: Context, path: string) {
    stmt(env, "UPDATE posts SET status='hidden',updated_at=? WHERE user_id=?", iso(), user[1]),
    stmt(env, "UPDATE comments SET status='hidden' WHERE user_id=?", user[1]),
    stmt(env, 'UPDATE ratings SET comment_hidden=1 WHERE user_id=?', user[1]),
+   stmt(env, "UPDATE tips SET status='hidden' WHERE user_id=? AND status='visible'", user[1]),
    stmt(env, 'UPDATE sessions SET expires_at=? WHERE user_id=?', iso(), user[1]),
   )
   await env.DB.batch(changes)

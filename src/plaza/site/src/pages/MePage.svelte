@@ -21,7 +21,7 @@
   let posts = $state<Post[] | null>(null)
   let error = $state('')
 
-  type Tab = 'mine' | 'posts' | 'fav' | 'notices'
+  type Tab = 'mine' | 'posts' | 'fav' | 'tips' | 'notices'
   let tab = $state<Tab>((new URLSearchParams(location.search).get('tab') as Tab) || 'mine')
   let mine = $state<CloudLineup[] | null>(null)
   let favs = $state<Post[] | null>(null)
@@ -68,6 +68,7 @@
     { v: 'mine', label: '我的阵容', n: () => mine?.length ?? null },
     { v: 'posts', label: '我发布的', n: () => posts?.length ?? null },
     { v: 'fav', label: '收藏', n: () => favs?.length ?? null },
+    { v: 'tips', label: 'Tips', n: () => null },
     { v: 'notices', label: '消息', n: () => session.unread || null },
   ]
 
@@ -238,6 +239,12 @@
       {:else}
         <div class="grid">{#each posts as p (p.id)}<PostCard post={p} />{/each}</div>
       {/if}
+    {:else if tab === 'tips'}
+      <p class="muted">在网站上写的 Tips 直接公开；在高效雅雅里写的默认只存在自己电脑的「我的错题本」，勾「共享到广场」才会公开。收藏的 Tips 在助手的「我的错题本」里也看得到。</p>
+      <div class="tlinks">
+        <a class="btn" href="/tips?view=mine" use:link><Icon name="pencil" size={14} />我写的 Tips</a>
+        <a class="btn" href="/tips?view=fav" use:link><Icon name="star" size={14} />收藏的 Tips</a>
+      </div>
     {:else if !favs}
       <p class="muted">加载中…</p>
     {:else if !favs.length}
@@ -247,7 +254,7 @@
     {/if}
 
     <h2 class="sec-h danger">注销账号<small>Delete account</small></h2>
-    <p class="muted small">注销会删除你的邮箱、昵称、发布的所有阵容、点赞、收藏和云端的「我的阵容」，不能恢复。</p>
+    <p class="muted small">注销会删除你的邮箱、昵称、发布的所有阵容和 Tips、点赞、收藏和云端的「我的阵容」「我的错题本」，不能恢复。</p>
     <button class="btn sm" class:danger={arm > 0} disabled={busy} onclick={deleteAccount}>
       {arm === 0 ? '注销账号' : arm === 1 ? '确定要注销吗？再点一次' : '最后确认：注销并删除全部数据'}
     </button>
@@ -257,6 +264,11 @@
 {/if}
 
 <style>
+  .tlinks {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
   .tabs {
     display: flex;
     align-items: center;

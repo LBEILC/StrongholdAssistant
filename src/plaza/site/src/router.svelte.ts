@@ -9,6 +9,8 @@ export type Route =
   | { page: 'privacy' }
   | { page: 'admin' }
   | { page: 'rate'; kind: 'operator' | 'equipment'; name: string | null }
+  /** Tips（436）：target 是 'kind:id'；tip 是从消息、后台点进来时顶在最前面的那条；view 全部 / 我写的 / 收藏的 */
+  | { page: 'tips'; target: string | null; tip: string | null; view: 'all' | 'mine' | 'fav' }
   | { page: 'notfound' }
 
 function parse(): Route {
@@ -22,6 +24,7 @@ function parse(): Route {
   if (p === '/new') return { page: 'new', edit: q.get('edit'), post: q.get('post') }
   if (p === '/privacy') return { page: 'privacy' }
   if (p === '/admin') return { page: 'admin' }
+  if (p === '/tips') return { page: 'tips', target: q.get('target'), tip: q.get('tip'), view: q.get('view') === 'mine' ? 'mine' : q.get('view') === 'fav' ? 'fav' : 'all' }
   if (p === '/rate') return { page: 'rate', kind: q.get('kind') === 'equipment' ? 'equipment' : 'operator', name: q.get('name') }
   return { page: 'notfound' }
 }

@@ -8,7 +8,7 @@ var temporary = Path.Combine(Path.GetTempPath(), "StrongholdAssistant.Catalog", 
 try
 {
     var api = await HostApi.CreateAsync(args[0], temporary);
-    var fields = new[] { ("covenants", "id"), ("operators", "name"), ("equipment", "name"), ("strategies", "id") };
+    var fields = new[] { ("covenants", "id"), ("operators", "name"), ("equipment", "name"), ("strategies", "id"), ("bosses", "id"), ("enemies", "id") };
     var minimal = fields.ToDictionary(f => f.Item1, f => api.Catalog.GetProperty(f.Item1).EnumerateArray()
         .Select(x =>
         {

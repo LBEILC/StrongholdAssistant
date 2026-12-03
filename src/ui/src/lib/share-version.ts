@@ -40,6 +40,8 @@ const versions: GameVersion[] = log.versions
 
 /** 当前数据的游戏版本 */
 export const currentGameVersion = versions[versions.length - 1].client
+/** 当前游戏版本的更新日期（YYYY-MM-DD）；我的阵容「管理」里按它挑出更新前保存的阵容（435） */
+export const currentGameVersionDate = versions[versions.length - 1].date
 
 /** 指纹对应的最近游戏版本；不在记录里（更早的赛季）返回 null */
 export function gameVersionOf(fp: number) {

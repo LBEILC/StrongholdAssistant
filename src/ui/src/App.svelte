@@ -6,6 +6,7 @@
   import WorkbenchRail from './components/WorkbenchRail.svelte'
   import Tabs from './components/Tabs.svelte'
   import DetailSheet from './components/DetailSheet.svelte'
+  import TipSheet from './components/TipSheet.svelte'
   import LineupEditor from './components/LineupEditor.svelte'
   import SettingsSheet from './components/SettingsSheet.svelte'
   import MatchPage from './pages/MatchPage.svelte'
@@ -204,6 +205,7 @@
       {/key}
     </main>
     <ControlBar />
+    <TipSheet />
     <DetailSheet />
     {#if app.workbench && app.tab === 'codex' && !app.detail}
       <!-- 工作台图鉴：右边常驻详情栏，没选中时给个提示 -->
