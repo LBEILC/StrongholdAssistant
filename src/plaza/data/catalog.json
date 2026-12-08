@@ -4450,6 +4450,26 @@
           "id": "uniequip_002_caledo"
         }
       ]
+    },
+    {
+      "name": "莫菲丝",
+      "diy": true,
+      "skills": [
+        {
+          "id": "skchr_morphs_1"
+        },
+        {
+          "id": "skchr_morphs_2"
+        },
+        {
+          "id": "skchr_morphs_3"
+        }
+      ],
+      "modules": [
+        {
+          "id": "uniequip_002_morphs"
+        }
+      ]
     }
   ],
   "equipment": [

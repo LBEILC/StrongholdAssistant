@@ -75,7 +75,7 @@ def generate(stage, old, new):
     return conflicts
 
 
-def export(stage, details, client, season, date):
+def export(stage, details, client, season, date, characters):
     ui = ROOT / "src/ui"
     if not (ui / "node_modules/typescript/package.json").exists():
         run("npm.cmd", "ci", "--prefix", ui, "--no-audit", "--no-fund")
@@ -85,8 +85,15 @@ def export(stage, details, client, season, date):
     plaza = stage / PLAZA
     host = dotnet(ROOT / "src/StrongholdAssistant.PlazaCatalogExport")
     details.append(run("dotnet", host, stage / "data", plaza, host_file).splitlines()[-1])
+    catalog = read(host_file)
+    six_stars = {cid for cid, c in characters.items()
+                 if cid.startswith("char_") and c["rarity"] == "TIER_6" and not c["isNotObtainable"]}
+    missing = six_stars - {op["charId"] for op in catalog["operators"]}
+    if missing:
+        raise ValueError("宿主目录缺少可获取六星干员：" + "、".join(sorted(missing)))
+    details.append(f"宿主目录已覆盖全部 {len(six_stars)} 名可获取六星干员。")
     mock = read(ROOT / MOCK)
-    mock.update(read(host_file))
+    mock.update(catalog)
     mock["enemyBuffs"] = read(stage / "data/enemy_buffs.json")
     save(stage / MOCK, mock, indent=1)
     copy(ROOT / HISTORY, stage / HISTORY)
@@ -235,7 +242,7 @@ def update(args, output):
                     client = "" if args.source and not client_file.is_file() else client_file.read_text().strip()
                     latest = read(ROOT / SHARE_VERSIONS)["versions"][-1]
                     date = client_date(source, sha, client) if client and client != latest["client"] else latest["date"]
-                    export(stage, details, client, season, date)
+                    export(stage, details, client, season, date, new.table("character_table"))
                 with step("目录关系与森空岛解析测试"):
                     details.append(tests(stage, stage / "test-bin"))
                 if not args.source:

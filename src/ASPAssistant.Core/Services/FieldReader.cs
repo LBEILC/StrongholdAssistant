@@ -14,6 +14,8 @@ public sealed record FieldOverlayGeometry(BoardProjection Projection,
 /// <summary>按格读取角标与身体证据；低矮干员通过既有小人模板补证占用。</summary>
 public sealed partial class FieldReader : IDisposable
 {
+    // 阶数角标随界面缩放，37 像素位于原有两档中间；细边的 I 阶在此尺寸无法跨档匹配。
+    private static readonly int[] BadgeSizes = [34, 37, 40, 44];
     private readonly IOcrEngine _ocr;
     private readonly FieldEquipmentReader _equipment;
     private readonly string[] _names;
@@ -65,7 +67,7 @@ public sealed partial class FieldReader : IDisposable
                 g.DrawImage(border, new Rectangle(0, 0, border.Width, border.Height), new Rectangle(0, 0, border.Width, border.Height), GraphicsUnit.Pixel);
                 g.DrawImage(glyph, new Rectangle(5, 5, 30, 30), new Rectangle(8, 8, 24, 24), GraphicsUnit.Pixel);
             }
-            foreach (int size in new[] { 34, 40, 44 })
+            foreach (int size in BadgeSizes)
             {
                 using var scaled = new Bitmap(size, size);
                 using (var g = Graphics.FromImage(scaled)) { g.Clear(Color.Black); g.DrawImage(image, new Rectangle(0, 0, size, size), new Rectangle(0, 0, image.Width, image.Height), GraphicsUnit.Pixel); }
@@ -427,7 +429,7 @@ public sealed partial class FieldReader : IDisposable
         // 展开商店时第一排角标与盟约栏重叠，只比较角标下半部。
         bool lower = board && cy < 180 * scale;
         FieldBadge? best = null;
-        foreach (int size in new[] { 34, 40, 44 })
+        foreach (int size in BadgeSizes)
         {
             var templates = _templates.Where(t => t.Size == size && (supportedTier is null || t.Tier == supportedTier)).ToArray();
             int actualSize = Math.Max(10, (int)Math.Round(size * scale));
@@ -570,7 +572,7 @@ public sealed partial class FieldReader : IDisposable
     {
         var px = new Pixels(bitmap);
         var found = new List<FieldBadge>();
-        foreach (int size in new[] { 34, 40, 44 })
+        foreach (int size in BadgeSizes)
         {
             var templates = _templates.Where(t => t.Size == size).ToArray();
             int step = size == 40 ? 2 : 3;

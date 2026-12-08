@@ -14273,6 +14273,55 @@
      "name": "精英化二"
     }
    ]
+  },
+  {
+   "name": "莫菲丝",
+   "tier": 5,
+   "obtain": null,
+   "diy": true,
+   "core": [
+    "victoria"
+   ],
+   "extra": [],
+   "normal": [],
+   "elite": [],
+   "charId": "char_4152_morphs",
+   "equipSlots": {
+    "normal": 2,
+    "elite": 2
+   },
+   "skills": [
+    {
+     "id": "skchr_morphs_1",
+     "name": "群星高高挂"
+    },
+    {
+     "id": "skchr_morphs_2",
+     "name": "闹钟静悄悄"
+    },
+    {
+     "id": "skchr_morphs_3",
+     "name": "美梦无尽时"
+    }
+   ],
+   "modules": [
+    {
+     "id": "uniequip_002_morphs",
+     "name": "低语时光"
+    }
+   ],
+   "skins": [
+    {
+     "id": "char_4152_morphs#1",
+     "name": "默认服装"
+    },
+    {
+     "id": "char_4152_morphs#2",
+     "name": "精英化二"
+    }
+   ],
+   "defaultSkill": "skchr_morphs_3",
+   "defaultModule": "uniequip_002_morphs"
   }
  ],
  "equipment": [

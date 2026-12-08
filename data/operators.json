@@ -5063,6 +5063,22 @@
           }
         ]
       }
+    },
+    {
+      "name": "莫菲丝",
+      "iconPath": "icons/operators/莫菲丝.png",
+      "tier": 5,
+      "diy": true,
+      "coreCovenants": [
+        "维多利亚"
+      ],
+      "additionalCovenants": [],
+      "normal": {
+        "traits": []
+      },
+      "elite": {
+        "traits": []
+      }
     }
   ]
 }

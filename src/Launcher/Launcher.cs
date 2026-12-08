@@ -110,7 +110,7 @@ internal static class Launcher
 2. 公司或学校的电脑可能有管理员策略，需要找管理员；
 3. 重新安装一遍助手。
 
-还是不行请把日志文件夹（%APPDATA%\StrongholdAssistant\logs）里的 launcher.log 发到 QQ 交流群 1131280375。";
+还是不行请把日志文件夹（%APPDATA%\StrongholdAssistant\logs）里的 launcher.log 发到 QQ 交流群 1091758736。";
         MessageBox.Show(message, "高效雅雅·卫戍协议助手", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 }

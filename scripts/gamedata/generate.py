@@ -106,8 +106,37 @@ def core(t):
     }
 
 
+def append_diy(rows, extra, tables):
+    # 角色表也含 TIER_6 召唤物。保留所有已编目的编号（包括赠送、曾出池和同名异形态）。
+    known = {entry["charId"] for entry in extra.values()} | tables.pool.keys()
+    bonds = {power: bond["name"] for bid in tables.season["bondInfoDict"]
+             if (bond := tables.global_data["bondInfoDict"][bid])["bondType"] == "SEASON"
+             for power in bond["powerIdList"]}
+    for cid, char in tables.table("character_table").items():
+        if cid in known or not cid.startswith("char_") or char["isNotObtainable"] or char["rarity"] != "TIER_6":
+            continue
+        name = char["name"]
+        if name in rows:
+            raise ValueError(f"新自选干员 {cid} 与目录中的「{name}」同名，请先区分产品名")
+        # 每个势力只取最具体的归属，按主势力、各次势力的次序取首个赛季盟约。
+        powers = (p["teamId"] or p["groupId"] or p["nationId"]
+                  for p in [char["mainPower"], *(char["subPower"] or [])])
+        core_bond = next((bonds[p] for p in powers if p in bonds), None)
+        slot = tables.season["charShopChessDatas"]["chess_char_5_diy1_a"]
+        chess = tables.season["charChessDataDict"]
+        rows[name] = {"name": name, "iconPath": f"icons/operators/{name}.png", "tier": slot["chessLevel"],
+                      "diy": True, "coreCovenants": [core_bond] if core_bond else [],
+                      "additionalCovenants": [] if core_bond else ["协防干员"],
+                      "normal": {"traits": []}, "elite": {"traits": []}}
+        extra[name] = {"charId": cid, "equipSlots": {"normal": chess[slot["chessId"]]["equipSlotNum"],
+                                                     "elite": chess[slot["goldenChessId"]]["equipSlotNum"]}}
+
+
 def generate_core(data, before, after):
     old, new = core(before), core(after)
+    extra = read(data / "codex_extra.json")
+    for name, cid in new["ids"].items():
+        extra["operators"].setdefault(name, {})["charId"] = cid
     conflicts = []
     for group, key in [("operators", "name"), ("equipment", "name"), ("covenants", "name"),
                        ("strategies", "id"), ("bosses", "enemyId")]:
@@ -153,6 +182,8 @@ def generate_core(data, before, after):
                 rows[ident].setdefault("obtain", "已出商店卡池")
             else:
                 del rows[ident]
+        if group == "operators":
+            append_diy(rows, extra["operators"], after)
         doc[group] = list(rows.values())
         if group == "strategies":
             doc["season"] = after.act + "/" + after.version
@@ -173,10 +204,7 @@ def generate_core(data, before, after):
     maps["maps"] = [m for m in maps["maps"] if m["id"] not in removed]
     save(maps_path, maps)
     save(data / "covenant_ids.json", {b["name"]: k.removesuffix("Ship") for k, b in after.season["bondInfoDict"].items()})
-    extra = read(data / "codex_extra.json")
     retired = {op["name"] for op in read(data / "operators.json")["operators"] if op.get("inShopPool") is False}
-    for name, cid in new["ids"].items():
-        extra["operators"].setdefault(name, {})["charId"] = cid
     for name, entry in extra["operators"].items():
         cid = entry["charId"]
         if name in retired or cid not in after.table("character_table"):

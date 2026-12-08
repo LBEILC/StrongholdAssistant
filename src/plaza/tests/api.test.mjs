@@ -7,11 +7,11 @@ import { Miniflare } from 'miniflare'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 
 const built = await build({
- stdin: { contents: "export * from './server/api'; export * from './server/catalog'; export { ipSource } from './server/common'; export { signMail } from './server/mail'; export { gameVersionOf, versionNotice, currentGameVersion } from '../ui/src/lib/share-version'", resolveDir: process.cwd(), loader: 'ts' },
+ stdin: { contents: "export * from './server/api'; export * from './server/catalog'; export { ipSource } from './server/common'; export { signMail } from './server/mail'; export { gameVersionOf, versionNotice, currentGameVersion } from '../ui/src/lib/share-version'; export { guideToLineup } from '../ui/src/lib/skland'", resolveDir: process.cwd(), loader: 'ts' },
  bundle: true, platform: 'neutral', format: 'esm', write: false, loader: { '.txt': 'text' },
 })
 const { handleRequest, catalog, encodeLineup, decodeLineup, fingerprint, covenantNames, ipSource, signMail,
- gameVersionOf, versionNotice, currentGameVersion } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'))
+ gameVersionOf, versionNotice, currentGameVersion, guideToLineup } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'))
 const originalFetch = globalThis.fetch
 let mf, db, env, privateKey, jwk
 const mails = new Map()
@@ -907,6 +907,21 @@ test('封禁隐藏评论并返回403、解封不恢复，注销删除评论举�
 const password = ' 中文密码🙂 test '
 // 用 0x981d 的旧目录编码，保留固定字节，避免编解码同时改错。
 const oldCode = 'SA4-BJgdA29sZAGAAdgBAQAAAAEAAQEBBAJTMQGAAdgBAQAAAQABAAABAwQ'
+test('森空岛六阶段攻略中的莫菲丝可导入并在广场解码', async () => {
+ const preview = JSON.parse(await readFile('../ui/src/lib/mock/catalog.json', 'utf8'))
+ const stages = Array.from({ length: 6 }, (_, i) => ({
+  type: i ? '2' : 'FORMATION', startRound: i, endRound: i, notes: '', equipment: [],
+  operators: [{ id: 'char_4152_morphs', elite: true, skill: 'skchr_morphs_2' }],
+ }))
+ const imported = guideToLineup({ title: '维多利亚莫菲丝', author: '', strategies: [], stages }, preview)
+ assert.deepEqual(imported.unknown, { operators: 0, equipment: 0 })
+ const decoded = decodeLineup(encodeLineup(imported.lineup, preview), catalog)
+ assert.equal(decoded.ok, true)
+ assert.equal(decoded.lineup.stages.length, 5)
+ for (const stage of [decoded.lineup, ...decoded.lineup.stages])
+  assert.deepEqual(stage.members, [{ name: '莫菲丝', elite: true, skill: 'skchr_morphs_2' }])
+})
+
 test('357 分享码保留旧 SA4 阵容内容，中间插入或改名后拒绝', () => {
  const decoded = decodeLineup(oldCode, catalog)
  assert.equal(decoded.ok, true)

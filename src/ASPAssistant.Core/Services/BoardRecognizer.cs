@@ -1,4 +1,5 @@
 // 颜色采样、距离截断与裁剪均值改编自 bingyunhe/asp-assistant-arknights BoardRecognizer.cs（Apache-2.0）。
+// 2026-12-08：普通棋盘整体变亮时复核地图分差和投影，保留最终位置的原始颜色分。
 // 2026-11-19：联机首领展开镜头两侧难以区分时等待下一帧，避免整局锁错方向。
 // 2026-11-17：宽高屏共用场上画幅转换，投影还原到原截图；采样明确使用像素单位。
 // 2026-11-17：普通回合允许有界的整体偏色，保留原始地图区分度和投影拟合。
@@ -61,6 +62,57 @@ public sealed class BoardRecognizer
         // 已缓存的侧边只在看不清防守门时沿用。
         string? gateSide = boss ? pixels.DefenseGateSide() : null;
         if (playerSide is not null && gateSide is not null) playerSide = gateSide;
+        var candidates = FindFits(pixels, mapId, targetCamera, boss, playerSide);
+        double Rank(Fit fit) => mapId is null ? fit.Full : fit.Trimmed;
+        // 蓝色防守门随玩家侧镜像，地板颜色则可能近似对称。只在两侧中恰有一扇门时采信。
+        var winner = candidates.Where(f => gateSide is null || f.Side == gateSide).MinBy(Rank)!;
+        double? gap = mapId is null ? candidates.Where(f => f.Map != winner.Map).Min(f => f.Full) - winner.Full : null;
+        bool colorMatch = winner.Trimmed <= (boss ? 40 : 11);
+        if (!boss && !colorMatch)
+        {
+            var references = _references[winner.Map];
+            var reference = references.GetValueOrDefault(winner.Camera) ?? references.Values.First();
+            var samples = Sample(pixels, winner.Projection, null);
+            var offset = MedianOffset(samples, reference);
+            if (!(gap < 5) && offset.Sum(value => value * value) <= 20 * 20)
+                colorMatch = Distance(samples, reference, null, offset).Trimmed <= 11;
+            // 地板整体变亮会同时拉低地图区分度、拉偏镜头。用同一个实测偏移复核所有地图。
+            if (!colorMatch && offset.All(value => value is >= 0 and <= 30) && offset.Max() >= 12)
+            {
+                var corrected = FindFits(pixels, null, targetCamera, false, null, offset);
+                var best = corrected.MinBy(fit => fit.Full)!;
+                double margin = corrected.Where(fit => fit.Map != best.Map).Min(fit => fit.Full) - best.Full;
+                // 开场巡览也能看清同图地板，但镜头有整档平移。额外校色只采信居中休整镜头的细调范围。
+                bool centered = Math.Abs(best.X) < .025 / 2 && Math.Abs(best.Y) < .03 / 2;
+                if (centered && best.Map == winner.Map && best.Camera == winner.Camera && best.Trimmed <= 11 && margin >= 5)
+                {
+                    var bestSamples = Sample(pixels, best.Projection, null);
+                    winner = best with { Trimmed = Distance(bestSamples, reference, null).Trimmed };
+                    gap = mapId is null ? margin : null;
+                    colorMatch = true;
+                }
+            }
+        }
+        string? rejection = !colorMatch ? (boss ? "score>40" : "score>11") : gap < 5 ? "gap<5" : null;
+        double? left = boss ? candidates.Where(f => f.Side == "left").Min(f => (double?)f.Trimmed) : null;
+        double? right = boss ? candidates.Where(f => f.Side == "right").Min(f => (double?)f.Trimmed) : null;
+        if (rejection is null && gateSide is null && winner.Camera == BoardCamera.Expanded && left is { } l && right is { } r
+            && !CanConfirmBossSide(l, r))
+            rejection = "首领左右侧分差不足";
+        var projection = winner.Projection;
+        if (viewport.Width != 1 || viewport.Height != 1)
+            projection = new BoardProjection(new[] { (0d, 0d), (7d, 0d), (7d, 5d), (0d, 5d) }.Select(p =>
+            {
+                var point = winner.Projection.Project(p.Item1, p.Item2);
+                return (p, (viewport.X + point.X * viewport.Width, viewport.Y + point.Y * viewport.Height));
+            }).ToArray());
+        BoardMatch? match = rejection is null ? new(winner.Map, winner.Camera, projection, winner.Trimmed, winner.Side) : null;
+        return new(match, winner.Map, winner.Camera, winner.Trimmed, gap, rejection, original.Width, original.Height, left, right);
+    }
+
+    private List<Fit> FindFits(Pixels pixels, string? mapId, BoardCamera? targetCamera,
+        bool boss, string? playerSide, int[]? offset = null)
+    {
         var candidates = new List<Fit>();
         foreach (var side in boss ? (playerSide is null ? new string?[] { "left", "right" } : [playerSide]) : [null])
         foreach (var camera in _corners.Keys.Where(c => targetCamera is null || c == targetCamera))
@@ -101,7 +153,7 @@ public sealed class BoardRecognizer
                 {
                     // m01 上游只有展开镜头样本；两镜头采同一格，沿用上游的跨镜头颜色复用。
                     var reference = refs.GetValueOrDefault(camera) ?? refs.Values.First();
-                    var (full, trimmed) = Distance(samples, reference, excluded);
+                    var (full, trimmed) = Distance(samples, reference, excluded, offset);
                     var fit = new Fit(map, camera, projection, full, trimmed, scale, dx, dy, side);
                     candidates.Add(fit);
                     if (best is null || Rank(fit) < Rank(best)) best = fit;
@@ -109,31 +161,7 @@ public sealed class BoardRecognizer
             }
         }
         double Rank(Fit fit) => mapId is null ? fit.Full : fit.Trimmed;
-        // 蓝色防守门随玩家侧镜像，地板颜色则可能近似对称。只在两侧中恰有一扇门时采信。
-        var winner = candidates.Where(f => gateSide is null || f.Side == gateSide).MinBy(Rank)!;
-        double? gap = mapId is null ? candidates.Where(f => f.Map != winner.Map).Min(f => f.Full) - winner.Full : null;
-        bool colorMatch = winner.Trimmed <= (boss ? 40 : 11);
-        if (!boss && !colorMatch && !(gap < 5))
-        {
-            var references = _references[winner.Map];
-            var reference = references.GetValueOrDefault(winner.Camera) ?? references.Values.First();
-            colorMatch = MatchesWithColorOffset(Sample(pixels, winner.Projection, null), reference);
-        }
-        string? rejection = !colorMatch ? (boss ? "score>40" : "score>11") : gap < 5 ? "gap<5" : null;
-        double? left = boss ? candidates.Where(f => f.Side == "left").Min(f => (double?)f.Trimmed) : null;
-        double? right = boss ? candidates.Where(f => f.Side == "right").Min(f => (double?)f.Trimmed) : null;
-        if (rejection is null && gateSide is null && winner.Camera == BoardCamera.Expanded && left is { } l && right is { } r
-            && !CanConfirmBossSide(l, r))
-            rejection = "首领左右侧分差不足";
-        var projection = winner.Projection;
-        if (viewport.Width != 1 || viewport.Height != 1)
-            projection = new BoardProjection(new[] { (0d, 0d), (7d, 0d), (7d, 5d), (0d, 5d) }.Select(p =>
-            {
-                var point = winner.Projection.Project(p.Item1, p.Item2);
-                return (p, (viewport.X + point.X * viewport.Width, viewport.Y + point.Y * viewport.Height));
-            }).ToArray());
-        BoardMatch? match = rejection is null ? new(winner.Map, winner.Camera, projection, winner.Trimmed, winner.Side) : null;
-        return new(match, winner.Map, winner.Camera, winner.Trimmed, gap, rejection, original.Width, original.Height, left, right);
+        return candidates;
     }
 
     internal static bool CanConfirmBossSide(double left, double right) => Math.Abs(left - right) >= 3;
@@ -156,31 +184,22 @@ public sealed class BoardRecognizer
         return samples.ToArray();
     }
 
-    private static (double Full, double Trimmed) Distance(byte[][] a, byte[][] b, HashSet<(int Col, int Row)>? excluded)
+    private static (double Full, double Trimmed) Distance(byte[][] a, byte[][] b, HashSet<(int Col, int Row)>? excluded, int[]? offset = null)
     {
+        int red = offset?[0] ?? 0, green = offset?[1] ?? 0, blue = offset?[2] ?? 0;
         var distances = a.Select((p, i) => (p, i))
             .Where(v => excluded?.Contains((v.i / 2 % 9 - 1, v.i / 18)) != true)
             .Select(v => { var (p, i) = v; return Math.Min(45, Math.Sqrt(
-            Math.Pow(p[0] - b[i][0], 2) + Math.Pow(p[1] - b[i][1], 2) + Math.Pow(p[2] - b[i][2], 2))); }).ToArray();
+            Math.Pow(p[0] - b[i][0] - red, 2) + Math.Pow(p[1] - b[i][1] - green, 2) + Math.Pow(p[2] - b[i][2] - blue, 2))); }).ToArray();
         double full = distances.Average();
         Array.Sort(distances);
         return (full, distances.Take((int)(distances.Length * .7)).Average());
     }
 
-    private static bool MatchesWithColorOffset(byte[][] samples, byte[][] reference)
-    {
-        // 用全部采样的通道中位差估计整体偏色，不用少数被干员或面板覆盖的格子校色。
-        var offset = Enumerable.Range(0, 3).Select(channel => samples
+    private static int[] MedianOffset(byte[][] samples, byte[][] reference)
+        => Enumerable.Range(0, 3).Select(channel => samples
             .Select((sample, i) => sample[channel] - reference[i][channel])
             .Order().ElementAt(samples.Length / 2)).ToArray();
-        // RGB 向量最多补偿 20，不能把拖人高亮、暗幕等大幅色变校成正常棋盘。
-        if (offset.Sum(value => value * value) > 20 * 20) return false;
-        var distances = samples.Select((sample, i) => Math.Min(45, Math.Sqrt(
-            Enumerable.Range(0, 3).Sum(channel => Math.Pow(
-                sample[channel] - reference[i][channel] - offset[channel], 2))))).Order();
-        // 只复核颜色；地图排名、gap、投影和对外诊断分数仍用未经校色的结果。
-        return distances.Take((int)(samples.Length * .7)).Average() <= 11;
-    }
 
     // 数据来自地图文件；行 -1..4、列 -1..7，位 0 表示可走，位 1 表示有预置物（含隐藏）。
     public static HashSet<(int Col, int Row)> ChangedCells(JsonElement terrain, string side)

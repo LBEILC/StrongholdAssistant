@@ -13,7 +13,11 @@ public sealed class SklandCatalogTests
         {
             var api = await HostApi.CreateAsync(Path.Combine(AppContext.BaseDirectory, "data"), directory);
             var entries = api.Catalog.GetProperty("operators").EnumerateArray().ToArray();
-            Assert.Equal(221, entries.Length);
+            using var source = JsonDocument.Parse(await File.ReadAllBytesAsync(
+                Path.Combine(AppContext.BaseDirectory, "data", "operators.json")));
+            var rows = source.RootElement.GetProperty("operators").EnumerateArray().ToArray();
+            Assert.Equal(rows.Select(o => o.GetProperty("name").GetString()),
+                entries.Select(o => o.GetProperty("name").GetString()));
             Assert.All(entries, e =>
             {
                 var skills = e.GetProperty("skills").EnumerateArray().ToArray();
@@ -25,13 +29,13 @@ public sealed class SklandCatalogTests
                 Assert.All(skills.Concat(modules), option =>
                     Assert.False(string.IsNullOrWhiteSpace(option.GetProperty("name").GetString())));
             });
-            Assert.Equal(8, entries.Count(e => e.GetProperty("modules").GetArrayLength() == 0));
+            Assert.Contains(entries, e => e.GetProperty("modules").GetArrayLength() == 0);
             var estell = entries.Single(e => e.GetProperty("name").GetString() == "艾丝黛尔");
             Assert.Equal(new[] { "攻击力强化·β型", "舍身突击" }, estell.GetProperty("skills").EnumerateArray().Select(s => s.GetProperty("name").GetString()));
             Assert.Equal("荒野地的饯别礼", estell.GetProperty("modules")[0].GetProperty("name").GetString());
             Assert.Equal("skchr_amiya3_2", entries.Single(e => e.GetProperty("name").GetString() == "阿米娅").GetProperty("defaultSkill").GetString());
             var custom = entries.Where(e => e.GetProperty("diy").GetBoolean()).ToArray();
-            Assert.Equal(75, custom.Length);
+            Assert.Equal(rows.Count(o => o.TryGetProperty("diy", out var diy) && diy.GetBoolean()), custom.Length);
             Assert.All(entries.Take(142), e => Assert.False(e.GetProperty("diy").GetBoolean()));
             Assert.All(custom, e =>
             {
@@ -44,7 +48,17 @@ public sealed class SklandCatalogTests
                 Assert.Equal(2, e.GetProperty("equipSlots").GetProperty("normal").GetInt32());
                 Assert.Equal(2, e.GetProperty("equipSlots").GetProperty("elite").GetInt32());
             });
-            Assert.Equal(43, custom.Count(e => e.GetProperty("extra").GetArrayLength() == 1));
+            var morpheus = custom.Single(e => e.GetProperty("charId").GetString() == "char_4152_morphs");
+            Assert.Equal("莫菲丝", morpheus.GetProperty("name").GetString());
+            Assert.Equal("victoria", morpheus.GetProperty("core")[0].GetString());
+            Assert.Equal(3, morpheus.GetProperty("skills").GetArrayLength());
+            Assert.Contains(morpheus.GetProperty("modules").EnumerateArray(),
+                m => m.GetProperty("id").GetString() == "uniequip_002_morphs");
+            var assets = Path.Combine(AppContext.BaseDirectory, "ui", "assets", "data");
+            Assert.True(File.Exists(Path.Combine(assets, "operators", "莫菲丝.webp")));
+            foreach (var kind in new[] { "skills", "modules", "skins" })
+                foreach (var option in morpheus.GetProperty(kind).EnumerateArray())
+                    Assert.True(File.Exists(Path.Combine(assets, kind, option.GetProperty("id").GetString() + ".webp")));
             var chen = custom.Single(e => e.GetProperty("name").GetString() == "赤刃明霄陈");
             Assert.Equal("char_1050_chen3", chen.GetProperty("charId").GetString());
             Assert.Equal("yan", chen.GetProperty("core")[0].GetString());

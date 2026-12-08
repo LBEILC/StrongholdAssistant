@@ -141,6 +141,13 @@ def review(root, stage, old, new, cache, render_assets, write_images=False):
     mapping = read(data / "skin_avatar_map.json")
     roster = read(data / "roster_templates.json")
     roster_updated = False
+    def mirror(icon, kind):
+        preview = public / kind / icon.name
+        if (root / preview).is_file() and (root / preview).read_bytes() == icon.read_bytes():
+            return
+        (stage / preview).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(icon, stage / preview)
+
     def obtain(label, url, source, dest, size, enabled):
         if dest.is_file() or (root / dest.relative_to(stage)).is_file():
             return
@@ -163,10 +170,15 @@ def review(root, stage, old, new, cache, render_assets, write_images=False):
         for kind, label in (("skills", "技能"), ("modules", "模组")):
             for option in extra[name].get(kind, []):
                 icon = filename(option["id"]) + ".webp"
-                if write_images and option["id"] not in roster[kind] and (data / kind / icon).is_file():
-                    roster[kind][option["id"]] = roster_feature(data / kind / icon, kind)
-                    roster_updated = True
-                if (data / kind / icon).is_file() or (root / public / kind / icon).is_file():
+                dest = data / kind / icon
+                if dest.is_file():
+                    if write_images and op.get("diy"):
+                        mirror(dest, kind)
+                    if write_images and option["id"] not in roster[kind]:
+                        roster[kind][option["id"]] = roster_feature(dest, kind)
+                        roster_updated = True
+                    continue
+                if (root / public / kind / icon).is_file():
                     continue
                 oid = option["id"]
                 if kind == "skills":
@@ -175,13 +187,10 @@ def review(root, stage, old, new, cache, render_assets, write_images=False):
                 else:
                     image_id = new.table("uniequip_table")["equipDict"][oid]["typeIcon"]
                     source = "uniequip/type/icon/" + filename(image_id) + ".png"
-                dest = data / kind / icon
                 obtain(f"{name} {option['name']} {label}图标", "https://web.hycdn.cn/arknights/game/assets/" + quote(source),
                        source, dest, None, True)
                 if dest.is_file():
-                    ui_dest = stage / public / kind / icon
-                    ui_dest.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(dest, ui_dest)
+                    mirror(dest, kind)
                     roster[kind][oid] = roster_feature(dest, kind)
                     roster_updated = True
         key = cid if name == "Pith" and cid == "char_509_acast" else name
@@ -202,7 +211,7 @@ def review(root, stage, old, new, cache, render_assets, write_images=False):
             avatar = filename(skin["avatarId"]) + ".png" if skin.get("avatarId") else None
             if not avatar:
                 continue
-            enable = entering or sid not in prior_skins
+            enable = op.get("diy") or entering or sid not in prior_skins
             if sid not in roster["skins"]:
                 if write_images and skin.get("portraitId"):
                     portrait = filename(skin["portraitId"]) + ".png"
@@ -220,21 +229,20 @@ def review(root, stage, old, new, cache, render_assets, write_images=False):
             if enable or not (data / "skins" / (filename(sid) + ".webp")).exists():
                 obtain(name + " " + sid + " 皮肤头像", url, "avatar/" + avatar,
                        data / "skins" / (filename(sid) + ".webp"), 96, enable)
-            if not ban_candidate:
-                continue
-            obtain(name + " 头像模板", url, "avatar/" + avatar, dest, 128, enable)
-            if dest.exists() and enable:
-                mapping[avatar] = name
-            if skin["avatarId"] == cid:
-                obtain(name + " 默认头像模板", url, "avatar/" + avatar,
-                       data / "operator_avatars" / (name + ".png"), 128, enable)
-            if skin["avatarId"] == cid and not (root / public / "operators" / (name + ".webp")).is_file():
+            if ban_candidate:
+                obtain(name + " 头像模板", url, "avatar/" + avatar, dest, 128, enable)
+                if dest.exists() and enable:
+                    mapping[avatar] = name
+                if skin["avatarId"] == cid:
+                    obtain(name + " 默认头像模板", url, "avatar/" + avatar,
+                           data / "operator_avatars" / (name + ".png"), 128, enable)
+            if (ban_candidate or op.get("diy")) and skin["avatarId"] == cid:
                 icon = data / "operator_icons" / (name + ".webp")
-                obtain(name + " 界面头像", url, "avatar/" + avatar, icon, 128, enable)
-                if icon.is_file() and write_images:
-                    preview = stage / public / "operators" / icon.name
-                    preview.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(icon, preview)
+                has_preview = (root / public / "operators" / icon.name).is_file()
+                if not has_preview:
+                    obtain(name + " 界面头像", url, "avatar/" + avatar, icon, 128, enable)
+                if write_images and icon.is_file() and (op.get("diy") or not has_preview):
+                    mirror(icon, "operators")
     save(data / "skin_avatar_map.json", mapping)
     if roster_updated:
         (data / "roster_templates.json").write_text(json.dumps(roster, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -280,7 +288,7 @@ def review(root, stage, old, new, cache, render_assets, write_images=False):
             absent = sorted(s for s in keys if (key, s, tier) not in existing)
             if absent:
                 pending.append(f"- {name} 缺{'召唤物' if summon else '小人'}模板（{tier} 阶）：{'、'.join(absent)}。")
-    return ["## 人工补充与素材", "", "- 自选干员与装备类别按已核实名单维护，换池时复核自选名额、转职关系、截图标定的地图格和效果。",
+    return ["## 人工补充与素材", "", "- 自选干员按可获取六星角色补齐，换池时复核自选名额、装备类别、转职关系、截图标定的地图格和效果。",
             "- 路标档案馆提供的回合出怪与加成时序需按原始资料核对。",
             "- 缺少战斗模板时，在同一更新命令后加 -Assets；使用 scripts/sprite-render 的锁定依赖。",
             *actions, *(pending or ["- 素材齐全。"]), ""]
