@@ -1,4 +1,5 @@
 // 颜色采样、距离截断与裁剪均值改编自 bingyunhe/asp-assistant-arknights BoardRecognizer.cs（Apache-2.0）。
+// 2026-12-09：变亮复核改用稳健偏色、对准后重量、只看最像的一半采样（#22）。
 // 2026-12-08：普通棋盘整体变亮时复核地图分差和投影，保留最终位置的原始颜色分。
 // 2026-11-19：联机首领展开镜头两侧难以区分时等待下一帧，避免整局锁错方向。
 // 2026-11-17：宽高屏共用场上画幅转换，投影还原到原截图；采样明确使用像素单位。
@@ -76,21 +77,15 @@ public sealed class BoardRecognizer
             var offset = MedianOffset(samples, reference);
             if (!(gap < 5) && offset.Sum(value => value * value) <= 20 * 20)
                 colorMatch = Distance(samples, reference, null, offset).Trimmed <= 11;
-            // 地板整体变亮会同时拉低地图区分度、拉偏镜头。用同一个实测偏移复核所有地图。
-            if (!colorMatch && offset.All(value => value is >= 0 and <= 30) && offset.Max() >= 12)
+            // 地板整体变亮会同时拉低地图区分度、拉偏镜头。用实测偏移复核所有地图。
+            // v1.3.15 只在原始投影量一次偏色、按七成采样判定；PC 端变亮后原始投影常被拉偏，
+            // 人多时三到五成采样落在干员身上，量到的偏色偏低、七成裁剪均值也过不了 11（#22）。
+            if (!colorMatch && BrightRefit(pixels, samples, reference, offset, winner, targetCamera) is { } bright)
             {
-                var corrected = FindFits(pixels, null, targetCamera, false, null, offset);
-                var best = corrected.MinBy(fit => fit.Full)!;
-                double margin = corrected.Where(fit => fit.Map != best.Map).Min(fit => fit.Full) - best.Full;
-                // 开场巡览也能看清同图地板，但镜头有整档平移。额外校色只采信居中休整镜头的细调范围。
-                bool centered = Math.Abs(best.X) < .025 / 2 && Math.Abs(best.Y) < .03 / 2;
-                if (centered && best.Map == winner.Map && best.Camera == winner.Camera && best.Trimmed <= 11 && margin >= 5)
-                {
-                    var bestSamples = Sample(pixels, best.Projection, null);
-                    winner = best with { Trimmed = Distance(bestSamples, reference, null).Trimmed };
-                    gap = mapId is null ? margin : null;
-                    colorMatch = true;
-                }
+                var bestSamples = Sample(pixels, bright.Fit.Projection, null);
+                winner = bright.Fit with { Trimmed = Distance(bestSamples, reference, null).Trimmed };
+                gap = mapId is null ? bright.Margin : null;
+                colorMatch = true;
             }
         }
         string? rejection = !colorMatch ? (boss ? "score>40" : "score>11") : gap < 5 ? "gap<5" : null;
@@ -108,6 +103,49 @@ public sealed class BoardRecognizer
             }).ToArray());
         BoardMatch? match = rejection is null ? new(winner.Map, winner.Camera, projection, winner.Trimmed, winner.Side) : null;
         return new(match, winner.Map, winner.Camera, winner.Trimmed, gap, rejection, original.Width, original.Height, left, right);
+    }
+
+    /// <summary>
+    /// 整体变亮时的有界偏色复核（#22）。起点用稳健偏色（<see cref="RobustOffset"/>），超出 0..30 时
+    /// 退回全部采样的中位数：原始投影歪得多时，稳健估计会锁到碰巧对得上的那一半。复核后在新的最佳投影重量偏色，
+    /// 至多 3 轮，不变或出界就停。接受条件：最终偏色各通道 0..30 且最大 ≥ 12，投影居中，与原始赢家同图同镜头，
+    /// 最像的一半采样校色后裁剪均值 ≤ 11，地图区分度仍按全部采样算、领先 ≥ 5（地图已知时也要）。
+    /// 2026-12-08 在玩家 PC 端 22 张休整期截图（m06 ×10、m10 ×10、m11、人多的 m03）上，地图未知与已知都全数认出；
+    /// 现有 TestData 的判定与 v1.3.15 一致，未出现认错地图。
+    /// </summary>
+    private (Fit Fit, double Margin)? BrightRefit(Pixels pixels, byte[][] samples, byte[][] reference, int[] median,
+        Fit winner, BoardCamera? targetCamera)
+    {
+        static bool InRange(int[] offset) => offset.All(value => value is >= 0 and <= 30);
+        var robust = RobustOffset(samples, reference);
+        var offset = InRange(robust) ? robust : median;
+        if (!InRange(offset)) return null;
+        var corrected = FindFits(pixels, null, targetCamera, false, null, offset);
+        var best = corrected.MinBy(fit => fit.Full)!;
+        for (int round = 0; round < 3; round++)
+        {
+            var bestSamples = Sample(pixels, best.Projection, null);
+            var bestReference = Reference(best.Map, best.Camera);
+            var next = RobustOffset(bestSamples, bestReference);
+            if (!InRange(next)) next = MedianOffset(bestSamples, bestReference);
+            if (next.SequenceEqual(offset) || !InRange(next)) break;
+            offset = next;
+            corrected = FindFits(pixels, null, targetCamera, false, null, offset);
+            best = corrected.MinBy(fit => fit.Full)!;
+        }
+        double margin = corrected.Where(fit => fit.Map != best.Map).Min(fit => fit.Full) - best.Full;
+        // 开场巡览也能看清同图地板，但镜头有整档平移。额外校色只采信居中休整镜头的细调范围。
+        bool centered = Math.Abs(best.X) < .025 / 2 && Math.Abs(best.Y) < .03 / 2;
+        if (offset.Max() < 12 || !centered || best.Map != winner.Map || best.Camera != winner.Camera || margin < 5)
+            return null;
+        double half = Distance(Sample(pixels, best.Projection, null), Reference(best.Map, best.Camera), null, offset, .5).Trimmed;
+        return half <= 11 ? (best, margin) : null;
+    }
+
+    private byte[][] Reference(string map, BoardCamera camera)
+    {
+        var references = _references[map];
+        return references.GetValueOrDefault(camera) ?? references.Values.First();
     }
 
     private List<Fit> FindFits(Pixels pixels, string? mapId, BoardCamera? targetCamera,
@@ -184,7 +222,9 @@ public sealed class BoardRecognizer
         return samples.ToArray();
     }
 
-    private static (double Full, double Trimmed) Distance(byte[][] a, byte[][] b, HashSet<(int Col, int Row)>? excluded, int[]? offset = null)
+    // keep：裁剪均值保留的最像采样比例。一般用七成；变亮复核用五成（见 BrightRefit）。
+    private static (double Full, double Trimmed) Distance(byte[][] a, byte[][] b, HashSet<(int Col, int Row)>? excluded, int[]? offset = null,
+        double keep = .7)
     {
         int red = offset?[0] ?? 0, green = offset?[1] ?? 0, blue = offset?[2] ?? 0;
         var distances = a.Select((p, i) => (p, i))
@@ -193,13 +233,32 @@ public sealed class BoardRecognizer
             Math.Pow(p[0] - b[i][0] - red, 2) + Math.Pow(p[1] - b[i][1] - green, 2) + Math.Pow(p[2] - b[i][2] - blue, 2))); }).ToArray();
         double full = distances.Average();
         Array.Sort(distances);
-        return (full, distances.Take((int)(distances.Length * .7)).Average());
+        return (full, distances.Take((int)(distances.Length * keep)).Average());
     }
 
     private static int[] MedianOffset(byte[][] samples, byte[][] reference)
         => Enumerable.Range(0, 3).Select(channel => samples
             .Select((sample, i) => sample[channel] - reference[i][channel])
             .Order().ElementAt(samples.Length / 2)).ToArray();
+
+    // 先取全部采样的中位偏色，再反复只用残差最小的一半采样重算中位数，
+    // 被干员、血条挡住的采样不参与。人多时全部采样的中位数会被拉低（例：实际约 +13,+16,+19 的 m03 量成 +2,+7,+15）。
+    private static int[] RobustOffset(byte[][] samples, byte[][] reference)
+    {
+        var offset = MedianOffset(samples, reference);
+        for (int round = 0; round < 6; round++)
+        {
+            var current = offset;
+            var kept = Enumerable.Range(0, samples.Length)
+                .OrderBy(i => Enumerable.Range(0, 3).Sum(c => Math.Pow(samples[i][c] - reference[i][c] - current[c], 2)))
+                .Take(samples.Length / 2).ToArray();
+            var next = Enumerable.Range(0, 3).Select(c => kept
+                .Select(i => samples[i][c] - reference[i][c]).Order().ElementAt(kept.Length / 2)).ToArray();
+            if (next.SequenceEqual(offset)) break;
+            offset = next;
+        }
+        return offset;
+    }
 
     // 数据来自地图文件；行 -1..4、列 -1..7，位 0 表示可走，位 1 表示有预置物（含隐藏）。
     public static HashSet<(int Col, int Row)> ChangedCells(JsonElement terrain, string side)
