@@ -184,10 +184,9 @@ public sealed partial class HostApi
     {
         lock (_historyGate)
         {
-            // TODO(design): 确认收入来源无效、尚未读到回合的错误文案。
             var definition = Catalog.GetProperty("incomeSources").Deserialize<IncomeSource[]>(JsonOptions)!
-                .SingleOrDefault(i => i.Name == source) ?? throw new ArgumentException("收入来源不存在。");
-            var economy = Match.Economy ?? throw new ArgumentException("尚未读到当前回合。");
+                .SingleOrDefault(i => i.Name == source) ?? throw new ArgumentException("收入来源不存在，请重新选择。");
+            var economy = Match.Economy ?? throw new ArgumentException("尚未读到当前回合，请在休整期打开商店后重试。");
             return PublishIncome(economy with { Incomes = [.. economy.Incomes,
                 new(Guid.NewGuid().ToString("N"), source, elite, elite ? definition.EliteAmount : definition.Amount, definition.Kind, _observedRound ?? economy.Round)] });
         }

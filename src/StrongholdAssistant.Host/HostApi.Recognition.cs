@@ -59,7 +59,11 @@ public sealed partial class HostApi
     public void UpdateConnection(Connection connection)
     {
         if (connection.State != "connected") StopControl("lost");
-        connection = connection with { Theme = connection.State == "connected" ? _detectedTheme : null };
+        connection = connection with
+        {
+            Theme = connection.State == "connected" ? _detectedTheme : null,
+            Capture = connection is { State: "connected", Source: "pc" } ? connection.Capture : null
+        };
         if (Connection == connection) return;
         Connection = connection;
         if (connection.State != "connected")

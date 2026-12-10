@@ -20,7 +20,6 @@ export interface Env {
  MIRROR_RIDS: string
  ALLOWED_ORIGINS: string
 }
-// TODO(design): 请求参数、未登录、权限和网络失败等未定文案先用简短中文提示，待统一。
 export class ApiFailure extends Error {
  constructor(public status: number, public code: string, message: string) { super(message) }
 }
@@ -60,7 +59,7 @@ export async function body(request: Request, maxBytes?: number): Promise<Record<
    size += value.byteLength
    if (size > maxBytes) {
     await reader.cancel()
-    fail(400, 'too_large', '请求内容过大。')
+    fail(400, 'too_large', '提交的内容过多，请减少后重试。')
    }
    text += decoder.decode(value, { stream: true })
   }
@@ -70,10 +69,10 @@ export async function body(request: Request, maxBytes?: number): Promise<Record<
   const result = text === undefined ? await request.json() : JSON.parse(text)
   if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error()
   return result as Record<string, unknown>
- } catch { return fail(400, 'bad_request', '请求内容不正确。') }
+ } catch { return fail(400, 'bad_request', '提交的内容无效，请检查后重试。') }
 }
 export function string(value: unknown): string {
- if (typeof value !== 'string') fail(400, 'bad_request', '请求内容不正确。')
+ if (typeof value !== 'string') fail(400, 'bad_request', '提交的内容无效，请检查后重试。')
  return value
 }
 const normalize = (s: string) => s.toLowerCase().replace(/\s/g, '')
@@ -81,8 +80,8 @@ const blocked = words.split(/\r?\n/).map(normalize).filter(Boolean)
 export const hasBlocked = (s: string) => blocked.some(w => normalize(s).includes(w))
 export function description(value: unknown) {
  const result = string(value)
- if ([...result].length > 500) fail(400, 'bad_description', '简介最多 500 字。')
- if (hasBlocked(result)) fail(400, 'blocked_words', '阵容名或简介里有不允许的词。')
+ if ([...result].length > 500) fail(400, 'bad_description', '简介超过 500 字，请缩短后重试。')
+ if (hasBlocked(result)) fail(400, 'blocked_words', '阵容名或简介中含有不允许的词语，请修改后重试。')
  return result
 }
 export function mask(email: string | null) {
@@ -93,5 +92,5 @@ export function mask(email: string | null) {
 export interface UserRow { id: string; email: string | null; nickname: string | null; created_at: string; banned: number; deleted: number; password_hash: string | null }
 export const me = (u: UserRow) => ({ id: u.id, nickname: u.nickname, emailMasked: mask(u.email), createdAt: u.created_at, hasPassword: u.password_hash !== null })
 export function needNickname(u: UserRow) {
- if (!u.nickname) fail(403, 'need_nickname', '请先起一个昵称。')
+ if (!u.nickname) fail(403, 'need_nickname', '请先设置昵称。')
 }

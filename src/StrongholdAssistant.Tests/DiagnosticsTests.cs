@@ -3,6 +3,8 @@ using System.Drawing.Imaging;
 using System.IO.Compression;
 using System.Text.Json;
 using StrongholdAssistant.Host;
+using ASPAssistant.Core.Models;
+using ASPAssistant.Core.Placement;
 
 namespace StrongholdAssistant.Tests;
 
@@ -101,6 +103,52 @@ public sealed class DiagnosticsTests : IDisposable
         Assert.Equal(1920, windows[1].GetProperty("clientWidth").GetInt32());
         Assert.Equal(1080, windows[1].GetProperty("clientHeight").GetInt32());
         Assert.Equal("Arknights", windows[1].GetProperty("processName").GetString());
+    }
+
+    [Fact]
+    public void ExportsOnlyLatestPlacementWithGameData()
+    {
+        Directory.CreateDirectory(_directory);
+        var store = new DiagnosticsStore(_directory);
+        var path = Path.Combine(_directory, "diagnostics.zip");
+        void Export() => store.Export(path, new("terminal", true, true), new("connected"), new { });
+        Export();
+        const string entry = "diagnostics/placement-latest.json";
+        using (var empty = ZipFile.OpenRead(path)) Assert.Null(empty.GetEntry(entry));
+
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var field = new FieldState("m01", 14, "frame", [new("board", 2, 1, 3, "卡达", profile),
+            new("bench", 1, 0, 2, "芬", null)], []) { Summons = [new("board", 3, 2, "无人机", "卡达")] };
+        var input = new PlacementInput(new("m01", "frame", []), 14, null, false, null, [], null,
+            null, null, null, new Dictionary<string, string?>(), "leak");
+        var time = DateTimeOffset.UtcNow.ToString("O");
+        var result = new PlacementResult("frame", time, "leak", [new("芬", new("bench", 1, 0), new("board", 2, 2), "right")],
+            0, [], new(10, 1, [], []), null, [profile]) { Score = 8.5 };
+        store.RecordPlacement(field, input with { Round = 13 }, result, false);
+        store.RecordPlacement(field, input, result, true);
+        Export();
+
+        using var zip = ZipFile.OpenRead(path);
+        using var reader = new StreamReader(zip.GetEntry(entry)!.Open());
+        var json = reader.ReadToEnd();
+        Assert.DoesNotContain(profile, json.Replace(@"\\", @"\"), StringComparison.OrdinalIgnoreCase);
+        using var doc = JsonDocument.Parse(json);
+        var data = doc.RootElement;
+        Assert.Equal(time, data.GetProperty("time").GetString());
+        Assert.Equal("m01", data.GetProperty("mapId").GetString());
+        Assert.Equal(14, data.GetProperty("round").GetInt32());
+        Assert.False(data.GetProperty("solo").GetBoolean());
+        Assert.True(data.GetProperty("bossRound").GetBoolean());
+        Assert.Equal("leak", data.GetProperty("placementGoal").GetString());
+        var units = data.GetProperty("units");
+        Assert.Equal("卡达", units[0].GetProperty("operator").GetString());
+        Assert.Equal(3, units[0].GetProperty("tier").GetInt32());
+        Assert.Equal("bench", units[1].GetProperty("zone").GetString());
+        Assert.False(units[0].TryGetProperty("source", out _));
+        Assert.Equal(field.Summons, data.GetProperty("summons").Deserialize<FieldSummon[]>(HostApi.JsonOptions));
+        Assert.Equal(result.Moves, data.GetProperty("moves").Deserialize<PlacementMove[]>(HostApi.JsonOptions));
+        Assert.Equal(8.5, data.GetProperty("summary").GetProperty("score").GetDouble());
+        Assert.Equal(1, data.GetProperty("summary").GetProperty("recommended").GetProperty("leaked").GetDouble());
     }
 
     [Fact]

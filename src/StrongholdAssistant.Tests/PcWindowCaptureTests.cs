@@ -27,7 +27,10 @@ public sealed class PcWindowCaptureTests
         int opened = 0;
         using var capture = new PcWindowCapture(_ => { opened++; return controller.Object; });
 
+        int methodChanges = 0;
+        capture.MethodChanged += () => methodChanges++;
         capture.Capture(window);
+        Assert.Equal("bitblt", capture.Method);
         controller.Verify(c => c.Screencap(), Times.Once);
         capture.SetHideCaptureBorder(true);
         controller.Verify(c => c.Dispose(), Times.Once);
@@ -39,6 +42,7 @@ public sealed class PcWindowCaptureTests
         capture.SetHideCaptureBorder(false);
         capture.Capture(window);
         Assert.Equal(2, opened);
+        Assert.Equal(1, methodChanges);
         controller.Verify(c => c.Screencap(), Times.Exactly(2));
     }
 }

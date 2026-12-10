@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fitPenalty } from '../lib/conditions'
   import { asset } from '../lib/assets'
   import { app, type LineupView, lineupEquipment, otherBonds } from '../lib/state.svelte'
   import { allStages, stageLabel } from '../lib/stages'
@@ -56,13 +57,13 @@
   const targetEqs = $derived(a ? lineupEquipment(a) : [])
   const others = $derived(a ? otherBonds(a.goals, a.members) : [])
 
-  // 我的阵容排序：置顶的最前（按置顶先后），工作台左栏目标阵容其次，再按本局适不适合用
+  // 我的阵容排序：置顶的最前（按置顶先后），工作台左栏目标阵容其次，再按本局适不适合用（含适用条件，SA-36）
   const pinRank = (l: Lineup) => {
     const i = app.settings.pinnedLineups.indexOf(l.id)
     return i < 0 ? 1e6 : i
   }
   const sortedMine = (compact: boolean) =>
-    [...app.lineups].sort((a, b) => pinRank(a) - pinRank(b) || (compact ? +(app.session.targetLineupId === b.id) - +(app.session.targetLineupId === a.id) : 0) || app.lineupPenalty(a) - app.lineupPenalty(b))
+    [...app.lineups].sort((a, b) => pinRank(a) - pinRank(b) || (compact ? +(app.session.targetLineupId === b.id) - +(app.session.targetLineupId === a.id) : 0) || fitPenalty(a) - fitPenalty(b))
 
   // 名单里（含回合阶段、「一组」）已出商店卡池的干员
   const RETIRED = '已出商店卡池'

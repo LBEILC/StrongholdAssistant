@@ -27,7 +27,11 @@ public sealed record PlacementStream(string Label, double Chance, double Enemies
 public sealed record PlacementLayer(string Covenant, double Layers);
 public sealed record PlacementOutcome(double Enemies, double Leaked, PlacementStream[] Streams, PlacementLayer[] Layers);
 public sealed record PlacementResult(string BasedOn, string ComputedAt, string Goal, PlacementMove[] Moves,
-    int Guessed, FieldCell[] Skipped, PlacementOutcome? Recommended, PlacementOutcome? Current, string[] Assumptions);
+    int Guessed, FieldCell[] Skipped, PlacementOutcome? Recommended, PlacementOutcome? Current, string[] Assumptions)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double Score { get; init; }
+}
 
 public sealed class PlacementAdapter
 {
@@ -251,7 +255,7 @@ public sealed class PlacementAdapter
             return new PlacementMove(c.Name, from, new("bench", col, 0), null);
         }).ToArray();
         return new(field.UpdatedAt, DateTimeOffset.UtcNow.ToString("O"), input.Goal, moves, guessed,
-            skipped.ToArray(), Outcome(recommended), Outcome(now), assumptions.ToArray());
+            skipped.ToArray(), Outcome(recommended), Outcome(now), assumptions.ToArray()) { Score = recommended.Objective ?? recommended.Total };
     }
 
     private PlacementOutcome? Outcome(PlacementPlan plan)

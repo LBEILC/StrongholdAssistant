@@ -52,6 +52,22 @@ public sealed class SklandParserTests
     }
 
     [Theory]
+    [InlineData("char_1037_amiya3", "skchr_amiya3_1", "uniequip_002_amiya3")]
+    [InlineData("char_1001_amiya2", "skchr_amiya2_1", null)]
+    public void GuideUsesCatalogIdForAmiyaForms(string charId, string skill, string? module)
+    {
+        var root = JsonNode.Parse(GuideJson)!;
+        var op = root["data"]!["guide"]!["guide"]!["tabs"]![0]!["recChars"]![0]!;
+        op["charId"] = charId;
+        op["skillId"] = skill;
+        op["moduleId"] = module;
+
+        var guide = SklandParser.ParseGuide(root.ToJsonString(), Url);
+        Assert.Equal(new SklandOperator("char_002_amiya", true, skill, module), Assert.Single(guide.Stages[0].Operators));
+        Assert.Equal("char_1027_greyy2", Assert.Single(guide.Stages[1].Operators).Id);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void GuideAllowsEmptyOptionalFieldsAcrossFiveStages(bool missing)
@@ -158,6 +174,23 @@ public sealed class SklandParserTests
     public void HistoryReturnsNullForNonzeroCode()
     {
         Assert.Null(SklandParser.ParseHistory("{\"code\":1}"));
+    }
+
+    [Fact]
+    public void HistoryUsesCatalogIdForMedicAmiyaAndKeepsLoadout()
+    {
+        const string json = """
+            {"code":0,"data":{"records":[
+              {"id":"medic","bandId":"","chessSquad":[
+                {"charId":"char_1037_amiya3","chessId":"a","chessInfo":{"goldenChessId":"b"},
+                 "skillId":"skchr_amiya3_2","moduleId":"uniequip_002_amiya3"}],
+               "completeState":1,"gameStartTs":"0","gameEndTs":"60","coinCost":0,"killCnt":0,
+               "modeType":"SINGLE","modeDifficulty":"NORMAL","passRound":15,"versionId":"V3_1"}
+            ]}}
+            """;
+        var record = Assert.Single(SklandParser.ParseHistory(json)!);
+        Assert.Equal(new SklandOperator("char_002_amiya", false, "skchr_amiya3_2", "uniequip_002_amiya3"),
+            Assert.Single(record.Operators));
     }
 
     [Fact]

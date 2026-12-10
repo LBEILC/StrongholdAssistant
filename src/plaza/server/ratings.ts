@@ -1,4 +1,4 @@
-﻿import type { RatingKind, RatingSummary, RatingComment } from '../shared/api'
+import type { RatingKind, RatingSummary, RatingComment } from '../shared/api'
 import { authenticate, type Context } from './auth'
 import { body, clientIp, empty, fail, hash, iso, json, needNickname, stmt, type Env } from './common'
 import catalog from '../data/catalog.json'
@@ -11,7 +11,6 @@ interface RatingRow {
 const select = 'SELECT r.*,u.nickname FROM ratings r JOIN users u ON u.id=r.user_id'
 export const getRating = (env: Env, id: string) => stmt(env, select + ' WHERE r.id=?', id).first<RatingRow>()
 function kindOf(value: unknown): RatingKind {
- // TODO(design): 评分参数与限流错误提示先沿用简短中文，待统一。
  if (value !== 'operator' && value !== 'equipment') fail(400, 'bad_kind', '评分类型不正确。')
  return value
 }
@@ -72,10 +71,10 @@ export async function ratings(ctx: Context, path: string) {
   needNickname(u)
   const input = await body(request), kind = kindOf(input.kind), name = target(kind, input.name)
   if (typeof input.score !== 'number' || !Number.isInteger(input.score) || input.score < 1 || input.score > 5)
-   fail(400, 'bad_score', '评分要为 1～5 的整数。')
+   fail(400, 'bad_score', '评分须为 1～5 的整数。')
   if (input.comment !== undefined && typeof input.comment !== 'string') fail(400, 'bad_comment', '短评内容不正确。')
   const raw = input.comment as string | undefined ?? '', comment = raw.trim()
-  if ([...comment].length > 100 || /[\r\n\u2028\u2029]/u.test(raw)) fail(400, 'bad_comment', '短评最多 100 字，不能换行。')
+  if ([...comment].length > 100 || /[\r\n\u2028\u2029]/u.test(raw)) fail(400, 'bad_comment', '短评最多 100 字，且不能换行。')
   const ip = await hash(env.IP_SECRET + ':rating:' + clientIp(env, request)), now = iso()
   await stmt(env, 'DELETE FROM rating_usage WHERE ip_hash=? AND created_at<=?', ip, iso(Date.now() - 3600000)).run()
   const usage = await stmt(env, 'INSERT INTO rating_usage SELECT ?,? WHERE (SELECT COUNT(*) FROM rating_usage WHERE ip_hash=?)<60', ip, now, ip).run()

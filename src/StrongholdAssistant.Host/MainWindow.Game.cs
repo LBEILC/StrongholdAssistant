@@ -304,6 +304,7 @@ public partial class MainWindow
     private void InitializeGameTracking()
     {
         _capture.Connection.Configure(_api.Settings.GameSource, _api.Settings.EmulatorSerial, _api.Settings.AdbAddress, _api.Settings.HideCaptureBorder);
+        _capture.Connection.WindowCapture.MethodChanged += () => Dispatcher.BeginInvoke(PublishConnection);
         _capture.Connection.Changed += _ =>
         {
             _scanner?.InvalidateShop();
@@ -444,8 +445,7 @@ public partial class MainWindow
         ApplyScale(client.Value.Height, updateWindowSize: false);
         var expandedWidth = _dock.Width * _uiScale;
         var target = _overlayMode
-            ? WindowGeometry.OverlayBounds(client.Value, scale, expandedWidth,
-                _side == "right" ? _dock.OverlayRightOffsetDip : _dock.OverlayOffsetDip, _side, _dock.OverlayHeightDip)
+            ? OverlayBounds(client.Value, scale)
             : offset is null
             ? WindowGeometry.SidePanelBounds(game, gameMonitor.WorkArea, scale, expandedWidth, _dock.FollowHeightDip, false, _side)
             : WindowGeometry.FollowBounds(game, monitor.WorkArea, scale, expandedWidth, _dock.FollowHeightDip, false, offset, _side);
@@ -478,6 +478,10 @@ public partial class MainWindow
         User32.SetWindowBounds(hwnd, target);
         PublishConnection();
     }
+
+    private RECT OverlayBounds(RECT client, double dpi) =>
+        WindowGeometry.OverlayBounds(client, dpi, _dock.Width * _uiScale,
+            _side == "right" ? _dock.OverlayRightOffsetDip : _dock.OverlayOffsetDip, _side, _dock.OverlayHeightDip);
 
     private void RememberFollowOffset(RECT rect, RECT client, RECT game, double scale)
     {
@@ -684,7 +688,8 @@ public partial class MainWindow
         RefreshRouteHotkey(gameElevated == true);
         _api.UpdateConnection(new(connected ? "connected" : "searching", resolution,
             connected ? _tracker.IsFullscreen : null, connected && (_overlayMode || _stripAtClientRight),
-            connected ? state.Source : null, state.Problem, connected ? (_stripAtClientRight ? "right" : _side) : null, gameElevated));
+            connected ? state.Source : null, state.Problem, connected ? (_stripAtClientRight ? "right" : _side) : null, gameElevated)
+            { Capture = _capture.Connection.WindowCapture.Method });
     }
 
     protected override async void OnClosing(CancelEventArgs e)

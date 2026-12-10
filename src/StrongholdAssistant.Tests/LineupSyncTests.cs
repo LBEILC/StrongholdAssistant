@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ASPAssistant.Core.Models;
 using StrongholdAssistant.Host;
 
 namespace StrongholdAssistant.Tests;
@@ -15,11 +16,16 @@ public sealed class LineupSyncTests : IDisposable
         var api = await CreateApi();
         LineupMember[] members = [new("卡达", "siracusa", true)
             { Elite = true, Skill = "skchr_cuttle_2", Module = "", Equipment = [new("精打细算玩偶", true)] }, new("初雪")];
+        LineupCondition[] conditions = [new("map", "m01", true), new("boss", "m01", false),
+            new("enemyType", "armor", true), new("covenant", "siracusa", false)];
         var saved = await api.SaveLineupAsync(new("", "分阶段", members, "user", null, default)
         {
             Stages = [new("开局", 1, 4, [new("siracusa", 1)], members, ["精打细算玩偶"])],
+            Conditions = [.. conditions, new("map", "m01", false), new("other", "m02", true), new("boss", " ", false), null!],
             Description = "阶段和养成", Goals = [new("empty", 1)]
         });
+        Assert.Equal(conditions, saved.Conditions);
+        Assert.DoesNotContain("conditions", Json(saved.Stages));
         var cloud = new CloudSyncState(true, "2026-11-12T00:00:00Z", "2026-11-12T01:00:00Z",
             "2026-11-12T02:00:00Z", [new("removed", "2026-11-12T03:00:00Z")]);
         api.SaveSettings(api.Settings with { CloudSync = cloud });
@@ -57,6 +63,9 @@ public sealed class LineupSyncTests : IDisposable
             """{"id":"legacy","name":"旧阵容","goals":[],"slots":[{"operatorName":"初雪"}]}""");
         var api = await CreateApi();
         var old = Assert.Single(await api.LineupsAsync());
+        Assert.DoesNotContain("conditions", Json(old));
+        await api.SaveLineupAsync(old);
+        Assert.DoesNotContain("conditions", await File.ReadAllTextAsync(Path.Combine(_directory, "lineups", "legacy.json")));
         Assert.Null(old.Stages);
         Assert.Null(old.Members[0].Elite);
         Assert.Null(old.Members[0].Skill);
@@ -64,7 +73,7 @@ public sealed class LineupSyncTests : IDisposable
         Assert.Equal("{\"enabled\":false,\"since\":null,\"pushedAt\":null,\"prefsAt\":null,\"deleted\":[],\"account\":null}", Json(api.Settings.CloudSync));
         await api.SaveSessionAsync(new(old.Id, [], ["初雪"]));
         var time = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
-        var incoming = old with { Id = "cloud", UpdatedAt = time };
+        var incoming = old with { Id = "cloud", UpdatedAt = time, Conditions = [new("map", "m02", false)] };
         var result = Assert.IsType<LineupDto[]>(await api.InvokeAsync("putLineups",
             [JsonSerializer.SerializeToElement(new[] { incoming }, HostApi.JsonOptions), JsonSerializer.SerializeToElement(new[] { old.Id })]));
         Assert.Equal(Json(incoming), Json(Assert.Single(result)));

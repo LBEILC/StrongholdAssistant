@@ -70,7 +70,7 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new ApiError('network', '连不上广场服务器，检查一下网络再试。', 0)
+    throw new ApiError('network', '无法连接阵容广场，请检查网络后重试。', 0)
   }
   if (r.status === 204) return undefined as T
   const text = await r.text()
@@ -82,7 +82,7 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   }
   if (!r.ok) {
     const e = data as { error?: string; message?: string } | undefined
-    throw new ApiError(e?.error ?? 'http', e?.message ?? (r.status >= 500 ? `暂时连不上阵容广场服务器（${r.status}），过几分钟再试。` : `请求失败（${r.status}），请稍后再试。`), r.status)
+    throw new ApiError(e?.error ?? 'http', e?.message ?? (r.status >= 500 ? `阵容广场服务器暂时无法访问（${r.status}），请稍后重试。` : `请求失败（${r.status}），请稍后重试。`), r.status)
   }
   return data as T
 }

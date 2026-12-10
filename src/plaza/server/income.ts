@@ -7,7 +7,6 @@ import { body, DAY, dayStart, empty, fail, hash, ipSource, iso, json, stmt, stri
 const excluded = new Set(['band_cannot', 'band_lmlee', 'band_mlynar', 'band_fund', 'band_protect', 'band_treasure', 'band_ducklord', 'band_siracusa'])
 export async function reportIncome({ env, request }: Context) {
  const input = await body(request), device = string(input.device), mode = string(input.mode)
- // TODO(design): 设备标识沿用导入接口的 256 字符上限；资金参数错误先用统一提示。
  if (!device.trim() || device.length > 256) fail(400, 'bad_device', '设备标识不正确。')
  if (!modes.includes(mode) || typeof input.solo !== 'boolean' ||
   !(input.strategyId === null || typeof input.strategyId === 'string') ||

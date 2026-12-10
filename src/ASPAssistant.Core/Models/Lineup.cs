@@ -38,6 +38,11 @@ public sealed record LineupGroup(
     [property: JsonPropertyName("need")] int Need,
     [property: JsonPropertyName("members")] LineupSlot[] Members);
 
+public sealed record LineupCondition(
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("fit")] bool Fit);
+
 public sealed record LineupUpgrade(
     [property: JsonPropertyName("round")] int Round,
     [property: JsonPropertyName("level")] int Level);
@@ -94,6 +99,18 @@ public class Lineup
 {
     [JsonPropertyName("groups"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LineupGroup[]? Groups { get; set; }
+    private LineupCondition[]? _conditions;
+    [JsonPropertyName("conditions"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LineupCondition[]? Conditions
+    {
+        get => _conditions;
+        set
+        {
+            var valid = value?.Where(c => c?.Kind is "map" or "boss" or "enemyType" or "covenant"
+                && !string.IsNullOrWhiteSpace(c.Id)).DistinctBy(c => (c.Kind, c.Id)).ToArray();
+            _conditions = valid is { Length: > 0 } ? valid : null;
+        }
+    }
     [JsonPropertyName("upgrades"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LineupUpgrade[]? Upgrades { get; set; }
     [JsonPropertyName("stages"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

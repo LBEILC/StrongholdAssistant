@@ -45,5 +45,23 @@ public sealed class GameThemeSettingsTests : IDisposable
         Assert.Equal(GameShopTheme.Ursus, reader.Theme);
     }
 
+    [Fact]
+    public async Task PublishesCaptureChangesOnceAndOmitsMethodForEmulatorsAndSearch()
+    {
+        var api = await HostApi.CreateAsync(Path.Combine(AppContext.BaseDirectory, "data"), _directory);
+        var updates = new List<Connection>();
+        api.Changed += (name, value) => { if (name == "connection") updates.Add((Connection)value); };
+        var pc = new Connection("connected", Source: "pc") { Capture = "wgc" };
+        api.UpdateConnection(pc);
+        api.UpdateConnection(pc with { Capture = "bitblt" });
+        api.UpdateConnection(pc with { Capture = "bitblt" });
+        api.UpdateConnection(pc);
+        api.UpdateConnection(pc with { Source = "mumu" });
+        api.UpdateConnection(pc with { State = "searching" });
+        Assert.Equal(new string?[] { "wgc", "bitblt", "wgc", null, null }, updates.Select(c => c.Capture));
+        Assert.All(updates.Skip(3), c => Assert.False(
+            System.Text.Json.JsonSerializer.SerializeToElement(c, HostApi.JsonOptions).TryGetProperty("capture", out _)));
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
 }

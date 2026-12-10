@@ -10,7 +10,6 @@ const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual(a: ArrayBuffer,
 const yuan = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
 
 export async function bot(ctx: Context, path: string) {
- // TODO(design): 机器人鉴权和方法错误采用简短中文提示，待统一文案。
  if (!ctx.env.BOT_TOKEN) fail(403, 'bot_disabled', '机器人接口未启用。')
  const token = ctx.request.headers.get('Authorization')?.match(/^Bearer ([^\s]+)$/)?.[1]
  const encoder = new TextEncoder()

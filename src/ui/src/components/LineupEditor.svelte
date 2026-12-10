@@ -4,7 +4,8 @@
   import { sheet } from '../lib/sheet'
   import { fly, fade } from 'svelte/transition'
   import { untrack } from 'svelte'
-  import type { CovenantGoal, LineupGroup, LineupMember, LineupUpgrade } from '../lib/api/types'
+  import type { CovenantGoal, LineupCondition, LineupGroup, LineupMember, LineupUpgrade } from '../lib/api/types'
+  import { COND_KINDS, condName, condVerb } from '../lib/conditions'
   import { stageLabel, MAX_ROUND } from '../lib/stages'
   import { defaultsFor, effective, customSkill, setChoice, setMyDefault } from '../lib/opconfig'
   import { app, goalProgress, otherBonds, rankForGoals, lineupEquipment } from '../lib/state.svelte'
@@ -152,6 +153,21 @@
     upLevel = Math.min(6, upLevel + 1)
   }
   const removeUpgrade = (r: number) => (e!.upgrades = upgrades.filter((u) => u.round !== r))
+
+  // 适用条件（SA-36）：整套阵容一份，不分阶段。同一对象只留一条，再加就替换
+  let cKind = $state<LineupCondition['kind']>('map')
+  let cId = $state('')
+  let cFit = $state(true)
+  const condOpts = $derived(
+    cKind === 'map' ? app.catalog.maps.map((x) => ({ value: x.id, label: x.name }))
+    : cKind === 'boss' ? app.catalog.bosses.map((x) => ({ value: x.id, label: x.name }))
+    : cKind === 'enemyType' ? app.catalog.enemyTypes.map((x) => ({ value: x.code, label: x.name }))
+    : app.catalog.covenants.map((x) => ({ value: x.id, label: x.name })),
+  )
+  const cPick = $derived(condOpts.some((o) => o.value === cId) ? cId : (condOpts[0]?.value ?? ''))
+  const conds = $derived(e?.conditions ?? [])
+  const addCond = () => (e!.conditions = [...conds.filter((c) => !(c.kind === cKind && c.id === cPick)), { kind: cKind, id: cPick, fit: cFit }])
+  const removeCond = (x: LineupCondition) => (e!.conditions = conds.filter((c) => c !== x))
   const levelOf = (id: string) => e?.goals.find((g) => g.id === id)?.level
   // 点了某个盟约就按它看，不再被「只看目标盟约」挡成空列表（群 90：目标里没有阿戈尔，点阿戈尔下面一个人都没有）
   const useGoals = $derived(!!e?.goals.length && goalOnly && !bond)
@@ -162,6 +178,46 @@
   })
   const progress = $derived(e ? goalProgress(e.goals, e.members, e.members.map((m) => m.name), e.groups) : [])
   const others = $derived(e ? otherBonds(e.goals, e.members) : [])
+
+  // 装备拖到干员头像上（Issue #24 建议一，v1.4.0）：悬停时预览加上这件装备后的盟约人数，松开就加进他的候选装备。
+  // 转职装备要和变形同构体一起带才给盟约，和 covenantsOf 一致
+  let dragEq = $state<string | null>(null)
+  let dropOn = $state<string | null>(null)
+  const withEq = (m: LineupMember, n: string) => (m.equipment?.some((x) => x.name === n) ? m : { ...m, equipment: [...(m.equipment ?? []), { name: n, priority: false }] })
+  const preview = $derived.by(() => {
+    if (!e || !dragEq || !dropOn) return null
+    const f = (m: LineupMember) => (m.name === dropOn ? withEq(m, dragEq!) : m)
+    const members = e.members.map(f)
+    const groups = e.groups?.map((g) => ({ ...g, members: g.members.map(f) }))
+    return { progress: goalProgress(e.goals, members, members.map((m) => m.name), groups), others: otherBonds(e.goals, members) }
+  })
+  const haveNow = $derived(new Map([...progress, ...others].map((g) => [g.covenant.id, g.have])))
+  const delta = (id: string, have: number) => (preview ? have - (haveNow.get(id) ?? 0) : 0)
+  const shownProgress = $derived(preview?.progress ?? progress)
+  const shownOthers = $derived(preview?.others ?? others)
+  /** 悬停时上面那行说明：加了哪些盟约，或者为什么没变 */
+  const previewNote = $derived.by(() => {
+    if (!preview || !dragEq || !dropOn) return ''
+    const gains = [...preview.progress, ...preview.others].filter((g) => delta(g.covenant.id, g.have) > 0).map((g) => `${g.covenant.name} +${delta(g.covenant.id, g.have)}`)
+    const target = `松开给「${dropOn}」添加候选装备「${dragEq}」`
+    if (gains.length) return `${target}：${gains.join('、')}`
+    const bondId = app.eq(dragEq).transformBond
+    const m = allMembers.find((x) => x.name === dropOn)
+    if (bondId && !m?.equipment?.some((x) => x.name === '变形同构体')) return `${target}。须同时携带「变形同构体」才会转为${app.cov(bondId).name}`
+    return `${target}，盟约人数不变`
+  })
+  function dropEq(n: string) {
+    if (!dragEq) return
+    const eq = dragEq
+    mapMember(n, (m) => withEq(m, eq))
+    app.showToast(`已给「${n}」添加候选装备「${eq}」`)
+    dragEq = dropOn = null
+  }
+  const dragOver = (ev: DragEvent, n: string) => {
+    if (!dragEq) return
+    ev.preventDefault()
+    dropOn = n
+  }
   let confirmDelete = $state(false)
   // 名字可以不填：默认用前三个目标盟约起名，保存时补上
   const autoName = $derived(
@@ -292,6 +348,7 @@
     const bad = [tidyGroups(e!, '成型阵容'), ...(e!.stages ?? []).map((s) => tidyGroups(s, stageLabel(s)))].find(Boolean)
     if (bad) return void (err = bad)
     if (!e!.upgrades?.length) delete e!.upgrades
+    if (!e!.conditions?.length) delete e!.conditions
     if (!e!.stages?.length) delete e!.stages
     if (!e!.name.trim()) e!.name = autoName
     saving = true
@@ -364,28 +421,31 @@
       <div class="lbl">目标盟约<em>点一下选上，有 II 档的再点升 II 档，再点取消；本局阵容不完整的核心盟约不能选</em></div>
       <BondPick state={goalState} onpick={(id) => app.cycleGoal(id)} />
       <div class="bonds">
-        {#each progress as g (g.covenant.id)}
-          <span class="bc" class:short={!g.done}><BondIcon id={g.covenant.id} size={18} on />{g.covenant.name}<b>{g.have}/{g.need}</b></span>
+        {#each shownProgress as g (g.covenant.id)}
+          {@const d = delta(g.covenant.id, g.have)}
+          <span class="bc" class:short={!g.done} class:gain={d > 0}><BondIcon id={g.covenant.id} size={18} on />{g.covenant.name}<b>{g.have}/{g.need}</b>{#if d > 0}<i class="dt">+{d}</i>{/if}</span>
         {:else}
           <span class="muted">还没有目标盟约</span>
         {/each}
       </div>
-      {#if others.length}
+      {#if shownOthers.length}
         <!-- 名单顺带凑出的其他盟约，暗的是还没激活 -->
         <div class="bonds others">
           <span class="muted">其他</span>
-          {#each others as g (g.covenant.id)}
-            <span class="bc" class:off={!g.active}><BondIcon id={g.covenant.id} size={18} on={g.active} />{g.covenant.name}<b>{g.have}/{g.need}</b></span>
+          {#each shownOthers as g (g.covenant.id)}
+            {@const d = delta(g.covenant.id, g.have)}
+            <span class="bc" class:off={!g.active} class:gain={d > 0}><BondIcon id={g.covenant.id} size={18} on={g.active} />{g.covenant.name}<b>{g.have}/{g.need}</b>{#if d > 0}<i class="dt">+{d}</i>{/if}</span>
           {/each}
         </div>
       {/if}
+      {#if previewNote}<p class="pv" transition:fade={{ duration: 120 }}>{previewNote}</p>{/if}
     </div>
 
     <div class="sec">
       <div class="lbl">想抓的干员 <b class="term">{e.members.length}</b><em>不限人数；点已选的头像设「关键」和候选装备</em></div>
       <div class="chosen">
         {#each e.members as m (m.name)}
-          <span class="mt" class:sel={sel === m.name}>
+          <span class="mt" class:sel={sel === m.name} class:drop={dropOn === m.name} role="listitem" ondragover={(ev) => dragOver(ev, m.name)} ondragleave={() => dropOn === m.name && (dropOn = null)} ondrop={(ev) => (ev.preventDefault(), dropEq(m.name))}>
             <OpTile name={m.name} transform={m.transform} isKey={m.key} elite={!!m.elite} skill={customSkill(m, app.op(m.name), my)} size={34} tier showName={false} oncontext={(ev) => memberMenu(ev, m.name)} onclick={() => pickMember(m.name)} />
             {#if priCount(m)}<b class="pc" title="{priCount(m)} 件优先装备">{priCount(m)}</b>{:else if m.equipment?.length}<b class="pc soft" title="{m.equipment.length} 件候选装备">{m.equipment.length}</b>{/if}
           </span>
@@ -408,7 +468,7 @@
           </div>
           <div class="chosen">
             {#each g.members as m (m.name)}
-              <span class="mt" class:sel={sel === m.name}>
+              <span class="mt" class:sel={sel === m.name} class:drop={dropOn === m.name} role="listitem" ondragover={(ev) => dragOver(ev, m.name)} ondragleave={() => dropOn === m.name && (dropOn = null)} ondrop={(ev) => (ev.preventDefault(), dropEq(m.name))}>
                 <OpTile name={m.name} transform={m.transform} isKey={m.key} elite={!!m.elite} skill={customSkill(m, app.op(m.name), my)} size={34} tier showName={false} oncontext={(ev) => memberMenu(ev, m.name)} onclick={() => pickMember(m.name)} />
                 {#if priCount(m)}<b class="pc" title="{priCount(m)} 件优先装备">{priCount(m)}</b>{:else if m.equipment?.length}<b class="pc soft" title="{m.equipment.length} 件候选装备">{m.equipment.length}</b>{/if}
               </span>
@@ -484,6 +544,18 @@
           <Icon name="close" size={13} />
         </button>
       {/if}
+      <div class="lbl">适用条件<em>本局页和我的阵容按这些标注、排序；只存本机，不进分享码</em></div>
+      <div class="ups">
+        {#each conds as c (c.kind + c.id)}
+          <span class="up cd" class:no={!c.fit}>{condVerb(c)} <b>{condName(c)}</b><button class="cx" aria-label="删除这一条" onclick={() => removeCond(c)}><Icon name="close" size={11} /></button></span>
+        {/each}
+        <span class="upadd">
+          <Select label="类型" value={cKind} options={COND_KINDS} width={72} onchange={(v) => (cKind = v)} />
+          <Select label="对象" value={cPick} options={condOpts} width={110} onchange={(v) => (cId = v)} />
+          <Select label="适合" value={cFit ? 1 : 0} options={[{ value: 1, label: condVerb({ kind: cKind, fit: true }) }, { value: 0, label: condVerb({ kind: cKind, fit: false }) }]} width={72} onchange={(v) => (cFit = v === 1)} />
+          <button class="gbtn" disabled={!cPick} onclick={addCond}>添加</button>
+        </span>
+      </div>
       <div class="lbl">升本计划<em>整套阵容一份，不分阶段；到了那个回合还没升，本局页和游戏里的升级按钮会提示</em></div>
       <div class="ups">
         {#each upgrades as u (u.round)}
@@ -540,7 +612,7 @@
         <BondPick state={(id) => ({ on: bond === id })} onpick={(id) => (bond = bond === id ? null : id)} />
       {:else if poolKind === 'eq'}
         <div class="for" class:member={!!sel}>
-          {#if sel}给 <b>{sel}</b> 选候选装备<button onclick={() => (sel = null)}>改加通用装备</button>{:else}点装备加入通用装备；要给某名干员配，先点上面他的头像{/if}
+          {#if sel}给 <b>{sel}</b> 选候选装备<button onclick={() => (sel = null)}>改加通用装备</button>{:else}点击装备加入通用装备；要给某名干员配，先点击上方他的头像，或把装备拖到他的头像上预览盟约变化{/if}
         </div>
         <div class="cats">
           {#each cats as c (c)}
@@ -565,7 +637,9 @@
       {:else}
         <div class="pool">
           {#each eqPool as x (x.name)}
-            <EqTile name={x.name} size={44} picked={hasEq(x.name)} menu={false} onclick={() => addEq(x.name)} />
+            <span class="dg" role="listitem" draggable={allMembers.length > 0} ondragstart={(ev) => ((dragEq = x.name), ev.dataTransfer?.setData('text/plain', x.name))} ondragend={() => (dragEq = dropOn = null)}>
+              <EqTile name={x.name} size={44} picked={hasEq(x.name)} menu={false} onclick={() => addEq(x.name)} />
+            </span>
           {/each}
         </div>
       {/if}
@@ -717,6 +791,19 @@
   .up .term {
     color: var(--gold);
   }
+  /* 适用条件：适合 / 需要薄荷色，不适合 / 被禁更好红色 */
+  .up.cd {
+    background: rgb(var(--mint-rgb) / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(var(--mint-rgb) / 0.4);
+  }
+  .up.cd.no {
+    background: rgb(var(--red-rgb) / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(var(--red-rgb) / 0.4);
+  }
+  .up.cd b {
+    color: var(--fg-1);
+    font-weight: var(--fw-semi);
+  }
   .upadd {
     display: inline-flex;
     align-items: center;
@@ -729,6 +816,31 @@
   .mt.sel {
     outline: 2px solid var(--mint);
     outline-offset: 1px;
+  }
+  /* 装备拖到头像上 */
+  .mt.drop {
+    outline: 2px dashed var(--gold);
+    outline-offset: 1px;
+  }
+  .dg {
+    display: inline-flex;
+  }
+  .dg[draggable='true'] {
+    cursor: grab;
+  }
+  .bc.gain {
+    color: var(--fg-1);
+  }
+  .dt {
+    font-style: normal;
+    font-family: var(--font-term);
+    font-size: var(--fs-xs);
+    color: var(--gold);
+  }
+  .pv {
+    margin: 6px 0 0;
+    font-size: var(--fs-sm);
+    color: var(--gold);
   }
   .pc {
     position: absolute;

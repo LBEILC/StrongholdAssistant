@@ -559,7 +559,7 @@
           <input type="checkbox" class="sw" checked={app.settings.hideCaptureBorder} onchange={(e) => set('hideCaptureBorder', e.currentTarget.checked)} />
         </label>
         {#if app.settings.hideCaptureBorder}
-          <p class="note">改用老的截图方式：游戏窗口要在最前面、别被其他窗口挡住，不然识别不了。</p>
+          <p class="note">改用前台截屏：游戏窗口须在最前面、不被其他窗口遮挡，否则无法识别。侧栏盖在游戏上时也会被截进画面，识别棋盘和场上前请先收起侧栏</p>
         {/if}
       {/if}
     </section>

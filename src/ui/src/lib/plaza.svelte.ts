@@ -65,7 +65,7 @@ class Plaza {
         body: body === undefined ? undefined : JSON.stringify(body),
       })
     } catch {
-      throw new PlazaError('network', '连不上阵容广场，检查一下网络再试。', 0)
+      throw new PlazaError('network', '无法连接阵容广场，请检查网络后重试。', 0)
     }
     if (r.status === 204) return undefined as T
     const data = (await r.json().catch(() => undefined)) as { error?: string; message?: string } | undefined
@@ -76,7 +76,7 @@ class Plaza {
         this.me = null
         api.plazaLogout()
       }
-      throw new PlazaError(data?.error ?? 'http', data?.message ?? (r.status >= 500 ? `暂时连不上阵容广场服务器（${r.status}），过几分钟再试。` : `请求失败（${r.status}），请稍后再试。`), r.status)
+      throw new PlazaError(data?.error ?? 'http', data?.message ?? (r.status >= 500 ? `阵容广场服务器暂时无法访问（${r.status}），请稍后重试。` : `请求失败（${r.status}），请稍后重试。`), r.status)
     }
     return data as T
   }

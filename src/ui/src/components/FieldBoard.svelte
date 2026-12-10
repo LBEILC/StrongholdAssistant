@@ -345,6 +345,10 @@
   </SectionHeader>
   {#if open}
     <div class="fb" transition:slide={sl}>
+      {#if app.captureCovered}
+        <!-- 440：去掉黄框（BitBlt）时侧栏盖住的地方会被截进画面 -->
+        <p class="capnote"><Icon name="warn" size={13} />正在使用前台截屏，侧栏盖住的部分也会截进画面。识别场上前请{app.collapseHow}，或在设置中关闭「去掉黄框」</p>
+      {/if}
       {#if !st && !b}
         <p class="empty">{auto ? '进休整期后自动认出场上和整备区的人，显示在这块小棋盘上。' : `休整期在棋盘画面点右上角「识别」${app.settings.fieldHotkey ? `或按 ${app.settings.fieldHotkey}` : ''}，认一次场上和整备区的人。`}</p>
       {:else}
@@ -602,6 +606,18 @@
     flex-direction: column;
     gap: 8px;
     padding-top: 8px;
+  }
+  .capnote {
+    display: flex;
+    gap: 5px;
+    margin: 0 0 6px;
+    font-size: var(--fs-sm);
+    line-height: 1.45;
+    color: var(--gold);
+  }
+  .capnote :global(svg) {
+    flex: none;
+    margin-top: 2px;
   }
   .empty {
     margin: 0;

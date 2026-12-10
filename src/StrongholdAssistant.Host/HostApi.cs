@@ -238,7 +238,7 @@ public sealed partial class HostApi
     private LineupDto ToDto(Lineup lineup) => new(lineup.Id, lineup.Name,
         lineup.Slots.Select(ToMember).ToArray(), lineup.Source, lineup.Note, lineup.UpdatedAt)
         { Goals = lineup.Goals ?? InferGoals(lineup), GoalsInferred = lineup.Goals is null, Equipment = lineup.Equipment, StrategyId = lineup.StrategyId,
-            Groups = ToGroups(lineup.Groups), Upgrades = lineup.Upgrades,
+            Groups = ToGroups(lineup.Groups), Upgrades = lineup.Upgrades, Conditions = lineup.Conditions,
             Description = lineup.Description, Stages = lineup.Stages?.Select(s => new LineupStageDto(
                 s.Name, s.FromRound, s.ToRound, s.Goals, s.Members.Select(ToMember).ToArray(), s.Equipment)
                 { Groups = ToGroups(s.Groups) }).ToArray() };
@@ -252,6 +252,7 @@ public sealed partial class HostApi
             { Groups = ToStoredGroups(s.Groups) }).ToArray();
         lineup.Groups = ToStoredGroups(input.Groups);
         lineup.Upgrades = input.Upgrades;
+        lineup.Conditions = input.Conditions;
         lineup.Goals = input.Goals;
         lineup.Equipment = input.Equipment;
         lineup.Name = input.Name;
@@ -352,7 +353,7 @@ public sealed partial class HostApi
         foreach (var member in input.Members.Concat((input.Groups ?? []).SelectMany(g => g.Members)))
         {
             if (member.Equipment is null || member.Equipment.Any(e => e is null))
-                throw new ArgumentException("装备不存在。");
+                throw new ArgumentException("装备不存在，游戏数据可能已更新，请重新选择。");
             ValidateEquipment(member.Equipment.Select(e => e.Name).ToArray());
             if (member.Transform is not null) _ = CovenantName(member.Transform);
         }
@@ -464,7 +465,7 @@ public sealed partial class HostApi
     private void ValidateEquipment(string[] names)
     {
         if (names is null || names.Any(n => !_equipmentNames.Contains(n)))
-            throw new ArgumentException("装备不存在。"); // TODO(design): 确认无效装备的错误文案。
+            throw new ArgumentException("装备不存在，游戏数据可能已更新，请重新选择。");
     }
 
     public async Task<object?> InvokeAsync(string method, JsonElement[] args)

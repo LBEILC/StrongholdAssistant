@@ -10,6 +10,8 @@
   /** 只看没有核心盟约的（空弦、青枳这类，issue #9） */
   let noCore = $state(false)
   let timings = $state<string[]>([])
+  /** 定位标签（SA-28）：选几个就列出带其中任一个的 */
+  let roles = $state<import('../lib/api').OperatorRole[]>([])
   let onlyTracked = $state(false)
   let onlyFocus = $state(false)
   let hideBanned = $state(false)
@@ -24,6 +26,7 @@
     bonds = []
     noCore = false
     timings = []
+    roles = []
     onlyTracked = false
     onlyFocus = false
     hideBanned = false
@@ -53,6 +56,7 @@
   import TipsView from '../components/TipsView.svelte'
   import { tips } from '../lib/tips.svelte'
   import { gameVersions } from '../lib/game-versions'
+  import { ROLES } from '../lib/roles'
 
 
   // 图鉴：干员 / 装备网格，筛选常驻展开；点卡片在底部面板看详情（不靠悬停）。
@@ -141,6 +145,7 @@
         (!bonds.length || (bondAny ? bonds.some((b) => hasBond(o, b)) : bonds.every((b) => hasBond(o, b)))) &&
         (!noCore || !o.core.length) &&
         (!timings.length || timings.some((t) => hasTiming(o.name, t))) &&
+        (!roles.length || roles.some((r) => o.roles?.includes(r))) &&
         (!onlyTracked || app.tracked.has(o.name)) &&
         (!onlyFocus || app.focusOps.has(o.name)) &&
         (!hideBanned || !app.banned.has(o.name)) &&
@@ -169,7 +174,8 @@
   )
   const cur = $derived(app.detail)
   const moreOpen = $derived(!!app.folded['codex.more'])
-  const filtered = $derived(tiers.length + bonds.length + timings.length + +noCore + (onlyTracked ? 1 : 0) + (onlyFocus ? 1 : 0) + (hideBanned ? 1 : 0) + (onlyIncomplete ? 1 : 0) + (cat ? 1 : 0) + (q ? 1 : 0) + (bKind ? 1 : 0) + (bCoin !== null ? 1 : 0))
+  const moreCount = $derived(timings.length + bonds.length + roles.length + +noCore)
+  const filtered = $derived(tiers.length + bonds.length + timings.length + roles.length + +noCore + (onlyTracked ? 1 : 0) + (onlyFocus ? 1 : 0) + (hideBanned ? 1 : 0) + (onlyIncomplete ? 1 : 0) + (cat ? 1 : 0) + (q ? 1 : 0) + (bKind ? 1 : 0) + (bCoin !== null ? 1 : 0))
 </script>
 
 <div class="page">
@@ -265,12 +271,19 @@
         <button class="chip" class:on={hideBanned} onclick={() => (hideBanned = !hideBanned)}>隐藏禁用</button>
         <!-- 时机和盟约收进「更多筛选」，默认收起、记住开合，免得筛选区占半屏（v1.2.7 群友反馈太长） -->
         <button class="chip more" class:open={moreOpen} aria-expanded={moreOpen} onclick={() => app.toggleFold('codex.more')}>
-          更多筛选{#if timings.length + bonds.length + +noCore}<em>{timings.length + bonds.length + +noCore}</em>{/if}<span class="chev"><Icon name="arrowDown" size={11} /></span>
+          更多筛选{#if moreCount}<em>{moreCount}</em>{/if}<span class="chev"><Icon name="arrowDown" size={11} /></span>
         </button>
       {/if}
     </div>
     {#if kind === 'operator'}
       {#if moreOpen}
+        <!-- 按定位（SA-28）：叠层、输出、承伤、辅助、经济，选几个就列出带其中任一个的干员 -->
+        <div class="chips timing">
+          <span class="clbl">定位</span>
+          {#each ROLES as r (r.id)}
+            <button class="chip" class:on={roles.includes(r.id)} title={r.tip} onclick={() => (roles = toggle(roles, r.id))}>{r.label}</button>
+          {/each}
+        </div>
         <!-- 按效果时机：选几个就列出带其中任一个的干员 -->
         <div class="chips timing">
           <span class="clbl">时机</span>
@@ -287,9 +300,10 @@
             </span>
           {/snippet}
         </BondPick>
-      {:else if timings.length + bonds.length + +noCore}
+      {:else if moreCount}
         <!-- 收起时也看得到筛了什么，点 × 单个去掉 -->
         <div class="chips picked">
+          {#each roles as r (r)}<button class="chip on" title="去掉这个定位" onclick={() => (roles = toggle(roles, r))}>{ROLES.find((x) => x.id === r)!.label}<Icon name="close" size={10} /></button>{/each}
           {#each timings as t (t)}<button class="chip on" title="去掉这个时机" onclick={() => (timings = toggle(timings, t))}>{t === OTHER ? t : `<${t}>`}<Icon name="close" size={10} /></button>{/each}
           {#each bonds as b (b)}<button class="chip on" title="去掉这个盟约" onclick={() => (bonds = toggle(bonds, b))}>{app.cov(b).name}<Icon name="close" size={10} /></button>{/each}
           {#if noCore}<button class="chip on" title="去掉这个筛选" onclick={() => (noCore = false)}>无核心盟约<Icon name="close" size={10} /></button>{/if}

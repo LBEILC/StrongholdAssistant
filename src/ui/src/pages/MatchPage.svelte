@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { fitPenalty } from '../lib/conditions'
+  import { field } from '../lib/field.svelte'
   import BossTip from '../components/BossTip.svelte'
   import { slide } from 'svelte/transition'
   import { cubicOut } from 'svelte/easing'
@@ -45,6 +47,19 @@
     app.showToast(on ? '已打开敌人路线：休整期在棋盘上画本回合路线' : '已关闭敌人路线')
   }
   let openType = $state<string | null>(null)
+  // 游戏里路线现在是什么状态（440）：区分「关着 / 短显等按键」和「棋盘还没认出来」，免得以为路线坏了
+  const routeStatus = $derived.by((): { warn: boolean; text: string } => {
+    const r = app.settings.routes
+    const key = r.hotkey
+    if (!r.enabled) return { warn: false, text: '游戏中的路线已关闭，点击右上角「路线」打开' }
+    if (!field.state?.mapId && !app.match.economy) return { warn: false, text: '路线已开启，进入对局休整期后识别棋盘' }
+    if (!field.state?.mapId)
+      return { warn: true, text: `棋盘未确认：休整期回到棋盘画面、关闭面板后会自动识别地图${app.captureCovered ? `；侧栏盖住棋盘时请${app.collapseHow}` : ''}` }
+    if (!field.board?.round) return { warn: true, text: '已认出地图，尚未读到回合，读到后开始画路线' }
+    if (r.display === 'hold') return { warn: false, text: key ? `路线已开启，按住 ${key} 显示` : '路线已开启，请在设置中配置显示快捷键' }
+    if (r.display === 'peek') return { warn: false, text: `路线已开启，新回合先显示 ${r.peekSeconds} 秒${key ? `，之后按 ${key} 再看` : ''}` }
+    return { warn: false, text: `路线已开启，休整期一直显示${key ? `，按 ${key} 临时隐藏` : ''}` }
+  })
   // 手动选的游戏主题和画面认到的不一致时提醒（任务 330：画面是乌萨斯、设成终端，商店整帧读空）；关掉后同一个认到的主题不再提醒
   const THEME_NAMES = { terminal: '卫戍协议终端', ursus: '乌萨斯齐心团', closure: '「全能的」可露希尔' } as const
   let themeDismissed = $state<string | null>(null)
@@ -119,13 +134,13 @@
     return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0
   })
   let adaptWhy = $state(false)
-  // 目标阵容固定排第一个（不管本局合不合适，方便对照）；其余按目标盟约里阵容不完整的个数、再按名单被禁人数排序，一共取 3 套
+  // 目标阵容固定排第一个（不管本局合不合适，方便对照）；其余按目标盟约里阵容不完整的个数、名单被禁人数和适用条件（SA-36）排序，一共取 3 套
   // 工作台里够宽就排成三栏（宽度按页面自己量，侧栏里不会触发）
   let pageW = $state(0)
   const wide = $derived(app.workbench && pageW >= 960)
   const usable = $derived(
     app.lineups
-      .map((l) => ({ l, bad: app.session.targetLineupId === l.id ? -Infinity : app.lineupPenalty(l) }))
+      .map((l) => ({ l, bad: app.session.targetLineupId === l.id ? -Infinity : fitPenalty(l) }))
       .sort((a, b) => a.bad - b.bad)
       .slice(0, 3),
   )
@@ -497,6 +512,7 @@
     </SectionHeader>
     {#if open('enemy')}
     <div class="enemy" transition:slide={sl}>
+      {#if app.connection.state === 'connected'}<p class="rstat" class:warn={routeStatus.warn}><i></i>{routeStatus.text}</p>{/if}
       <RoundEnemyList />
       {#if boss}
         <button class="boss" onclick={() => (app.detail = { kind: 'boss', id: boss.id })}>
@@ -1450,6 +1466,29 @@
     font-size: var(--fs-2xs);
     color: var(--fg-4);
     font-variant-numeric: tabular-nums;
+  }
+  /* 路线状态一行（440） */
+  .rstat {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 0 0 6px;
+    font-size: var(--fs-sm);
+    color: var(--fg-3);
+  }
+  .rstat i {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--fg-4);
+    transform: translateY(-1px);
+  }
+  .rstat.warn {
+    color: var(--gold);
+  }
+  .rstat.warn i {
+    background: var(--gold);
   }
   /* 敌方情报标题右侧的「路线」按钮：亮着 = 开 */
   .rbtn {

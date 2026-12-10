@@ -22,7 +22,13 @@ export interface SklandImport {
 }
 
 /** 森空岛编号 → 目录：干员 charId → 干员，装备道具编号（含别名）→ 装备名 */
-export const charMap = (catalog: Catalog) => new Map(catalog.operators.map((o) => [o.charId, o]))
+export function charMap(catalog: Catalog) {
+  const map = new Map(catalog.operators.map((o) => [o.charId, o]))
+  // 阿米娅升变后的编号（442）：宿主新读的已归一，本机旧战绩里还存着升变编号，回退到本体
+  const amiya = map.get('char_002_amiya')
+  if (amiya) for (const id of ['char_1001_amiya2', 'char_1037_amiya3']) if (!map.has(id)) map.set(id, amiya)
+  return map
+}
 export const itemMap = (catalog: Catalog) => new Map(catalog.equipment.flatMap((e) => [e.itemId, ...(e.itemAliases ?? [])].map((id) => [id, e.name] as const)))
 
 type SkOp = { id: string; elite: boolean; skill?: string; module?: string }
@@ -52,7 +58,9 @@ function build(catalog: Catalog, opList: SkOp[], itemIds: string[], strategyId: 
 
   const goals: CovenantGoal[] = []
   for (const c of catalog.covenants) {
-    const have = c.id === ELITE_COVENANT ? members.filter((m) => m.elite).length : ops.filter((o) => o.core.includes(c.id) || o.extra.includes(c.id)).length
+    const base = c.id === ELITE_COVENANT ? members.filter((m) => m.elite).length : ops.filter((o) => o.core.includes(c.id) || o.extra.includes(c.id)).length
+    // 调和给已出现的核心盟约各 +1（SA-8）
+    const have = c.kind === 'core' && base ? base + ops.filter((o) => o.extra.includes('mani') || o.core.includes('mani')).length : base
     const level = c.thresholds.filter((t) => have >= t).length
     if (level) goals.push({ id: c.id, level: Math.min(level, 2) as 1 | 2 })
   }

@@ -14,6 +14,9 @@
   import { effective, defaultsFor, setMyDefault } from '../lib/opconfig'
   import { api, type Enemy, type Operator } from '../lib/api'
   import { roster, diyPool } from '../lib/roster.svelte'
+  import SearchForecast from './SearchForecast.svelte'
+  import { ROLES } from '../lib/roles'
+  import { ratings } from '../lib/ratings.svelte'
 
   // 底部详情面板：点击打开，固定不随鼠标消失。面板里再点开的详情叠在上面（SA-14）：
   // ×、Esc、鼠标后退键只关最上面一层，回到下面那层；点遮罩整叠关掉
@@ -27,6 +30,11 @@
     : x.kind === 'enemy' ? enemyById(x.id).name
     : x.name
   const below = $derived(depth > 1 ? title(app.detailStack[depth - 2]) : null)
+  // 社区评分（SA-7）：打开干员、装备详情时才去广场取，满 5 人才有均分
+  $effect(() => {
+    if (d?.kind === 'operator' || d?.kind === 'equipment') ratings.load()
+  })
+  const SEARCH_ITEMS = ['寻呼模块', '简易通讯机']
   function sideBack(e: MouseEvent) {
     if (!d || e.button !== 3) return
     e.preventDefault()
@@ -73,6 +81,17 @@
 
 <svelte:window onkeydown={(e) => d && e.key === 'Escape' && close()} onmouseup={sideBack} />
 
+<!-- 社区评分一行：满 5 人显示均分，不到 5 人写人数，没有就只给去评分的入口 -->
+{#snippet rating(kind: 'operator' | 'equipment', name: string)}
+  {@const r = ratings.get(kind, name)}
+  <button class="rate" title="在阵容广场查看短评或评分" onclick={() => api.openUrl(ratings.url(kind, name))}>
+    {#if r?.avg != null}<Icon name="starFill" size={12} /><b>{r.avg.toFixed(1)}</b><span>{r.count} 人评分</span>
+    {:else if r?.count}<Icon name="star" size={12} /><span>{r.count} 人评分，满 5 人显示均分</span>
+    {:else}<Icon name="star" size={12} /><span>暂无评分</span>{/if}
+    <em>去评分</em>
+  </button>
+{/snippet}
+
 {#if d}
   <div class="scrim dock" transition:fade={{ duration: 160 }} onclick={closeAll} role="presentation"></div>
   <!-- 叠了几层：顶上露出一两道窄边，像压着的卡片 -->
@@ -92,7 +111,7 @@
       <div class="hero">
         <span class="pic" style:--c="var(--tier-{o.tier})"><img src={asset.operator(o.name)} alt="" /></span>
         <div class="meta">
-          <div class="nm"><TierBadge tier={o.tier} size={20} /><h3>{o.name}</h3></div>
+          <div class="nm"><TierBadge tier={o.tier} size={20} /><h3>{o.name}</h3>{#if o.price !== undefined}<span class="price" title="商店购买价" style:--coin="url({asset.hud('s_icon_gold')})"><i></i>{o.price}</span>{/if}</div>
           <div class="bonds">
             {#each o.core as c (c)}
               <BondIcon id={c} size={18} badge on onclick={() => showCov(c)} oncontext={(event) => showCovMenu(event, c)} />
@@ -100,7 +119,12 @@
             {#each o.extra as c (c)}
               <BondIcon id={c} size={18} badge onclick={() => showCov(c)} oncontext={(event) => showCovMenu(event, c)} />
             {/each}
+            {#each o.roles ?? [] as r (r)}
+              {@const role = ROLES.find((x) => x.id === r)!}
+              <span class="role" title={role.tip}>{role.label}</span>
+            {/each}
           </div>
+          {@render rating('operator', o.name)}
           {#if o.obtain}<span class="obtain">不可招募 · {o.obtain}</span>{/if}
           {#if o.diy}<span class="obtain">自选干员 · 开局选好后会在商店刷出</span>{/if}
           {#if banned}<span class="warn">本局已被禁用</span>{/if}
@@ -117,8 +141,9 @@
       <div class="hero">
         <span class="pic eqp" style:--c="var(--tier-{e.tier})"><img src={asset.equipment(e.name)} alt="" /></span>
         <div class="meta">
-          <div class="nm"><TierBadge tier={e.tier} size={20} /><h3>{e.name}</h3></div>
+          <div class="nm"><TierBadge tier={e.tier} size={20} /><h3>{e.name}</h3>{#if e.price}<span class="price" title="商店购买价：普通{e.price.elite !== undefined ? ' / 精锐' : ''}" style:--coin="url({asset.hud('s_icon_gold')})"><i></i>{e.price.normal}{#if e.price.elite !== undefined}<small>/ {e.price.elite}</small>{/if}</span>{/if}</div>
           <div class="sub">{e.categories.join(' · ')}</div>
+          {@render rating('equipment', e.name)}
         </div>
       </div>
     {:else if d.kind === 'covenant'}
@@ -186,6 +211,18 @@
             {/if}
           </div>
         {/each}
+        <!-- 天赋（SA-35）：精锐不同时并排对比 -->
+        {#if o.talents}
+          <div class="trait col">
+            <span class="tt">天赋</span>
+            {#if o.talents.elite}
+              <div class="lv"><span class="lt">普通</span><span class="tl">{#each o.talents.normal as t, i (i)}<GameText text={t} />{/each}</span></div>
+              <div class="lv"><span class="lt el">精锐</span><span class="tl">{#each o.talents.elite as t, i (i)}<GameText text={t} compare={o.talents.normal[i]} />{/each}</span></div>
+            {:else}
+              <div class="lv"><span class="lt">普通 / 精锐</span><span class="tl">{#each o.talents.normal as t, i (i)}<GameText text={t} />{/each}</span></div>
+            {/if}
+          </div>
+        {/if}
         <!-- 我的干员（任务 163）：读过物资调配页的干员，这里显示读到的皮肤、技能、模组、潜能，能手动改；
              技能、模组就是我的默认（读到时一起设好），改了两边一起改。没读过的只显示我的默认 -->
         {#if rr || o.skills?.length > 1 || o.modules?.length}
@@ -252,6 +289,19 @@
             <span class="rr">{#each o.givesEquipment as n (n)}<button class="eqc" onclick={() => showEq(n)}><img src={asset.equipment(n)} alt="" />{n}</button>{/each}</span>
           </div>
         {/if}
+        <!-- 装备搭配（SA-29）：不做统计榜单，只给目标阵容里写好的候选，搭配经验看下面的 Tips -->
+        <div class="rel">
+          <span class="tt">装备搭配</span>
+          <span class="rr">
+            {#if tm?.equipment?.length}
+              {#each tm.equipment as x (x.name)}<button class="eqc" class:out={x.priority} title={x.priority ? '目标阵容里标了优先' : '目标阵容里的候选'} onclick={() => showEq(x.name)}><img src={asset.equipment(x.name)} alt="" />{x.name}</button>{/each}
+              <span class="sub2">目标阵容的候选；更多搭配经验见下方 Tips</span>
+            {:else}
+              <span class="sub2">暂无可靠的配装统计，搭配经验见下方 Tips，也可以自己记一条</span>
+            {/if}
+          </span>
+        </div>
+        <SearchForecast mode={o.name === '伊桑' ? 'ethan' : 'operator'} name={o.name} onpick={showOp} />
       </div>
       <div class="actions">
         <button class="btn" class:on={app.tracked.has(o.name)} onclick={() => app.toggleTracked(o.name)}>
@@ -305,6 +355,17 @@
             <span class="rr">{#each e.sources as n (n)}<OpTile name={n} size={32} onclick={() => showOp(n)} oncontext={(event) => showOpMenu(event, n)} />{/each}</span>
           </div>
         {/if}
+        <!-- 由哪两件合成（SA-35）：原来只在材料那边写，成品这边反过来列 -->
+        {#each app.catalog.equipment.filter((x) => x.fuse?.result === e.name) as src (src.name)}
+          <div class="rel">
+            <span class="tt">合成自</span>
+            <span class="rr">
+              <button class="eqc" onclick={() => showEq(src.name)}><img src={asset.equipment(src.name)} alt="" />{src.name}</button>
+              <i>+</i><button class="eqc" onclick={() => showEq(src.fuse!.with)}><img src={asset.equipment(src.fuse!.with)} alt="" />{src.fuse!.with}</button>
+            </span>
+          </div>
+        {/each}
+        {#if SEARCH_ITEMS.includes(e.name)}<SearchForecast mode="item" onpick={showOp} />{/if}
       </div>
       <div class="actions">
         <button class="btn" class:on={trk} onclick={() => app.toggleTrackedEq(e.name)}>
@@ -630,6 +691,68 @@
     font-weight: var(--fw-semi);
   }
   .none {
+    color: var(--fg-4);
+  }
+  /* 商店购买价：金币图标 + 数字，跟在名字后面 */
+  .price {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: 8px;
+    font-family: var(--font-term);
+    font-size: var(--fs-base);
+    color: var(--gold);
+  }
+  .price i {
+    width: 14px;
+    height: 14px;
+    background: var(--coin) center / contain no-repeat;
+  }
+  .price small {
+    margin-left: 2px;
+    font-size: var(--fs-sm);
+    color: var(--fg-3);
+  }
+  .role {
+    align-self: center;
+    font-size: var(--fs-xs);
+    line-height: 1;
+    padding: 3px 5px;
+    color: var(--fg-2);
+    box-shadow: inset 0 0 0 1px var(--line-hi);
+  }
+  .role:first-of-type {
+    margin-left: 4px;
+  }
+  .rate {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    align-self: flex-start;
+    font-size: var(--fs-sm);
+    color: var(--fg-3);
+  }
+  .rate :global(svg) {
+    color: var(--gold);
+  }
+  .rate b {
+    font-family: var(--font-term);
+    color: var(--gold);
+  }
+  .rate em {
+    font-style: normal;
+    color: var(--mint);
+  }
+  .rate:hover em {
+    text-decoration: underline;
+  }
+  .tl {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .sub2 {
+    font-size: var(--fs-sm);
     color: var(--fg-4);
   }
   .rel {

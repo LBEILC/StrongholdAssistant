@@ -88,8 +88,7 @@ export async function sync(ctx: Context) {
  await stmt(env, 'DELETE FROM sync_usage WHERE user_id=? AND created_at<=?', u.id, iso(Date.now() - 60000)).run()
  const usage = await stmt(env, `INSERT INTO sync_usage SELECT ?,? WHERE
   (SELECT COUNT(*) FROM sync_usage WHERE user_id=?)<30`, u.id, clock, u.id).run()
- // TODO(design): 新增限制提示先沿用简短中文，待统一文案。
- if (!usage.meta.changes) fail(429, 'rate_limited', '同步太频繁，请稍后再试。')
+ if (!usage.meta.changes) fail(429, 'rate_limited', '同步过于频繁，请稍后重试。')
  const cutoff = iso(Date.now() - 90 * DAY)
  await env.DB.batch(['cloud_lineups', 'cloud_tips'].map(table => stmt(env,
   `DELETE FROM ${table} WHERE user_id=? AND deleted=1 AND changed_at<?`, u.id, cutoff)))

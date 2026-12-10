@@ -105,6 +105,13 @@ public sealed partial class HostApi
                 {
                     if (!force) await Task.Delay(1000, stop.Token);
                     var result = _placementAdapter.Compute(input, stop.Token);
+                    if (result is not null)
+                    {
+                        lock (_placementGate)
+                            if (generation == _placementGeneration)
+                                _diagnostics.RecordPlacement(field, input, result,
+                                    _boardRouteStore.IsBossRound(round.Value, input.Solo, input.Mode));
+                    }
                     PublishPlacement(result, generation, timing is null ? null : () =>
                     {
                         timing.Mark("placementReady");

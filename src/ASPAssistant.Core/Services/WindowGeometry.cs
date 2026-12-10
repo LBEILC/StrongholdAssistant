@@ -94,6 +94,9 @@ public static class WindowGeometry
     public static bool NeedsOverlay(RECT game, RECT workArea, double dpiScale, double expandedWidthDip, bool fullscreen)
         => fullscreen || workArea.Right - game.Right < (int)Math.Round(expandedWidthDip * dpiScale);
 
+    public static int SidebarMinimumHeight(double uiScale, double dpi, int workAreaHeight, int? overlayHeight)
+        => Math.Min((int)Math.Ceiling(480 * uiScale * dpi), Math.Min(workAreaHeight, overlayHeight ?? workAreaHeight));
+
     public static RECT OverlayBounds(RECT client, double dpiScale, double widthDip, SidePanelOffset? offset, string side = "left", double? manualHeightDip = null)
     {
         var origin = side == "right" ? client.Right - (int)Math.Round(widthDip * dpiScale) : client.Left;

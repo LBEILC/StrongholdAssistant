@@ -87,6 +87,16 @@ public class WindowGeometryTests
     }
 
     [Fact]
+    public void ShortOverlayCanFollowItsTargetHeightAtHighDpi()
+    {
+        var client = new RECT { Right = 720, Bottom = 480 };
+        var target = WindowGeometry.OverlayBounds(client, 1.5, 380, null);
+        Assert.Equal(394, target.Height);
+        Assert.Equal(target.Height, WindowGeometry.SidebarMinimumHeight(1, 1.5, 1080, target.Height));
+        Assert.Equal(720, WindowGeometry.SidebarMinimumHeight(1, 1.5, 1080, null));
+    }
+
+    [Fact]
     public void RightOverlayUsesClientRightAndVerticalRatios()
     {
         var client = new RECT { Left = 100, Top = 50, Right = 1700, Bottom = 1050 };

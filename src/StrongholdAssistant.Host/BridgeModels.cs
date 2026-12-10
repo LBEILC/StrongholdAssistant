@@ -30,6 +30,8 @@ public sealed record LineupDto(string Id, string Name, LineupMember[] Members, s
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LineupGroupDto[]? Groups { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ASPAssistant.Core.Models.LineupCondition[]? Conditions { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ASPAssistant.Core.Models.LineupUpgrade[]? Upgrades { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LineupStageDto[]? Stages { get; init; }
@@ -153,6 +155,8 @@ public sealed record Connection(string State,
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Theme { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Capture { get; init; }
 }
 public sealed record EmulatorInstance(string Kind, string Serial, string Name);
 public sealed record ScanStatus(bool Busy,

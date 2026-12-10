@@ -14,6 +14,7 @@ from pathlib import Path
 
 from assets import review as review_assets
 from manual import review as review_manual
+from operator_roles import generate as generate_roles
 from generate import Tables, generate_core, save
 from report import catalog_report, operator_report
 from source import client_date, fetch, read
@@ -230,6 +231,8 @@ def update(args, output):
                 lines += operator_report(ROOT, stage / "data", old, new)
                 lines += catalog_report(ROOT / "data", stage / "data", old, new)
                 lines += review_manual(stage / "data", old, new)
+                role_changes = generate_roles(stage / "data", ROOT / "data")
+                lines += ["## 定位规则变动待复核", "", *(role_changes or ["无变动。"]), ""]
                 if conflicts:
                     lines += ["### 上游与人工值冲突", "", *conflicts, ""]
             with step("核对与补充素材"):

@@ -71,14 +71,31 @@ foreach (var (id, trap) in traps)
         extra["transformBond"] = bondId;
     }
 }
+// 按普通装备的编号找配对的精锐形态；同名别名不参与定价。
+foreach (var (_, entry) in extraEquipment)
+{
+    var id = Text(entry!["itemId"]);
+    if (traps[id]!["purchasePrice"] is not { } normalPrice) continue;
+    var price = new JsonObject { ["normal"] = normalPrice.DeepClone() };
+    if (data["trapShopChessDatas"]?[id]?["goldenItemId"] is { } golden
+        && traps[Text(golden)]?["purchasePrice"] is { } elitePrice)
+        price["elite"] = elitePrice.DeepClone();
+    entry["price"] = price;
+}
+var tierPrices = data["shopCharChessInfoData"]!.AsObject().ToDictionary(p => p.Key,
+    p => p.Value!.AsArray().FirstOrDefault(row => row!["isGolden"]!.GetValue<bool>() == false)?["purchasePrice"]);
 var unmatchedSlots = new List<string>();
 foreach (var op in operators)
 {
     var name = Text(op!["name"]);
+    var tier = op["tier"]!.GetValue<int>().ToString();
+    var price = tierPrices.GetValueOrDefault(tier);
     // 自选名单来自攻略目录，游戏表只有空格子；保留已录入的角色编号与装备栏。
     if (op["diy"]?.GetValue<bool>() == true || op["inShopPool"]?.GetValue<bool>() == false)
     {
         extraOperators[name] = previousOperators[name]!.DeepClone();
+        extraOperators[name]!.AsObject().Remove("price");
+        if (price is not null) extraOperators[name]!["price"] = price.DeepClone();
         continue;
     }
     var slots = new JsonObject { ["normal"] = 2, ["elite"] = 2 };
@@ -92,12 +109,24 @@ foreach (var op in operators)
         {
             var chess = data["charChessDataDict"]![chessId]!;
             var kind = chess["isGolden"]!.GetValue<bool>() ? "elite" : "normal";
+            if (kind == "normal")
+            {
+                price = tierPrices.GetValueOrDefault(shop["chessLevel"]!.GetValue<int>().ToString());
+                foreach (var garrison in chess["garrisonIds"]?.AsArray() ?? new JsonArray())
+                {
+                    var trait = data["garrisonDataDict"]![Text(garrison)]!;
+                    if (Text(trait["effectType"]) != "SERVER_CHESS_PRICE") continue;
+                    var amount = Regex.Match(Clean(Text(trait["garrisonDesc"])), @"购买价格为(\d+)");
+                    if (amount.Success) price = JsonValue.Create(int.Parse(amount.Groups[1].Value));
+                }
+            }
             slots[kind] = chess["equipSlotNum"]!.DeepClone();
             matched.Add(kind);
         }
     }
     if (matched.Count < 2) unmatchedSlots.Add(name);
     extraOperators[name] = new JsonObject { ["equipSlots"] = slots };
+    if (price is not null) extraOperators[name]!["price"] = price.DeepClone();
     if (operatorCharId is not null) extraOperators[name]!["charId"] = operatorCharId;
 }
 var unreadable = new List<string>();
@@ -159,20 +188,23 @@ foreach (var boss in Read("bosses")["bosses"]!.AsArray())
 }
 var output = new JsonObject { ["equipment"] = extraEquipment, ["operators"] = extraOperators, ["bosses"] = extraBosses,
     ["modes"] = new JsonArray(allModes.Select(m => (JsonNode)new JsonObject { ["id"] = Text(m["modeId"]), ["name"] = Text(m["name"]) }).ToArray()) };
-// 可选技能、模组和皮肤来自独立的目录生成步骤。
+// 保留由干员档案和定位生成器维护的字段。
 foreach (var (name, op) in extraOperators)
-    foreach (var field in new[] { "skills", "modules", "defaultSkill", "defaultModule", "skins" })
+    foreach (var field in new[] { "skills", "modules", "defaultSkill", "defaultModule", "skins", "roles", "talents" })
         if (previousOperators[name] is JsonObject previous && previous.ContainsKey(field))
             op![field] = previous[field]?.DeepClone();
 File.WriteAllText("data/codex_extra.json", output.ToJsonString(new JsonSerializerOptions(JsonSerializerOptions.Default) { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + "\n");
-// 预览目录保留既有内容和顺序，只同步本次新增的编号。
+// 预览目录保留既有内容和顺序，同步编号和价格。
 if (args.Contains("--data-only")) return;
 var mockPath = "src/ui/src/lib/mock/catalog.json";
 var mock = JsonNode.Parse(File.ReadAllText(mockPath))!;
 foreach (var (category, field) in new[] { ("operators", "charId"), ("equipment", "itemId") })
     foreach (var entry in mock[category]!.AsArray())
     {
-        entry![field] = output[category]![Text(entry["name"])]![field]!.DeepClone();
+        var fields = output[category]![Text(entry!["name"])]!;
+        entry[field] = fields[field]!.DeepClone();
+        if (fields["price"] is { } price) entry["price"] = price.DeepClone();
+        else entry.AsObject().Remove("price");
         if (category != "equipment") continue;
         entry.AsObject().Remove("iconId");
         entry.AsObject().Remove("itemAliases");

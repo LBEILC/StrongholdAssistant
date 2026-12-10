@@ -10,6 +10,7 @@ import { tips } from './tips.svelte'
 import { untrack } from 'svelte'
 import { currentStage, stageView, editStage } from './stages'
 import { ELITE_COVENANT, fillDefaults, defaultsFromLineup } from './opconfig'
+import { roleLabel } from './roles'
 import type { AppInfo, Catalog, Connection, Covenant, CovenantGoal, Equipment, Lineup, LineupGroup, LineupMember, MatchInfo, Operator, ScanStatus, Session, Settings, ShopAdvice, UpdateStatus } from './api'
 
 export type Tab = 'match' | 'lineup' | 'codex' | 'history'
@@ -111,6 +112,17 @@ export class AppState {
     return (this.settings.gameThemeAuto && this.connection.theme) || this.settings.gameTheme
   }
   /** 游戏是管理员身份、助手不是：单独按的键收不到，「按住才显示」也做不了（v0.9.1），只有组合键能用 */
+  /**
+   * 前台截屏（BitBlt）+ 覆盖模式（440）：截到的是屏幕上看得到的画面，侧栏盖住的那块也会截进去，
+   * 识别棋盘、场上前要先收起侧栏
+   */
+  get captureCovered() {
+    return this.connection.state === 'connected' && !!this.connection.overlay && this.connection.capture === 'bitblt'
+  }
+  /** 收起侧栏的说法：有快捷键时带上 */
+  get collapseHow() {
+    return this.settings.toggleHotkey ? `先收起侧栏（${this.settings.toggleHotkey}）` : '先收起侧栏'
+  }
   get keysBlocked() {
     return !this.appInfo.elevated && this.connection.gameElevated === true
   }
@@ -309,6 +321,7 @@ export class AppState {
       `${name} · ${ROMAN[o.tier]} 阶`,
       o.core.length && `核心：${names(o.core)}`,
       o.extra.length && `附加：${names(o.extra)}`,
+      o.roles?.length && `定位：${o.roles.map(roleLabel).join('、')}`,
       transform && `转职：${this.cov(transform).name}`,
       o.obtain,
       this.banned.has(name) && '本局禁用',
@@ -632,6 +645,14 @@ export interface GoalProgress {
   done: boolean // 达到目标档位
 }
 
+/** 「调和」盟约 id */
+export const HARMONY = 'mani'
+/**
+ * 调和（SA-8，v1.4.0）：每名带「调和」的干员给阵容里已经出现的每个核心盟约 +1，附加盟约不加，
+ * 和后端 CovenantCalculator 一致。base 是不算调和时的人数，为 0 说明这个核心盟约没出现，不加
+ */
+const withHarmony = (c: Covenant, base: number, harmony: number) => (c.kind === 'core' && base > 0 ? base + harmony : base)
+
 /** 目标盟约的人数进度。names 是要计数的干员（已持有的，或编辑时的名单）；名单里的转职盟约也算 */
 
 /**
@@ -644,9 +665,11 @@ export function goalProgress(goals: CovenantGoal[], members: LineupMember[], nam
   const list = all.map((n) => covenantsOf(byName.get(n) ?? { name: n }))
   const fromGroups = (id: string) =>
     groups.reduce((s, g) => s + Math.min(g.need, g.members.filter((m) => (id === ELITE_COVENANT ? m.elite : covenantsOf(m).includes(id))).length), 0)
+  const harmony = list.filter((cs) => cs.includes(HARMONY)).length + fromGroups(HARMONY)
   return goals.map((g) => {
     const covenant = covenantById.get(g.id)!
-    const have = (g.id === ELITE_COVENANT ? all.filter((n) => byName.get(n)?.elite).length : list.filter((cs) => cs.includes(g.id)).length) + fromGroups(g.id)
+    const base = (g.id === ELITE_COVENANT ? all.filter((n) => byName.get(n)?.elite).length : list.filter((cs) => cs.includes(g.id)).length) + fromGroups(g.id)
+    const have = withHarmony(covenant, base, harmony)
     const need = covenant.thresholds[g.level - 1]
     return { covenant, level: g.level, need, have, active: have >= covenant.thresholds[0], done: have >= need }
   })
@@ -660,11 +683,12 @@ export function otherBonds(goals: CovenantGoal[], members: LineupMember[]): Goal
   const skip = new Set(goals.map((g) => g.id))
   const ids = new Set(members.flatMap(covenantsOf))
   if (members.some((m) => m.elite)) ids.add(ELITE_COVENANT)
+  const harmony = members.filter((m) => covenantsOf(m).includes(HARMONY)).length
   return [...ids]
     .filter((id) => !skip.has(id) && covenantById.has(id))
     .map((id) => {
       const c = covenantById.get(id)!
-      const have = id === ELITE_COVENANT ? members.filter((m) => m.elite).length : members.filter((m) => covenantsOf(m).includes(id)).length
+      const have = withHarmony(c, id === ELITE_COVENANT ? members.filter((m) => m.elite).length : members.filter((m) => covenantsOf(m).includes(id)).length, harmony)
       const ix = c.thresholds.findIndex((n) => have < n)
       const level = (ix < 0 ? c.thresholds.length : ix + 1) as 1 | 2
       return { covenant: c, level, need: c.thresholds[level - 1], have, active: have >= c.thresholds[0], done: ix < 0 }

@@ -51,7 +51,7 @@
     <p class="empty">{offline ? '' : '还没有人写过。'}踩过坑、发现了窍门，可以记一条，默认只存在本机。</p>
   {/if}
   {#if loading && !views.length}<p class="empty">正在取广场上的 Tips…</p>{/if}
-  {#if offline}<p class="off">连不上阵容广场，只显示我的错题本。</p>{/if}
+  {#if offline}<p class="off">无法连接阵容广场，仅显示我的错题本。</p>{/if}
 </section>
 
 <style>

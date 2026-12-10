@@ -1018,6 +1018,16 @@ test('046 收藏增删、跨赛季分页、可见性、500 上限和注销清理
 
 const cloud = (id, updatedAt = '2026-01-01T00:00:00.000Z') => ({ id, data: { ...lineup(), id, updatedAt }, updatedAt, deleted: false })
 const syncWith = (user, lineups = [], since = null, prefs) => ok('/api/sync', { method: 'POST', token: user.token, body: { lineups, since, ...(prefs && { prefs }) } })
+test('444 阵容适用条件随云同步往返，不进入广场帖子', async () => {
+ const user = await login(), record = cloud('conditions')
+ record.data.conditions = [{ kind: 'map', id: 'm01', fit: true }, { kind: 'boss', id: 'b01', fit: false }]
+ await syncWith(user, [record])
+ assert.deepEqual((await syncWith(user)).lineups, [record])
+ const code = encodeLineup(record.data, catalog)
+ const post = await ok('/api/posts', { method: 'POST', token: user.token, body: { code, description: '' } })
+ assert.equal('conditions' in post.lineup, false)
+})
+
 test('046 同步上传下载、服务端增量、冲突、墓碑、偏好及注销', async t => {
  let now = Date.parse('2026-11-12T10:00:00.000Z')
  t.mock.method(Date, 'now', () => now)

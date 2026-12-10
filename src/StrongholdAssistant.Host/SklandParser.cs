@@ -99,7 +99,8 @@ public static partial class SklandParser
             return new SklandStage(tabType == 1 ? "FORMATION" : tabType.ToString(CultureInfo.InvariantCulture),
                 tab.GetProperty("startRound").GetInt32(),
                 tab.GetProperty("endRound").GetInt32(), Elements(tab, decoded ? "operators" : "recChars")
-                    .Select(o => new SklandOperator(Text(o, decoded ? "operatorId" : "charId"), Optional(o, decoded ? "eliteLevel" : "mergeLevel") is
+                    .Select(o => new SklandOperator(OperatorId(Text(o, decoded ? "operatorId" : "charId")),
+                        Optional(o, decoded ? "eliteLevel" : "mergeLevel") is
                         { ValueKind: not JsonValueKind.Undefined and not JsonValueKind.Null } level && level.GetInt32() == 1,
                         Option(o, "skillId"), Option(o, "moduleId"))).ToArray(),
                 Elements(tab, decoded ? "equips" : "recItems").Select(e => Text(e, decoded ? "equipId" : "itemId")).ToArray(),
@@ -126,7 +127,7 @@ public static partial class SklandParser
             var squad = Elements(record, "chessSquad").ToArray();
             var strategy = Text(record, "bandId");
             return new SklandRecord(Text(record, "id"), strategy.Length == 0 ? null : strategy,
-                squad.Select(o => new SklandOperator(Text(o, "charId"),
+                squad.Select(o => new SklandOperator(OperatorId(Text(o, "charId")),
                     Text(o, "chessId") == Text(o.GetProperty("chessInfo"), "goldenChessId"),
                     Option(o, "skillId"), Option(o, "moduleId"))).ToArray(),
                 squad.SelectMany(o => Elements(o, "equips"))
@@ -148,6 +149,13 @@ public static partial class SklandParser
         .FromUnixTimeSeconds(long.Parse(Text(record, name), CultureInfo.InvariantCulture))
         .UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
     private static string BondId(string id) => id.EndsWith("Ship", StringComparison.Ordinal) ? id[..^4] : id;
+
+    // char_patch_table.json 中阿米娅的两个升变形态共用本地目录条目。
+    private static string OperatorId(string id) => id switch
+    {
+        "char_1001_amiya2" or "char_1037_amiya3" => "char_002_amiya",
+        _ => id
+    };
 
     // 来源：activity_table.json 的 autoChessData.bossInfoDict.enemyId，对照 data/bosses.json。
     // 隐秘核心 _2 变体归到同一 Boss.id；boss_5 不在图鉴，保留原编号。

@@ -33,7 +33,17 @@ public sealed class PcWindowCapture : IDisposable
     private byte[]? _fingerprint;
     private long _changedAt;
     private readonly HashSet<string> _loggedReasons = [];
-    public string Method { get; private set; } = "bitblt";
+    // 首帧前尚无实际结果；禁用窗口捕获时已经确定使用 BitBlt。
+    private volatile string? _method = CrashGuard.WgcDisabled ? "bitblt" : null;
+    public string? Method => _method;
+    public event Action? MethodChanged;
+
+    private void SetMethod(string? method)
+    {
+        if (_method == method) return;
+        _method = method;
+        MethodChanged?.Invoke();
+    }
     public string? LastFallbackReason { get; private set; }
 
     public void SetHideCaptureBorder(bool enabled)
@@ -112,7 +122,7 @@ public sealed class PcWindowCapture : IDisposable
                         Marshal.Copy(bytes, y * width * channels, pixels.Scan0 + y * pixels.Stride, width * channels);
                 }
                 finally { bitmap.UnlockBits(pixels); }
-                Method = "wgc";
+                SetMethod("wgc");
                 return bitmap;
             }
             catch (Exception ex)
@@ -126,7 +136,7 @@ public sealed class PcWindowCapture : IDisposable
 
     private Bitmap? Fallback(string reason)
     {
-        Method = "bitblt";
+        SetMethod("bitblt");
         LastFallbackReason = reason;
         if (_loggedReasons.Add(reason)) AppLogger.Warn("ScreenCapture", $"退回 BitBlt：{reason}");
         return null;
@@ -139,7 +149,7 @@ public sealed class PcWindowCapture : IDisposable
             _controller?.Dispose();
             _controller = null;
             _window = 0;
-            Method = "bitblt";
+            SetMethod(_hideCaptureBorder || CrashGuard.WgcDisabled ? "bitblt" : null);
         }
     }
 }

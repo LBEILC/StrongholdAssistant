@@ -53,16 +53,15 @@ export async function comments(ctx: Context, path: string) {
  if (list && method === 'POST') {
   needNickname(u)
   const input = await body(request)
-  // TODO(design): 新增评论与举报的错误提示先用简短中文，待设计统一。
   if (typeof input.body !== 'string' || !input.body.trim() || [...input.body.trim()].length > 300)
-   fail(400, 'bad_body', '评论要 1～300 个字。')
+   fail(400, 'bad_body', '评论须为 1～300 字。')
   const text = input.body.trim()
-  if (hasBlocked(text)) fail(400, 'blocked_words', '评论里有不允许的词。')
+  if (hasBlocked(text)) fail(400, 'blocked_words', '评论中含有不允许的词语，请修改后重试。')
   let reply: CommentRow | null = null
   if (input.replyTo !== undefined) {
-   if (typeof input.replyTo !== 'string') fail(400, 'bad_reply', '回复的评论不存在或不可见。')
+   if (typeof input.replyTo !== 'string') fail(400, 'bad_reply', '回复的评论不存在或已隐藏。')
    reply = await getComment(env, input.replyTo)
-   if (!reply || reply.post_id !== p.id || reply.status !== 'visible') fail(400, 'bad_reply', '回复的评论不存在或不可见。')
+   if (!reply || reply.post_id !== p.id || reply.status !== 'visible') fail(400, 'bad_reply', '回复的评论不存在或已隐藏。')
   }
   const id = crypto.randomUUID(), now = iso(), start = dayStart(), cutoff = iso(Date.now() - 10000)
   const inserted = await stmt(env, `INSERT INTO comments(id,post_id,user_id,body,reply_to,reply_nickname,created_at)

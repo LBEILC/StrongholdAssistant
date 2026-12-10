@@ -601,10 +601,10 @@ def sync_pith_catalog(tables: dict, season: dict) -> None:
         skins = [{"id": s["skinId"], "name": s["displaySkin"]["skinName"] or
                   ("精英化二" if s["skinId"].endswith("#2") else "默认服装")}
                  for s in tables["skin_table"]["charSkins"].values() if s["charId"] == cid]
-        extra["operators"][name] = {"equipSlots": {k: s["equipSlotNum"] for k, s in states.items()} if shop else {"normal": 2, "elite": 2},
+        extra["operators"].setdefault(name, {}).update({"equipSlots": {k: s["equipSlotNum"] for k, s in states.items()} if shop else {"normal": 2, "elite": 2},
             "charId": cid, "skills": skills, "modules": modules,
             "defaultSkill": skills[shop["defaultSkillIndex"] if shop else 0]["id"],
-            "defaultModule": shop["defaultUniEquipId"] if shop else (modules[0]["id"] if modules else None), "skins": skins}
+            "defaultModule": shop["defaultUniEquipId"] if shop else (modules[0]["id"] if modules else None), "skins": skins})
     path.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     extra_path.write_text(json.dumps(extra, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 

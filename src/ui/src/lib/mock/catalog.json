@@ -569,7 +569,19 @@
      "id": "char_499_kaitou@epoque#37",
      "name": "斜照"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内存在处于凋亡损伤爆发期间的敌方单位时，攻击力+10%"
+    ],
+    "elite": [
+     "攻击范围内存在处于凋亡损伤爆发期间的敌方单位时，攻击力+18%"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "车尔尼",
@@ -633,7 +645,12 @@
      "id": "char_4047_pianst@wild#8",
      "name": "荒野寻音"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "tank"
+   ],
+   "price": 3
   },
   {
    "name": "黑键",
@@ -704,7 +721,12 @@
      "id": "char_4046_ebnhlz@boc#6",
      "name": "变奏"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "price": 3
   },
   {
    "name": "卡涅利安",
@@ -781,7 +803,18 @@
      "id": "char_426_billro@snow#3",
      "name": "霍恩洛厄的寒沙"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "开启技能时立即恢复40%最大生命值",
+     "蓄力时效果翻倍"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "艾雅法拉",
@@ -854,7 +887,16 @@
      "id": "char_180_amgoat@sanrio#2",
      "name": "绵绒小魔女"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "部署后立即随机获得7~15点技力"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "纯烬艾雅法拉",
@@ -928,7 +970,17 @@
      "id": "char_1016_agoat2@epoque#57",
      "name": "后来的故事"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "普通治疗使目标每秒额外受到一次治疗量和元素损伤回复量为10%的增益治疗，持续6秒（最多叠加3层）"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "折桠",
@@ -989,7 +1041,20 @@
      "id": "char_4207_branch@yun#10",
      "name": "撷香霭"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "tank"
+   ],
+   "talents": {
+    "normal": [
+     "技能结束时恢复自身40%最大生命值"
+    ],
+    "elite": [
+     "技能结束时恢复自身50%最大生命值"
+    ]
+   },
+   "price": 2
   },
   {
    "name": "乌啾",
@@ -1046,7 +1111,17 @@
      "id": "char_4224_turdus#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "受到自身的跳跃治疗时，治疗量提升至120%，并额外进行一次不衰减的治疗跳跃"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "赫拉格",
@@ -1119,7 +1194,11 @@
      "id": "char_188_helage@snow#9",
      "name": "严霜之下"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "price": 3
   },
   {
    "name": "维伊",
@@ -1178,7 +1257,11 @@
      "id": "char_4226_veen#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "price": 3
   },
   {
    "name": "怒潮凛冬",
@@ -1239,7 +1322,11 @@
      "id": "char_1051_headb2#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "price": 4
   },
   {
    "name": "蓝毒",
@@ -1302,7 +1389,11 @@
      "id": "char_129_bluep@iteration#2",
      "name": "哀律西昂夜曲"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "price": 3
   },
   {
    "name": "海沫",
@@ -1367,7 +1458,16 @@
      "id": "char_4066_highmo@nian#10",
      "name": "及山海"
     }
-   ]
+   ],
+   "roles": [
+    "economy"
+   ],
+   "talents": {
+    "normal": [
+     "每攻击到一个敌人回复自身30元素损伤，最大生效数等于阻挡数"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "旅骨",
@@ -1424,7 +1524,18 @@
      "id": "char_4232_hbound#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "使自身炼金单元影响范围内地面敌人的物理和法术命中率-9%",
+     "若敌人重量大于等于3，改为物理和法术命中率-13%"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "艾丽妮",
@@ -1501,7 +1612,11 @@
      "id": "char_4009_irene@game#3",
      "name": "至高判决"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "price": 4
   },
   {
    "name": "温蒂",
@@ -1574,7 +1689,17 @@
      "id": "char_400_weedy@sightseer#1",
      "name": "倾听"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "可以使用一个持续20秒的蓄水炮，能攻击单个敌人并将其小力度地推开"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "流明",
@@ -1647,7 +1772,18 @@
      "id": "char_4042_lumen@sanrio#2",
      "name": "雨霓行游客"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "治疗的目标获得4秒抵抗，若目标生命值高于75%则改为6秒抵抗",
+     "攻击范围内的友方受到异常状态时，立刻治疗目标相当于流明攻击力80%的生命，该效果有12秒冷却时间"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "棘刺",
@@ -1720,7 +1856,12 @@
      "id": "char_293_thorns@it#1",
      "name": "惬意"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "price": 4
   },
   {
    "name": "引星棘刺",
@@ -1789,7 +1930,17 @@
      "id": "char_1039_thorn2@marthe#9",
      "name": "无际之帆"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "位于连续6格或以上直线道路的友方和敌方单位受到的效果翻倍"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "风絮",
@@ -1841,7 +1992,12 @@
      "id": "char_4222_taraxa#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "price": 3
   },
   {
    "name": "余",
@@ -1904,7 +2060,12 @@
      "id": "char_2026_yu@nian#12",
      "name": "愿清晓"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "tank"
+   ],
+   "price": 3
   },
   {
    "name": "黍",
@@ -1977,7 +2138,13 @@
      "id": "char_2025_shu@nlc#1",
      "name": "源远流长"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "tank",
+    "support"
+   ],
+   "price": 4
   },
   {
    "name": "烛煌",
@@ -2051,7 +2218,19 @@
      "id": "char_1040_blaze2@nlc#1",
      "name": "夜行烛火"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "全场有敌人灼燃损伤爆发开始时，立即对其造成相当于攻击力350%的元素伤害并回复12%最大生命",
+     "被击倒时倒地并获得6000点屏障，倒地期间不能攻击，无法被治疗，每秒回复3%生命",
+     "生命回满后复活并使附近的敌人晕眩5秒"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "艾丝黛尔",
@@ -2112,7 +2291,19 @@
      "id": "char_127_estell@epoque#50",
      "name": "花冕圆舞曲"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "talents": {
+    "normal": [
+     "周围8格内有敌人倒下时，恢复自身最大生命值7%的生命"
+    ],
+    "elite": [
+     "周围8格内有敌人倒下时，恢复自身最大生命值12%的生命"
+    ]
+   },
+   "price": 2
   },
   {
    "name": "泡泡",
@@ -2173,7 +2364,20 @@
      "id": "char_381_bubble@marthe#11",
      "name": "迎风之轮"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "tank"
+   ],
+   "talents": {
+    "normal": [
+     "敌人攻击泡泡后，攻击力下降5%，持续5秒"
+    ],
+    "elite": [
+     "敌人攻击泡泡后，攻击力下降8%，持续5秒"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "莎草",
@@ -2234,7 +2438,19 @@
      "id": "char_4139_papyrs@game#8",
      "name": "下一个任务"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "治疗会为目标干员附加相当于自身10%攻击力的屏障，持续8秒"
+    ],
+    "elite": [
+     "治疗会为目标干员附加相当于自身20%攻击力的屏障，持续8秒"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "森蚺",
@@ -2307,7 +2523,17 @@
      "id": "char_416_zumama@boc#3",
      "name": "熔锻铸匠"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "tank"
+   ],
+   "talents": {
+    "normal": [
+     "阻挡敌人时技力回复速度+0.2/秒"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "佩佩",
@@ -2376,7 +2602,17 @@
      "id": "char_4058_pepe@sightseer#2",
      "name": "星移"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "技能期间每击倒1名敌人，技能结束时获得1点技力，至多回复14点"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "极光",
@@ -2435,7 +2671,12 @@
      "id": "char_422_aurora@boc#4",
      "name": "极昼捕手"
     }
-   ]
+   ],
+   "roles": [
+    "tank",
+    "support"
+   ],
+   "price": 3
   },
   {
    "name": "雪猎",
@@ -2492,7 +2733,20 @@
      "id": "char_4211_snhunt#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "开启技能时，派出裂云兽进行攻击，造成相当于攻击力150%的物理伤害和2秒寒冷"
+    ],
+    "elite": [
+     "开启技能时，派出裂云兽进行攻击，造成相当于攻击力180%的物理伤害和3秒寒冷"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "耶拉",
@@ -2556,7 +2810,11 @@
      "id": "char_4013_kjera@epoque#18",
      "name": "灵巧侍者"
     }
-   ]
+   ],
+   "roles": [
+    "economy"
+   ],
+   "price": 3
   },
   {
    "name": "初雪",
@@ -2618,7 +2876,12 @@
      "id": "char_174_slbell@snow#1",
      "name": "开斯特之霜"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "price": 3
   },
   {
    "name": "灵知",
@@ -2689,7 +2952,18 @@
      "id": "char_206_gnosis@boc#4",
      "name": "先驱"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "攻击造成1秒寒冷",
+     "灵知在场且部署后经过10秒时，使所有【谢拉格】干员获得抵抗"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "圣聆初雪",
@@ -2754,7 +3028,18 @@
      "id": "char_1046_sbell2@ambienceSynesthesia#8",
      "name": "曙光祝颂"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内的地面每隔5.5秒产生一层积雪，地面敌人经过时立即受到相当于攻击力75%的法术伤害，每层积雪使经过的所有敌人移动速度下降12%，最多叠加5层（首个敌人离开该地块时积雪消失）",
+     "受到伤害时使敌人寒冷1.5秒，若受到致命伤害，仅一次立刻回复所有生命值并使自身冻结4秒，使攻击范围内所有敌方单位冻结8秒"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "凛御银灰",
@@ -2820,7 +3105,17 @@
      "id": "char_1045_svash2@sale#20",
      "name": "雪覆伦城"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "在场15秒后防御力和生命回复效果翻倍"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "幽灵鲨",
@@ -2881,7 +3176,11 @@
      "id": "char_143_ghost@winter#1",
      "name": "暗流"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "price": 2
   },
   {
    "name": "深巡",
@@ -2942,7 +3241,12 @@
      "id": "char_4137_udflow@epoque#46",
      "name": "层流"
     }
-   ]
+   ],
+   "roles": [
+    "tank",
+    "support"
+   ],
+   "price": 3
   },
   {
    "name": "斯卡蒂",
@@ -3015,7 +3319,12 @@
      "id": "char_263_skadi@marthe#5",
      "name": "下一顿午茶"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "price": 3
   },
   {
    "name": "歌蕾蒂娅",
@@ -3086,7 +3395,12 @@
      "id": "char_474_glady@boc#5",
      "name": "返航"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "support"
+   ],
+   "price": 4
   },
   {
    "name": "归溟幽灵鲨",
@@ -3157,7 +3471,12 @@
      "id": "char_1023_ghost2@boc#6",
      "name": "生而为一"
     }
-   ]
+   ],
+   "roles": [
+    "tank",
+    "support"
+   ],
+   "price": 3
   },
   {
    "name": "乌尔比安",
@@ -3224,7 +3543,12 @@
      "id": "char_4145_ulpia@epoque#48",
      "name": "注目深渊"
     }
-   ]
+   ],
+   "roles": [
+    "damage",
+    "support"
+   ],
+   "price": 4
   },
   {
    "name": "浊心斯卡蒂",
@@ -3297,7 +3621,17 @@
      "id": "char_1012_skadi2@iteration#2",
      "name": "红女爵"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "可以使用一个持续25秒的海嗣，海嗣的攻击范围视为自身攻击范围的延伸"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "克莱门莎",
@@ -3351,7 +3685,11 @@
      "id": "char_4231_clemnt#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "price": 4
   },
   {
    "name": "水月",
@@ -3428,7 +3766,16 @@
      "id": "char_437_mizuki@game#6",
      "name": "永恒玩家"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内存在生命值低于一半的敌人时，攻击力+10%"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "砾",
@@ -3489,7 +3836,12 @@
      "id": "char_237_gravel@winter#2",
      "name": "模特之夜"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "tank"
+   ],
+   "price": 3
   },
   {
    "name": "野鬃",
@@ -3550,7 +3902,11 @@
      "id": "char_496_wildmn@epoque#16",
      "name": "正义缔造者"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "price": 2
   },
   {
    "name": "瑕光",
@@ -3623,7 +3979,18 @@
      "id": "char_423_blemsh@littlePony#1",
      "name": "善良坚强之心"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "tank",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "在场时所有受击回复的技能在干员攻击时也回复1点技力"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "远牙",
@@ -3692,7 +4059,17 @@
      "id": "char_430_fartth@whirlwind#5",
      "name": "捉风"
     }
-   ]
+   ],
+   "roles": [
+    "damage",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "技能开启时不容易成为敌人的目标，且攻击无视目标的物理闪避"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "玛恩纳",
@@ -3759,7 +4136,16 @@
      "id": "char_4064_mlynar@iteration#3",
      "name": "苍茫怒号"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "在场时，自身更容易受到攻击，所有卡西米尔干员被攻击时反弹相当于玛恩纳攻击力15%的真实伤害"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "耀骑士临光",
@@ -3828,7 +4214,17 @@
      "id": "char_1014_nearl2@epoque#17",
      "name": "复现荣光"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "部署时对周围四格敌人造成80%攻击力的真实伤害并晕眩3秒，上一名部署干员势力为【卡西米尔】时额外造成一次伤害"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "薇薇安娜",
@@ -3902,7 +4298,17 @@
      "id": "char_4098_vvana@epoque#59",
      "name": "还愿礼"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内存在精英或领袖敌人时，该效果提升至2倍",
+     "攻击精英或领袖敌人时，有18%概率获得一层仅抵挡近战攻击的护盾（最多1层）"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "复奏",
@@ -3960,7 +4366,12 @@
      "id": "char_4031_liesel#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "price": 3
   },
   {
    "name": "奥斯塔",
@@ -4019,7 +4430,12 @@
      "id": "char_346_aosta@game#2",
      "name": "光铳调试员"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "support"
+   ],
+   "price": 3
   },
   {
    "name": "忍冬",
@@ -4088,7 +4504,12 @@
      "id": "char_4026_vulpis@epoque#55",
      "name": "失焦"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "price": 3
   },
   {
    "name": "伺夜",
@@ -4157,7 +4578,16 @@
      "id": "char_427_vigil@epoque#27",
      "name": "叙拉古的彼面"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "talents": {
+    "normal": [
+     "可以在战术点召唤由初始两只“狼影”构成的狼群协助作战，“狼影”的数量每25秒增加一只（至多3只"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "铃兰",
@@ -4234,7 +4664,11 @@
      "id": "char_358_lisa@lxh#1",
      "name": "春之颂"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "price": 4
   },
   {
    "name": "贝洛内",
@@ -4295,7 +4729,16 @@
      "id": "char_4037_demetr#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击使目标在10秒内防御力降低7%（最多叠加5次），并且目标剩余生命值比例越低自身对其造成的伤害越高，在剩余20%以下生命值时伤害提高到最高128%"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "荒芜拉普兰德",
@@ -4360,7 +4803,17 @@
      "id": "char_1038_whitw2@sale#15",
      "name": "无序的谦卑"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "每在场上停留20秒，浮游单元依次获得以下一个效果：伤害上限提高10%、造成伤害时使目标特殊能力失效2秒、数量+1"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "慕斯",
@@ -4423,7 +4876,11 @@
      "id": "char_185_frncat@wild#7",
      "name": "营地炊烟"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "price": 2
   },
   {
    "name": "水灯心",
@@ -4485,7 +4942,11 @@
      "id": "char_4177_brigid@epoque#53",
      "name": "轻语入梦"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "price": 3
   },
   {
    "name": "Miss.Christine",
@@ -4546,7 +5007,19 @@
      "id": "char_4198_christ@epoque#56",
      "name": "底绒舞会"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内的敌人触发麻痹时立即受到相当于攻击力80%的元素伤害"
+    ],
+    "elite": [
+     "攻击范围内的敌人触发麻痹时立即受到相当于攻击力120%的元素伤害"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "涤火杰西卡",
@@ -4615,7 +5088,17 @@
      "id": "char_1034_jesca2@cfa#1",
      "name": "《上任达维镇》"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "tank"
+   ],
+   "talents": {
+    "normal": [
+     "机动盾牌受到伤害时，有50%的概率使涤火杰西卡获得1点技力"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "白铁",
@@ -4688,7 +5171,18 @@
      "id": "char_4072_ironmn@ambienceSynesthesia#5",
      "name": "空心王冠"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "可以携带3个(最多可部署2个)，效果根据技能改变而改变",
+     "当白铁周围8格的自身装置损毁时，有70%的几率回收使白铁额外获得1个装置"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "酒神",
@@ -4751,7 +5245,18 @@
      "id": "char_1042_phatm2@sightseer#4",
      "name": "真我自扼"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "在场时，全场处于神经损伤爆发期间的敌人攻击速度-12",
+     "攻击范围内的敌人普通攻击时受到70点神经损伤"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "维娜·维多利亚",
@@ -4820,7 +5325,17 @@
      "id": "char_1019_siege2@epoque#50",
      "name": "光耀之途"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "对每个敌人首次造成伤害时，使其战栗4秒"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "角峰",
@@ -4881,7 +5396,12 @@
      "id": "char_199_yak@summer#1",
      "name": "沙滩护卫 GT.001"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "tank"
+   ],
+   "price": 2
   },
   {
    "name": "哈洛德",
@@ -4941,7 +5461,20 @@
      "id": "char_4114_harold@snow#7",
      "name": "邀雪"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内元素损伤累计超过一半的目标受到的元素损伤降低12%"
+    ],
+    "elite": [
+     "攻击范围内元素损伤累计超过一半的目标受到的元素损伤降低15%"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "斥罪",
@@ -5014,7 +5547,16 @@
      "id": "char_4065_judge@snow#6",
      "name": "偶尔醉陶"
     }
-   ]
+   ],
+   "roles": [
+    "tank"
+   ],
+   "talents": {
+    "normal": [
+     "拥有来源于自身的屏障时，每次受到攻击对目标造成相当于斥罪攻击力50%的法术伤害"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "逻各斯",
@@ -5082,7 +5624,17 @@
      "id": "char_4133_logos@ambienceSynesthesia#6",
      "name": "辉煌的静谧"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "对一个目标发起攻击时，有40%几率额外对攻击范围内一个随机目标造成相当于攻击力60%的法术伤害并使其停顿0.8秒"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "空弦",
@@ -5158,7 +5710,17 @@
      "id": "char_332_archet@shining#1",
      "name": "宣传策略"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "部署后立即获得一层护盾，护盾破裂后获得7点技力"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "迷迭香",
@@ -5230,7 +5792,12 @@
      "id": "char_391_rosmon@epoque#17",
      "name": "拥抱新生"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "price": 4
   },
   {
    "name": "真言",
@@ -5293,7 +5860,17 @@
      "id": "char_4204_mantra@sightseer#4",
      "name": "万籁俱寂"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "场上敌人触发麻痹效果时立即受到相当于真言攻击力135%的元素伤害，且触发麻痹时有10%概率不消耗麻痹层数",
+     "距离真言最近的一个侵入点出场的敌人出现时立刻获得1层麻痹"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "灰喉",
@@ -5352,7 +5929,12 @@
      "id": "char_367_swllow@boc#1",
      "name": "归巢"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "price": 2
   },
   {
    "name": "吉星",
@@ -5411,7 +5993,12 @@
      "id": "char_4203_kichi@epoque#61",
      "name": "幻梦奇境"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "support"
+   ],
+   "price": 3
   },
   {
    "name": "妮芙",
@@ -5483,7 +6070,18 @@
      "id": "char_4146_nymph@ambienceSynesthesia#6",
      "name": "繁花梦幻谈"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击处于凋亡损伤爆发期间的敌人时使其每秒受到相当于攻击力40%的元素伤害，持续至凋亡损伤爆发结束",
+     "每当自身攻击范围内敌人凋亡损伤爆发，攻击力+2%，最多可叠加10层"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "W",
@@ -5550,7 +6148,17 @@
      "id": "char_113_cqbw@epoque#7",
      "name": "恍惚"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内的敌人在被晕眩时受到的物理伤害+18%"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "霍尔海雅",
@@ -5626,7 +6234,16 @@
      "id": "char_4027_heyak@ambienceSynesthesia#4",
      "name": "历世流风"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内所有生命值高于80%的敌人失重"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "云迹",
@@ -5681,7 +6298,12 @@
      "id": "char_4165_ctrail@yun#11",
      "name": "渡澄空"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "price": 3
   },
   {
    "name": "隐德来希",
@@ -5749,7 +6371,12 @@
      "id": "char_4010_etlchi@winter#5",
      "name": "耀目之蓝"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "price": 4
   },
   {
    "name": "伊桑",
@@ -5809,7 +6436,12 @@
      "id": "char_355_ethan@epoque#7",
      "name": "渗透"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "support"
+   ],
+   "price": 3
   },
   {
    "name": "深靛",
@@ -5868,7 +6500,12 @@
      "id": "char_469_indigo@nian#7",
      "name": "待晴日"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "price": 2
   },
   {
    "name": "卡达",
@@ -5932,7 +6569,11 @@
      "id": "char_328_cammou@witch#2",
      "name": "安息处的怪盗"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "price": 2
   },
   {
    "name": "蛇屠箱",
@@ -5995,7 +6636,12 @@
      "id": "char_150_snakek@yun#7",
      "name": "与荷"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "tank"
+   ],
+   "price": 3
   },
   {
    "name": "罗比菈塔",
@@ -6059,7 +6705,12 @@
      "id": "char_484_robrta@ambienceSynesthesia#3",
      "name": "待绘的作品"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "price": 3
   },
   {
    "name": "摆渡人",
@@ -6115,7 +6766,12 @@
      "id": "char_4166_varkis#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "price": 2
   },
   {
    "name": "塞雷娅",
@@ -6191,7 +6847,17 @@
      "id": "char_202_demkni@ambienceSynesthesia#7",
      "name": "黑白冷峻"
     }
-   ]
+   ],
+   "roles": [
+    "tank",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "每次回复友方单位生命值时额外回复该单位1点技力"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "遥",
@@ -6255,7 +6921,17 @@
      "id": "char_4202_haruka@iteration#6",
      "name": "常世之幻"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "浮泡破碎时，为所在的单位治疗相当于遥攻击力25%的生命值"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "魔王",
@@ -6318,7 +6994,17 @@
      "id": "char_4134_cetsyr@epoque#50",
      "name": "追悼"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "魔王周围持续围绕3枚“微尘”，“微尘”碰撞友方干员时，消失并使该干员受到魔王特性效果提升至1.5倍，持续6秒，消失的“微尘”在6秒后重生"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "波登可",
@@ -6378,7 +7064,12 @@
      "id": "char_258_podego@epoque#9",
      "name": "小憩初醒"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "support"
+   ],
+   "price": 3
   },
   {
    "name": "史尔特尔",
@@ -6454,7 +7145,17 @@
      "id": "char_350_surtr@it#1",
      "name": "自由//失效"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "受到致命伤害时持续使生命值不低于1，8秒后强制退出战场"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "承曦格雷伊",
@@ -6527,7 +7228,11 @@
      "id": "char_1027_greyy2@breaker#1",
      "name": "生化沉溺"
     }
-   ]
+   ],
+   "roles": [
+    "economy"
+   ],
+   "price": 3
   },
   {
    "name": "锡人",
@@ -6586,7 +7291,17 @@
      "id": "char_4151_tinman@sale#11",
      "name": "相位面容"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "talents": {
+    "normal": [],
+    "elite": [
+     "使自身炼金单元影响范围内地面敌人受到的持续伤害提高20%"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "溯光星源",
@@ -6654,7 +7369,12 @@
      "id": "char_1047_halo2@striker#4",
      "name": "暗能质子"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "price": 4
   },
   {
    "name": "宴",
@@ -6717,7 +7437,12 @@
      "id": "char_337_utage@summer#4",
      "name": "夏卉 FA661"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "damage"
+   ],
+   "price": 3
   },
   {
    "name": "山",
@@ -6792,7 +7517,11 @@
      "id": "char_264_f12yin@boc#3",
      "name": "乌云"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "price": 3
   },
   {
    "name": "锏",
@@ -6861,7 +7590,12 @@
      "id": "char_4116_blkkgt@witch#5",
      "name": "暗月的影子"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "price": 4
   },
   {
    "name": "老鲤",
@@ -6938,7 +7672,18 @@
      "id": "char_322_lmlee@sanrio#1",
      "name": "坊间凉茶铺"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "当周围八格内仅存在一个敌人时效果翻倍",
+     "特性消耗费用时，若费用足够则改为消耗5费用，抵消自身受到的下一次晕眩/冻结，并使攻击来源晕眩3秒"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "淬羽赫默",
@@ -7005,7 +7750,17 @@
      "id": "char_1031_slent2@epoque#32",
      "name": "栖息"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内生命低于50%的友军每秒恢复相当于淬羽赫默攻击力5%的生命，【莱茵生命】干员的恢复效果翻倍"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "夏栎",
@@ -7068,7 +7823,12 @@
      "id": "char_492_quercu@witch#4",
      "name": "树影吟游"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "price": 2
   },
   {
    "name": "杰克",
@@ -7127,7 +7887,11 @@
      "id": "char_347_jaksel@whirlwind#2",
      "name": "纵身一跃"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "price": 2
   },
   {
    "name": "赫德雷",
@@ -7194,7 +7958,11 @@
      "id": "char_4088_hodrer@sightseer#1",
      "name": "沉思之庭"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "price": 3
   },
   {
    "name": "夜莺",
@@ -7266,7 +8034,18 @@
      "id": "char_179_cgbird@sightseer#1",
      "name": "流辉"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "可以使用幻影",
+     "幻影无法攻击和阻挡敌人，拥有75法术抗性，30%的物理闪避，并且更容易吸引敌人的攻击，同时每秒流失3%的最大生命"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "霜叶",
@@ -7325,7 +8104,18 @@
      "id": "char_193_frostl@boc#4",
      "name": "破冰"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [],
+    "elite": [
+     "攻击范围扩大，但攻击间隔略微增大"
+    ]
+   },
+   "price": 2
   },
   {
    "name": "乌有",
@@ -7387,7 +8177,11 @@
      "id": "char_455_nothin@nian#7",
      "name": "冷山月"
     }
-   ]
+   ],
+   "roles": [
+    "economy"
+   ],
+   "price": 3
   },
   {
    "name": "历阵锐枪芬",
@@ -7448,7 +8242,12 @@
      "id": "char_1036_fang2@snow#8",
      "name": "纯净乐段"
     }
-   ]
+   ],
+   "roles": [
+    "damage",
+    "support"
+   ],
+   "price": 3
   },
   {
    "name": "渡桥",
@@ -7507,7 +8306,19 @@
      "id": "char_4147_mitm@breaker#1",
      "name": "无影灯下"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "talents": {
+    "normal": [
+     "可以在战术点召唤樱桃三号协助作战，其被击败后会在17秒后自动刷新，并在周围四格生成残骸"
+    ],
+    "elite": [
+     "可以在战术点召唤樱桃三号协助作战，其被击败后会在15秒后自动刷新，并在周围四格生成残骸"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "Mon3tr",
@@ -7570,7 +8381,12 @@
      "id": "char_4179_monstr@boc#11",
      "name": "锋锐"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "price": 4
   },
   {
    "name": "凯瑟琳",
@@ -7634,7 +8450,17 @@
      "id": "char_4162_cathy@kitchen#5",
      "name": "暖冬教室"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "携带3个支援装置（最多部署2个），使一名干员获得相当于凯瑟琳生命上限20%的屏障（若目标最近5秒内未受攻击，则每秒补充相当于凯瑟琳生命上限6%的屏障，不超过初始上限），装置效果不叠加"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "可露希尔",
@@ -7693,7 +8519,18 @@
      "id": "char_4228_closur#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "可以在战术点召唤指挥中心协助作战，其被击败后会在15秒后自动刷新",
+     "战术点效果范围随携带技能变化，效果范围内的友方单位视为自身的援军"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "矩",
@@ -7748,7 +8585,22 @@
      "id": "char_4221_ju#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "造成致命伤害时使敌人保留1点生命并使其重伤（击杀者技力+1）",
+     "矩不攻击重伤单位"
+    ],
+    "elite": [
+     "造成致命伤害时使敌人保留1点生命并使其重伤（击杀者技力+2）",
+     "矩不攻击重伤单位"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "拜松",
@@ -7809,7 +8661,12 @@
      "id": "char_325_bison@yun#7",
      "name": "凌云意"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "tank"
+   ],
+   "price": 2
   },
   {
    "name": "褐果",
@@ -7868,7 +8725,20 @@
      "id": "char_4041_chnut@summer#12",
      "name": "悠然假日 HDm57"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "治疗地面单位，元素损伤回复量提高10%"
+    ],
+    "elite": [
+     "治疗地面单位，元素损伤回复量提高20%"
+    ]
+   },
+   "price": 2
   },
   {
    "name": "风丸",
@@ -7927,7 +8797,17 @@
      "id": "char_4016_kazema@witch#3",
      "name": "幻影轻悄"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "出现时对其周围8格内所有敌方单位造成相当于其攻击力270%的法术伤害"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "鸿雪",
@@ -8000,7 +8880,18 @@
      "id": "char_4055_bgsnow@yun#7",
      "name": "行梦侧畔"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "“打字机”的攻击会使命中目标的防御力下降18%，持续4秒",
+     "若“打字机”放在鸿雪周围四格则效果提升至23%"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "仇白",
@@ -8073,7 +8964,11 @@
      "id": "char_4082_qiubai@ncg#1",
      "name": "霜林醉"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "price": 3
   },
   {
    "name": "星极",
@@ -8140,7 +9035,11 @@
      "id": "char_274_astesi@shining#1",
      "name": "殿堂上的游禽"
     }
-   ]
+   ],
+   "roles": [
+    "tank"
+   ],
+   "price": 3
   },
   {
    "name": "焰尾",
@@ -8209,7 +9108,17 @@
      "id": "char_420_flamtl@game#2",
      "name": "小健将"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "tank"
+   ],
+   "talents": {
+    "normal": [
+     "触发闪避时，下次攻击变为二连击并攻击所有阻挡的敌人"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "瑰盐",
@@ -8270,7 +9179,11 @@
      "id": "char_4163_rosesa@game#7",
      "name": "冒险启程"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "price": 3
   },
   {
    "name": "烈夏",
@@ -8329,7 +9242,12 @@
      "id": "char_194_leto@sightseer#4",
      "name": "来日欢歌"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "price": 2
   },
   {
    "name": "至简",
@@ -8388,7 +9306,12 @@
      "id": "char_4054_malist@summer#14",
      "name": "悠然假日 HDm74"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "damage"
+   ],
+   "price": 1
   },
   {
    "name": "陨星",
@@ -8452,7 +9375,12 @@
      "id": "char_219_meteo@sweep#1",
      "name": "石墨"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "price": 2
   },
   {
    "name": "机械师",
@@ -8512,7 +9440,18 @@
      "id": "char_4230_mcnist#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "tank"
+   ],
+   "talents": {
+    "normal": [
+     "自身和结构性原理部署时获得最大生命30%的屏障",
+     "来自自身的屏障可以抵挡超额的伤害"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "异客",
@@ -8590,7 +9529,17 @@
      "id": "char_472_pasngr@epoque#17",
      "name": "今昔须臾之梦"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "当周围4格没有敌人时，攻击力+8%"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "塔露拉",
@@ -8647,7 +9596,20 @@
      "id": "char_4247_oxi#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击造成法术伤害",
+     "造成法术伤害时附带11%的灼燃损伤",
+     "停止攻击3秒后法术和元素伤害逐渐提升（最高提升15%，每次攻击时衰减）",
+     "在场时，全场敌人灼燃损伤爆发后5秒内，于可通行地面留下持续3秒的“足迹”（最多25格），每0.3秒造成塔露拉攻击力12%的法术伤害"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "真理",
@@ -8708,7 +9670,12 @@
      "id": "char_195_glassb@kitchen#1",
      "name": "书味"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "support"
+   ],
+   "price": 1
   },
   {
    "name": "奥尔佳",
@@ -8768,7 +9735,17 @@
      "id": "char_4245_alga#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "自身攻击范围内存在精英及领袖敌人时周围所有干员攻击力额外+5%且自身优先攻击攻击力最高的精英及领袖敌人"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "安洁莉娜",
@@ -8845,7 +9822,12 @@
      "id": "char_291_aglina@boc#1",
      "name": "质素访客"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "price": 3
   },
   {
    "name": "夕",
@@ -8922,7 +9904,18 @@
      "id": "char_2015_dusk@nian#12",
      "name": "青玉砚"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "夕与\"小自在\"击杀一名敌人时，夕获得2%攻击力，最多可叠加15层",
+     "部署后首次攻击敌人时，在目标位置（可部署地面）召唤一个“小自在”（持续25秒）"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "冻河",
@@ -8978,7 +9971,19 @@
      "id": "char_4244_tocka#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "自身的触发型效果触发时回复2点技力，并为攻击范围内一名友方干员治疗攻击力80%的生命",
+     "施加触发型效果后的下次普通攻击造成范围伤害，并使目标获得20%的虚弱效果，持续6秒，期间每秒受到攻击力80%的法术伤害"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "青枳",
@@ -9038,7 +10043,11 @@
      "id": "char_488_buildr@epoque#34",
      "name": "晚风休憩"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "price": 3
   },
   {
    "name": "铸铁",
@@ -9097,7 +10106,17 @@
      "id": "char_333_sidero@summer#6",
      "name": "轻风 LB03"
     }
-   ]
+   ],
+   "roles": [
+    "economy"
+   ],
+   "talents": {
+    "normal": [],
+    "elite": [
+     "击杀7个敌人后获得攻击速度+15和抵抗"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "华法琳",
@@ -9161,7 +10180,17 @@
      "id": "char_171_bldsk@witch#1",
      "name": "盛宴"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内有敌人倒下时，为自身和范围内随机一名友方单位回复2点技力"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "拉普兰德",
@@ -9222,7 +10251,20 @@
      "id": "char_140_whitew@boc#1",
      "name": "典雅噩兆"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击使目标的特殊能力失效，持续1秒"
+    ],
+    "elite": [
+     "攻击使目标的特殊能力失效，持续5秒"
+    ]
+   },
+   "price": 2
   },
   {
    "name": "蕾缪安",
@@ -9290,7 +10332,11 @@
      "id": "char_4193_lemuen@ambienceSynesthesia#7",
      "name": "暮星安魂曲"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "price": 4
   },
   {
    "name": "星源",
@@ -9350,7 +10396,11 @@
      "id": "char_135_halo@epoque#25",
      "name": "所愿"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "price": 3
   },
   {
    "name": "寒檀",
@@ -9409,7 +10459,12 @@
      "id": "char_341_sntlla@summer#15",
      "name": "悠然假日 HD71"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "price": 3
   },
   {
    "name": "地灵",
@@ -9470,7 +10525,18 @@
      "id": "char_183_skgoat@epoque#30",
      "name": "主修领域"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "talents": {
+    "normal": [],
+    "elite": [
+     "略微延长特性停顿的持续时间"
+    ]
+   },
+   "price": 2
   },
   {
    "name": "缪尔赛思",
@@ -9548,7 +10614,17 @@
      "id": "char_249_mlyss@ambienceSynesthesia#6",
      "name": "漫步于黄金之梦"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "可召唤流形来复制待部署干员的大部分属性（生命上限、攻击、防御、法抗、阻挡数、攻击间隔、攻击范围、伤害类型、根据近/远程位获得特殊特性）协助作战，其被击败后会在25秒后自动刷新"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "阿米娅",
@@ -9639,7 +10715,12 @@
      "id": "char_1037_amiya3#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "price": 4
   },
   {
    "name": "安哲拉",
@@ -9700,7 +10781,11 @@
      "id": "char_218_cuttle@epoque#12",
      "name": "暗矢"
     }
-   ]
+   ],
+   "roles": [
+    "stack"
+   ],
+   "price": 3
   },
   {
    "name": "帕拉斯",
@@ -9772,7 +10857,12 @@
      "id": "char_485_pallas@epoque#19",
      "name": "山川的酿造"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "support"
+   ],
+   "price": 4
   },
   {
    "name": "暴躁铁皮",
@@ -9823,7 +10913,17 @@
      "id": "char_618_acrbot#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "tank",
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "卫戍协议中可以穿戴4件装备，精锐状态攻击距离额外+1，可以额外穿戴2件装备"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "凯尔希",
@@ -9888,7 +10988,17 @@
      "id": "char_003_kalts@boc#6",
      "name": "残余"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "Mon3tr不在凯尔希攻击范围内时防御力降至0",
+     "Mon3tr在被击倒后（不包括撤退）使周围8格内所有敌人晕眩3秒并对其造成1200点真实伤害"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "陈",
@@ -9949,7 +11059,16 @@
      "id": "char_010_chen@nian#2",
      "name": "岁红霞"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "在场时每4秒回复全场友方角色1点攻击/受击技力"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "煌",
@@ -10010,7 +11129,17 @@
      "id": "char_017_huang@as#1",
      "name": "爆裂菲林"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "在生命值低于25%时，仅一次回复50%的生命值并在6秒内使生命值不低于50%",
+     "在战场停留15秒后获得抵抗"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "假日威龙陈",
@@ -10071,7 +11200,16 @@
      "id": "char_1013_chen2@boc#6",
      "name": "万重山"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "在场时自身弹药类技能攻击时20%概率不消耗对应弹药，其他【狙击】干员的弹药类技能改为10%概率不消耗（同类效果取最高）"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "予愿安洁莉娜",
@@ -10115,7 +11253,16 @@
      "id": "char_1015_aglna2#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "处于起飞状态时使攻击范围内的敌人失重"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "焰影苇草",
@@ -10180,7 +11327,17 @@
      "id": "char_1020_reed2@snow#8",
      "name": "闪焰之夜"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "造成伤害时有30%概率对敌人施加灼痕效果：攻击力-20%、30%的【法术脆弱】，不可叠加持续6秒",
+     "治疗其他友方单位时，焰影苇草同时享受50%的治疗量"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "百炼嘉维尔",
@@ -10241,7 +11398,17 @@
      "id": "char_1026_gvial2@summer#12",
      "name": "悠然假日 HD26"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击力和防御力提升10%，每再阻挡一个敌人提升4%",
+     "受到的治疗效果提升20%，生命值低于一半时提升至40%"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "缄默德克萨斯",
@@ -10302,7 +11469,17 @@
      "id": "char_1028_texas2@iteration#1",
      "name": "破翼者"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "首次击倒敌人时回复所有生命并重新释放被动技能",
+     "每次部署后击倒一名敌人之前，攻击速度+8，受到的所有伤害降低25%"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "麒麟R夜刀",
@@ -10355,7 +11532,16 @@
      "id": "char_1029_yato2#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击额外造成攻击力20%的法术伤害"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "圣约送葬人",
@@ -10416,7 +11602,17 @@
      "id": "char_1032_excu2@sanrio#2",
      "name": "蒸汽寻踪者"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击时有20%几率额外攻击一次，技能期间每消耗1颗弹药这个几率提升5%，技能结束时重置",
+     "每有一个【拉特兰】干员在场，自身的弹药类技能弹药上限+1（最多4层）"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "琳琅诗怀雅",
@@ -10481,7 +11677,16 @@
      "id": "char_1033_swire2@nlc#1",
      "name": "盛世之象"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "开启技能时获得1枚金币（可用于技能消耗），技能期间每次特性消耗费用时获得1枚金币，并提升自身4%的攻击力（最多叠加8次）"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "维什戴尔",
@@ -10538,7 +11743,17 @@
      "id": "char_1035_wisdel@game#9",
      "name": "绝对主角"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击时对主目标的攻击力提升至115%并为其附着残影，残影受到维什戴尔的余震影响时有15%概率爆炸，对周围所有敌人造成150%攻击力的物理伤害并使其晕眩1秒",
+     "部署后立刻在攻击范围内召唤一个魂灵之影，在魂灵之影周围时获得迷彩"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "能天使",
@@ -10603,7 +11818,16 @@
      "id": "char_103_angel@kfc#1",
      "name": "城市骑手"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "置入战场后这个效果会同样赋予给一名随机友方单位"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "新约能天使",
@@ -10656,7 +11880,17 @@
      "id": "char_1041_angel2@iteration#6",
      "name": "寻翼之歌"
     }
-   ]
+   ],
+   "roles": [
+    "damage",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "在场时，每当有友方干员的弹药被消耗就会回复自身6%生命值，并有25%概率立即对该干员攻击范围的敌人召唤一次轰炸，造成相当于自身攻击力150%的物理溅射伤害"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "司霆惊蛰",
@@ -10709,7 +11943,18 @@
      "id": "char_1043_leizi2@game#8",
      "name": "血翼蔷薇"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内每个地块每秒有10%的概率落雷对所有敌人造成相当于攻击力100%的法术伤害",
+     "未开启技能时起飞",
+     "开启技能时，使攻击范围内所有地面地块落雷，对所有敌人造成相当于攻击力100%的法术伤害和2秒战栗"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "斩业星熊",
@@ -10762,7 +12007,17 @@
      "id": "char_1044_hsgma2@whirlwind#11",
      "name": "一闪极意"
     }
-   ]
+   ],
+   "roles": [
+    "tank"
+   ],
+   "talents": {
+    "normal": [
+     "生命降至0时进入“我执”：期间不成为其他角色的治疗目标，受到的伤害会继续积累，积累至生命上限的200%时被击倒，5秒内未受到伤害时，每秒回复5%生命，生命大于0时退出“我执”",
+     "在场时，自身获得最高+50法术抗性和35%攻击力的坚忍（损失70%生命值时达到最大加成）"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "焰狐龙梓兰",
@@ -10811,7 +12066,11 @@
      "id": "char_1048_orchd2#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "price": 4
   },
   {
    "name": "赤刃明霄陈",
@@ -10860,7 +12119,16 @@
      "id": "char_1050_chen3#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "未受到伤害时，每7秒随机治疗自身一定（攻击力的30%~160%）生命值，并闪避下次物理与法术攻击"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "凯尔希·思衡托",
@@ -10904,7 +12172,11 @@
      "id": "char_1052_kalts2#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "price": 4
   },
   {
    "name": "推进之王",
@@ -10965,7 +12237,17 @@
      "id": "char_112_siege@striker#2",
      "name": "摧城"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "所有【先锋】职业干员的攻击力和防御力各+8%",
+     "周围四格内有敌人倒下时获得1点技力"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "伊芙利特",
@@ -11030,7 +12312,17 @@
      "id": "char_134_ifrit@rilakkuma#1",
      "name": "轻松旅途"
     }
-   ]
+   ],
+   "roles": [
+    "damage",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "每6秒额外回复2点技力"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "星熊",
@@ -11091,7 +12383,17 @@
      "id": "char_136_hsguma@summer#16",
      "name": "探寻者 SK97"
     }
-   ]
+   ],
+   "roles": [
+    "tank"
+   ],
+   "talents": {
+    "normal": [
+     "获得25%的伤害抵挡",
+     "在场时所有友方【重装】职业干员的防御力提升6%"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "闪灵",
@@ -11148,7 +12450,11 @@
      "id": "char_147_shining@summer#1",
      "name": "静谧午夜 DN02"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "price": 4
   },
   {
    "name": "弑君者",
@@ -11205,7 +12511,16 @@
      "id": "char_1502_crosly@iteration#5",
      "name": "夜之终局"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "技能持续期间在自身周围产生烟雾，使其中的地面敌人物理与法术命中率-20%"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "银灰",
@@ -11266,7 +12581,16 @@
      "id": "char_172_svrash@ambienceSynesthesia#4",
      "name": "不融冰"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内敌人的隐匿效果失效"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "早露",
@@ -11327,7 +12651,16 @@
      "id": "char_197_poca@rilakkuma#1",
      "name": "常伴我身"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "攻击重量较重（重量等级大于等于3）的敌人时，无视其防御力的60%"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "提丰",
@@ -11392,7 +12725,16 @@
      "id": "char_2012_typhon@wild#9",
      "name": "北地引路人"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "连续攻击时逐渐无视敌人的防御力，最高无视其防御力的50%（每次攻击提升10%的无视防御比例），8秒内未攻击则失去加成"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "刻俄柏",
@@ -11453,7 +12795,16 @@
      "id": "char_2013_cerber@summer#4",
      "name": "夏卉 FA333"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击时对目标额外造成相当于其防御力40%的法术伤害"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "年",
@@ -11514,7 +12865,17 @@
      "id": "char_2014_nian@cfa#1",
      "name": "霹雳导演"
     }
-   ]
+   ],
+   "roles": [
+    "tank",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "部署后立即获得3层护盾"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "令",
@@ -11575,7 +12936,13 @@
      "id": "char_2023_ling@ncg#1",
      "name": "崖高梦远"
     }
-   ]
+   ],
+   "talents": {
+    "normal": [
+     "可以使用5个召唤物（最多同时部署3个），功能随技能选择而改变"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "重岳",
@@ -11636,7 +13003,16 @@
      "id": "char_2024_chyue@cfa#1",
      "name": "全能演员"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "若重岳释放一次技能击倒不少于一个敌人，则回复3点技力"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "望",
@@ -11685,7 +13061,17 @@
      "id": "char_2027_wang#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "可以使用6枚棋子（最多拥有7枚），棋子相连时相互激活，敌人进入激活的棋子所在地块时触发其效果",
+     "手动部署棋子时，望在相邻位置额外部署一枚棋子（最多9枚，可以且优先部署在有敌人的不可部署地块）"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "莫斯提马",
@@ -11746,7 +13132,11 @@
      "id": "char_213_mostma@ambienceSynesthesia#6",
      "name": "幻语乐痕"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "price": 4
   },
   {
    "name": "风笛",
@@ -11811,7 +13201,12 @@
      "id": "char_222_bpipe@race#1",
      "name": "皇后一号"
     }
-   ]
+   ],
+   "roles": [
+    "damage",
+    "support"
+   ],
+   "price": 4
   },
   {
    "name": "阿",
@@ -11872,7 +13267,19 @@
      "id": "char_225_haak@nian#5",
      "name": "妙手玄心"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "每次攻击时会随机触发下列效果之一：回复自身生命15%",
+     "目标停顿1.4秒",
+     "目标晕眩1秒",
+     "自身受到的治疗量+20%"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "塑心",
@@ -11929,7 +13336,17 @@
      "id": "char_245_cello@sale#12",
      "name": "无我唯识"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "使攻击范围内敌人每秒受到相当于攻击力10%的凋亡损伤并停顿0.2秒",
+     "使攻击范围内敌人受到的凋亡损伤提高20%"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "麦哲伦",
@@ -11990,7 +13407,17 @@
      "id": "char_248_mgllan@epoque#60",
      "name": "绿影之下"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "可以使用5个不阻挡敌人的无人机（最多同时部署3个），功能随技能选择而改变",
+     "无人机在部署后的20秒内处于隐匿状态（不会成为敌方远程单位的攻击目标）"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "傀影",
@@ -12055,7 +13482,11 @@
      "id": "char_250_phatom@ghost#1",
      "name": "梦魇之梦"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "price": 4
   },
   {
    "name": "菲亚梅塔",
@@ -12120,7 +13551,18 @@
      "id": "char_300_phenxi@boc#9",
      "name": "审判日"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "自身生命会不断流失（该效果不会使生命降至0）",
+     "生命值高于50%时获得+25%攻击力的精力充沛",
+     "高于80%效果翻倍"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "泥岩",
@@ -12185,7 +13627,16 @@
      "id": "char_311_mudrok@ambienceSynesthesia#2",
      "name": "黑曜石"
     }
-   ]
+   ],
+   "roles": [
+    "tank"
+   ],
+   "talents": {
+    "normal": [
+     "每9秒获得1层护盾（最多3层，部署后立即获得1层），每层护盾破裂时恢复自身20%最大生命"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "黑",
@@ -12246,7 +13697,11 @@
      "id": "char_340_shwaz@striker#1",
      "name": "天际线"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "price": 4
   },
   {
    "name": "嵯峨",
@@ -12303,7 +13758,18 @@
      "id": "char_362_saga@sale#9",
      "name": "彼有"
     }
-   ]
+   ],
+   "roles": [
+    "damage",
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "造成致命伤害时使敌人保留1点生命并使其重伤（击杀者技力+2）",
+     "嵯峨不攻击重伤单位"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "澄闪",
@@ -12368,7 +13834,17 @@
      "id": "char_377_gdglow@sanrio#1",
      "name": "花房茶话会"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "技能开启后浮游单元攻击时有10%概率自爆（回到干员身边）对小范围敌人造成澄闪300%攻击力的法术伤害",
+     "自身与浮游单元无视敌人15点法术抗性"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "止颂",
@@ -12425,7 +13901,16 @@
      "id": "char_4011_lessng@whirlwind#7",
      "name": "幻火"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "阻挡时，受到来自非自身阻挡敌人的物理和法术伤害降低35%"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "号角",
@@ -12490,7 +13975,12 @@
      "id": "char_4039_horn@epoque#59",
      "name": "锋光初现"
     }
-   ]
+   ],
+   "roles": [
+    "tank",
+    "damage"
+   ],
+   "price": 4
   },
   {
    "name": "多萝西",
@@ -12547,7 +14037,17 @@
      "id": "char_4048_doroth@witch#4",
      "name": "命运主宰"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "可以使用8个共振装置（最多拥有10个），踩上去的第一个敌人会触发其效果，部署后立刻在攻击范围内召唤2个共振装置",
+     "陷阱触发后，多萝西获得2%的攻击力，最多叠加10层"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "缇缇",
@@ -12596,7 +14096,16 @@
      "id": "char_4056_titi#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "场上的【米诺斯】或【萨尔贡】干员生命值高于50%时，获得+20攻速的精力充沛"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "林",
@@ -12661,7 +14170,18 @@
      "id": "char_4080_lin@littlePony#1",
      "name": "求知的魔法"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "拥有可以抵挡所有伤害的琉璃璧",
+     "琉璃璧在受到单次超过200点伤害时破碎，对周围所有敌人造成相当于林攻击力100%的法术伤害、使其晕眩1秒，并在8秒后再次生成",
+     "受到攻击时，有50%几率回复1点技力"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "伊内丝",
@@ -12718,7 +14238,16 @@
      "id": "char_4087_ines@ambienceSynesthesia#5",
      "name": "蝶舞华章"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "对每个敌人首次造成伤害后，使目标束缚5秒并偷取其90点攻击力（持续至目标被击倒或伊内丝离场）"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "莱伊",
@@ -12779,7 +14308,16 @@
      "id": "char_4117_ray@shining#2",
      "name": "梦幻高空"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击相同目标时每次攻击提高自身攻击力8%，最多3层"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "左乐",
@@ -12840,7 +14378,16 @@
      "id": "char_4121_zuole@nian#11",
      "name": "少年游"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击时有20%的概率获得1点技力，生命低于50%时概率变为70%"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "艾拉",
@@ -12893,7 +14440,17 @@
      "id": "char_4123_ela@rainbow6#2",
      "name": "密室"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "可以使用3个雷鸣地雷（最多拥有4个），经过周围的第一个敌人会触发其效果，撤退时以自身为中心触发一次雷鸣地雷效果",
+     "攻击有30%几率造成相当于攻击力150%的物理伤害，对受到雷鸣地雷效果影响的目标必定触发"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "阿斯卡纶",
@@ -12950,7 +14507,16 @@
      "id": "char_4132_ascln@iteration#4",
      "name": "趋光之暗"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击对敌人施加效果：移动速度降低18%，每秒受到10%阿斯卡纶当前攻击力的法术伤害，持续25秒，效果最多叠加三层"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "娜仁图亚",
@@ -13011,7 +14577,17 @@
      "id": "char_4138_narant@littlePony#1",
      "name": "率直诚实之人"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "在场时，每次攻击到敌人偷取其25点攻击力（最高250点）与20点防御力（最高200点）",
+     "获得35%的物理与法术闪避，周围8格内敌人的物理与法术命中率-20%"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "玛露西尔",
@@ -13064,7 +14640,16 @@
      "id": "char_4141_marcil@dungeon#1",
      "name": "泰拉冒险"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "技能消耗魔力且可随时开启，魔力不自然回复，不在场时每秒回复1点"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "丰川祥子",
@@ -13117,7 +14702,18 @@
      "id": "char_4182_oblvns@avemujica#1",
      "name": "旋律的主人"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "丰川祥子可以持续攻击且攻击会演奏追踪敌人的音符，音符飘出攻击范围一段时间后消失",
+     "对敌人造成伤害时使Fever+3",
+     "其他Ave Mujica成员的攻击范围若与自身原本攻击范围重合，则将其视作攻击范围的延伸"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "信仰搅拌机",
@@ -13174,7 +14770,11 @@
      "id": "char_4194_rmixer@boc#12",
      "name": "天穹肇始"
     }
-   ]
+   ],
+   "roles": [
+    "tank"
+   ],
+   "price": 4
   },
   {
    "name": "电弧",
@@ -13231,7 +14831,17 @@
      "id": "char_4195_radian@game#8",
      "name": "乱数法则"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "可以使用5个召唤物（最多同时部署3个），功能随技能选择而改变",
+     "电弧的召唤物获得相当于其自身12%攻击力、防御力、生命值的鼓舞效果"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "娜斯提",
@@ -13280,7 +14890,16 @@
      "id": "char_4212_nasti#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "可以携带3个(最多可部署2个)，效果根据技能改变而改变"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "结城理",
@@ -13333,7 +14952,17 @@
      "id": "char_4217_makoto@p3r#1",
      "name": "见证荣光"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "结城理切换为状态时停顿周围一定范围内敌人8秒",
+     "结城理状态结束后，带领S.E.E.S.小队发动总攻击，对S.E.E.S.小队队员周围一定范围内的所有敌人造成相当于结城理攻击力430%的真实伤害（可叠加）"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "谬因",
@@ -13382,7 +15011,17 @@
      "id": "char_4229_aphris#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "可以使用一个持续时间25秒的“中继器”，能改变自身的攻击方向，且使该次攻击距离+2",
+     "攻击范围内的友方干员攻击时无视敌方10点法术抗性"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "珊比",
@@ -13431,7 +15070,18 @@
      "id": "char_4235_thumpy#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "tank"
+   ],
+   "talents": {
+    "normal": [
+     "珊比受到的元素损伤降低15%",
+     "珊比造成物理伤害时，附带攻击力10%的侵蚀损伤，并使目标的侵蚀损伤冷却减少1秒",
+     "受到过来自珊比伤害的敌人侵蚀损伤爆发时，珊比获得8点防御力（最多叠加30层）和250点屏障（不超过最大生命值的300%）"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "国度",
@@ -13480,7 +15130,17 @@
      "id": "char_4246_dminon#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "自身攻击范围内弥漫“国度”，处于“国度”内的地面敌人攻击速度-15，每秒受到攻击力13%的法术伤害",
+     "自身撤退时，对“国度”内的所有地面敌人造成相当于攻击力500%的法术伤害和5秒晕眩，随后所有“国度”消失"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "死芒",
@@ -13537,7 +15197,16 @@
      "id": "char_450_necras@ambienceSynesthesia#7",
      "name": "晶化信念"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内敌人被击倒时生成一个悲叹的仆役，最多召唤3个，若无法再次召唤则使一个悲叹的仆役升级（提升阻挡数与更多的生命、攻击和防御）"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "灰烬",
@@ -13594,7 +15263,16 @@
      "id": "char_456_ash@rainbow6#1",
      "name": "游侠"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "部署后立即对攻击范围内一个敌人投掷闪光弹，使其和周围敌人晕眩4秒"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "琴柳",
@@ -13655,7 +15333,17 @@
      "id": "char_479_sleach@summer#11",
      "name": "夏卉 FA317"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "部署时自身持有军旗",
+     "部署后，下一名部署的干员费用-2"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "郁金香",
@@ -13700,7 +15388,11 @@
      "id": "char_608_acpion#1",
      "name": "默认服装"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "price": 4
   },
   {
    "name": "Sharp",
@@ -13745,7 +15437,12 @@
      "id": "char_609_acguad#1",
      "name": "默认服装"
     }
-   ]
+   ],
+   "roles": [
+    "damage",
+    "tank"
+   ],
+   "price": 4
   },
   {
    "name": "Mechanist",
@@ -13790,7 +15487,16 @@
      "id": "char_610_acfend#1",
      "name": "默认服装"
     }
-   ]
+   ],
+   "roles": [
+    "tank"
+   ],
+   "talents": {
+    "normal": [
+     "自身阻挡的敌人攻击速度-7"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "Stormeye",
@@ -13835,7 +15541,11 @@
      "id": "char_611_acnipe#1",
      "name": "默认服装"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "price": 4
   },
   {
    "name": "Pith",
@@ -13867,7 +15577,11 @@
      "id": "char_509_acast#1",
      "name": "默认服装"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "price": 4
   },
   {
    "name": "Touch",
@@ -13912,7 +15626,17 @@
      "id": "char_613_acmedc#1",
      "name": "默认服装"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "治疗目标时使其获得3点技力",
+     "攻击范围内的友方干员被击倒时获得5点技力"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "Raidian",
@@ -13957,7 +15681,16 @@
      "id": "char_614_acsupo#1",
      "name": "默认服装"
     }
-   ]
+   ],
+   "roles": [
+    "support"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内敌人的物理和法术命中率降低10%"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "Misery",
@@ -14002,7 +15735,17 @@
      "id": "char_615_acspec#1",
      "name": "默认服装"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击时有10%概率造成二连击",
+     "周围四格内仅存在一名敌人时，攻击力+10%"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "领主·Sharp",
@@ -14043,7 +15786,16 @@
      "id": "char_617_sharp2#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内存在2名及以上敌人时，攻击速度+12"
+    ]
+   },
+   "price": 4
   },
   {
    "name": "Pith（优等生）",
@@ -14094,7 +15846,18 @@
      "id": "char_616_pithst#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击同时附带18%攻击力的神经损伤（优先）、灼燃损伤、凋亡损伤",
+     "优先攻击未处于损伤爆发的目标",
+     "在【卫戍协议】中，隶属于盟约【调和】"
+    ]
+   },
+   "price": 3
   },
   {
    "name": "截云",
@@ -14155,7 +15918,12 @@
      "id": "char_4078_bdhkgt@yun#2",
      "name": "伴青莲"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "damage"
+   ],
+   "price": 3
   },
   {
    "name": "诗怀雅",
@@ -14217,7 +15985,12 @@
      "id": "char_308_swire@nian#2",
      "name": "富贵荣华"
     }
-   ]
+   ],
+   "roles": [
+    "economy",
+    "support"
+   ],
+   "price": 3
   },
   {
    "name": "镜匠",
@@ -14272,7 +16045,20 @@
      "id": "char_4169_caledo#2",
      "name": "精英化二"
     }
-   ]
+   ],
+   "roles": [
+    "stack",
+    "tank"
+   ],
+   "talents": {
+    "normal": [
+     "若为狂躁损伤爆发，则改为3%的最大生命值"
+    ],
+    "elite": [
+     "若为狂躁损伤爆发，则改为6%的最大生命值"
+    ]
+   },
+   "price": 2
   },
   {
    "name": "莫菲丝",
@@ -14321,7 +16107,20 @@
     }
    ],
    "defaultSkill": "skchr_morphs_3",
-   "defaultModule": "uniequip_002_morphs"
+   "defaultModule": "uniequip_002_morphs",
+   "roles": [
+    "damage"
+   ],
+   "talents": {
+    "normal": [
+     "攻击范围内敌人被击倒时召唤一只卡尔顿，最多召唤4只",
+     "若无法再次召唤则使一只卡尔顿额外堆叠一只",
+     "卡尔顿被击倒后有60%概率重生（被莫菲丝击倒则必定重生）",
+     "卡尔顿被击倒时撞向周围的随机敌人，使其每0.1秒受到莫菲丝攻击力10%的法术伤害（持续0.5秒，不可叠加）",
+     "卡尔顿对敌人造成伤害时，使莫菲丝无视其0.8法术抗性（最多叠加15层）"
+    ]
+   },
+   "price": 4
   }
  ],
  "equipment": [
@@ -14340,7 +16139,11 @@
    ],
    "sources": [
     "凯瑟琳"
-   ]
+   ],
+   "price": {
+    "normal": 1,
+    "elite": 5
+   }
   },
   {
    "name": "坚守盾牌",
@@ -14354,7 +16157,11 @@
    "transformBond": "stead",
    "itemAliases": [
     "chess_item_1_02_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 1,
+    "elite": 5
+   }
   },
   {
    "name": "盟约之币",
@@ -14371,7 +16178,11 @@
    "sources": [
     "诗怀雅",
     "异客"
-   ]
+   ],
+   "price": {
+    "normal": 1,
+    "elite": 5
+   }
   },
   {
    "name": "随身身份牌",
@@ -14387,7 +16198,11 @@
    ],
    "sources": [
     "承曦格雷伊"
-   ]
+   ],
+   "price": {
+    "normal": 1,
+    "elite": 5
+   }
   },
   {
    "name": "源石溶剂",
@@ -14400,7 +16215,11 @@
    "itemId": "chess_item_1_05_e_a",
    "itemAliases": [
     "chess_item_1_05_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 1,
+    "elite": 5
+   }
   },
   {
    "name": "虹彩活血饮料",
@@ -14413,7 +16232,11 @@
    "itemId": "chess_item_1_06_e_a",
    "itemAliases": [
     "chess_item_1_06_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 1,
+    "elite": 5
+   }
   },
   {
    "name": "雪祀之衣",
@@ -14427,7 +16250,11 @@
    "itemId": "chess_item_1_07_e_a",
    "itemAliases": [
     "chess_item_1_07_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 1,
+    "elite": 5
+   }
   },
   {
    "name": "不屈弹射器",
@@ -14441,7 +16268,11 @@
    "transformBond": "indom",
    "itemAliases": [
     "chess_item_2_01_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 1,
+    "elite": 5
+   }
   },
   {
    "name": "紧急调度券",
@@ -14454,7 +16285,11 @@
    "itemId": "chess_item_2_02_e_a",
    "itemAliases": [
     "chess_item_2_02_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "战栗维式重锤",
@@ -14471,7 +16306,11 @@
    ],
    "sources": [
     "凯瑟琳"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "萨尔贡浓茶",
@@ -14488,7 +16327,11 @@
    ],
    "sources": [
     "异客"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "精打细算玩偶",
@@ -14501,7 +16344,11 @@
    "itemId": "chess_item_2_05_e_a",
    "itemAliases": [
     "chess_item_2_05_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 3,
+    "elite": 5
+   }
   },
   {
    "name": "简易通讯机",
@@ -14514,7 +16361,11 @@
    "itemId": "chess_item_2_06_e_a",
    "itemAliases": [
     "chess_item_2_06_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "见钱眼开玩偶",
@@ -14527,7 +16378,11 @@
    "itemId": "chess_item_2_07_e_a",
    "itemAliases": [
     "chess_item_2_07_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 1,
+    "elite": 5
+   }
   },
   {
    "name": "卫戍推荐信",
@@ -14540,7 +16395,11 @@
    "itemId": "chess_item_2_08_e_a",
    "itemAliases": [
     "chess_item_2_08_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "聚合急救箱",
@@ -14554,7 +16413,11 @@
    "transformBond": "doc",
    "itemAliases": [
     "chess_item_2_09_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "灵巧涡轮手套",
@@ -14571,7 +16434,11 @@
    ],
    "sources": [
     "承曦格雷伊"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "叙拉古正装",
@@ -14585,7 +16452,11 @@
    "transformBond": "siracusa",
    "itemAliases": [
     "chess_item_3_01_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "精准狙击镜",
@@ -14602,7 +16473,11 @@
    ],
    "sources": [
     "承曦格雷伊"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "炎国短刀",
@@ -14616,7 +16491,11 @@
    "transformBond": "yan",
    "itemAliases": [
     "chess_item_3_03_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "迅捷作战粮",
@@ -14634,7 +16513,11 @@
    ],
    "sources": [
     "卡涅利安"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "歌利亚头盔",
@@ -14647,7 +16530,11 @@
    "itemId": "chess_item_3_05_e_a",
    "itemAliases": [
     "chess_item_3_05_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "阿戈尔重刃",
@@ -14661,7 +16548,11 @@
    "transformBond": "egir",
    "itemAliases": [
     "chess_item_3_06_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "奥术法阵",
@@ -14676,7 +16567,11 @@
    "transformBond": "arcane",
    "itemAliases": [
     "chess_item_3_07_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 1,
+    "elite": 5
+   }
   },
   {
    "name": "坚固维式重锤",
@@ -14694,7 +16589,11 @@
    ],
    "sources": [
     "凯瑟琳"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "加速维式重锤",
@@ -14711,7 +16610,11 @@
    ],
    "sources": [
     "凯瑟琳"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "突袭手雷",
@@ -14725,7 +16628,11 @@
    "transformBond": "raid",
    "itemAliases": [
     "chess_item_3_10_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 1,
+    "elite": 5
+   }
   },
   {
    "name": "驮兽储蓄罐",
@@ -14738,7 +16645,11 @@
    "itemId": "chess_item_3_11_e_a",
    "itemAliases": [
     "chess_item_3_11_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 3,
+    "elite": 5
+   }
   },
   {
    "name": "乌萨斯呼吸器",
@@ -14756,7 +16667,11 @@
    ],
    "sources": [
     "奥尔佳"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "多功能补剂",
@@ -14769,7 +16684,11 @@
    "itemId": "chess_item_3_13_e_a",
    "itemAliases": [
     "chess_item_3_13_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "伊比利亚骨刺刀",
@@ -14783,7 +16702,11 @@
    "transformBond": "iberia",
    "itemAliases": [
     "chess_item_3_14_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "定期存折",
@@ -14793,7 +16716,10 @@
    ],
    "normal": "装备时销毁，获得{showtag_value_1}资金（持有时每回合+1）",
    "elite": "",
-   "itemId": "chess_item_3_15_e_a"
+   "itemId": "chess_item_3_15_e_a",
+   "price": {
+    "normal": 2
+   }
   },
   {
    "name": "不退者之盾",
@@ -14807,6 +16733,9 @@
    "fuse": {
     "with": "不退者力场",
     "result": "不退者卫护系统"
+   },
+   "price": {
+    "normal": 2
    }
   },
   {
@@ -14817,7 +16746,10 @@
    ],
    "normal": "装备时销毁，在调度中心出现至多3名拥有该干员第一盟约的干员，免费获取其中1名（不高于当前调度中心等级）",
    "elite": "",
-   "itemId": "chess_item_4_01_e_a"
+   "itemId": "chess_item_4_01_e_a",
+   "price": {
+    "normal": 4
+   }
   },
   {
    "name": "蜂鸣器",
@@ -14830,7 +16762,11 @@
    "itemId": "chess_item_4_02_e_a",
    "itemAliases": [
     "chess_item_4_02_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 1,
+    "elite": 5
+   }
   },
   {
    "name": "伪装服",
@@ -14843,7 +16779,11 @@
    "itemId": "chess_item_4_03_e_a",
    "itemAliases": [
     "chess_item_4_03_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 1,
+    "elite": 5
+   }
   },
   {
    "name": "卡西米尔竞技旗",
@@ -14857,7 +16797,11 @@
    "transformBond": "kazimierz",
    "itemAliases": [
     "chess_item_4_04_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "灼燃维式重锤",
@@ -14874,7 +16818,11 @@
    ],
    "sources": [
     "凯瑟琳"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "护盾无人机",
@@ -14887,7 +16835,11 @@
    "itemId": "chess_item_4_07_e_a",
    "itemAliases": [
     "chess_item_4_07_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "M3茧甲",
@@ -14900,7 +16852,11 @@
    "itemId": "chess_item_4_08_e_a",
    "itemAliases": [
     "chess_item_4_08_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "莱塔尼亚小鼓",
@@ -14917,7 +16873,11 @@
    ],
    "sources": [
     "车尔尼"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "谢拉格不融冰",
@@ -14934,7 +16894,11 @@
    ],
    "sources": [
     "耶拉"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "可靠怀表",
@@ -14947,7 +16911,11 @@
    "itemId": "chess_item_4_11_e_a",
    "itemAliases": [
     "chess_item_4_11_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "一次性促销券",
@@ -14960,7 +16928,11 @@
    "itemId": "chess_item_4_15_e_a",
    "itemAliases": [
     "chess_item_4_15_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "驱逐者警棍",
@@ -14974,6 +16946,9 @@
    "fuse": {
     "with": "驱逐者瓦斯",
     "result": "驱逐者防暴装备"
+   },
+   "price": {
+    "normal": 2
    }
   },
   {
@@ -14988,6 +16963,9 @@
    "fuse": {
     "with": "动能加速器",
     "result": "动能轰击弩"
+   },
+   "price": {
+    "normal": 2
    }
   },
   {
@@ -15003,6 +16981,9 @@
    "fuse": {
     "with": "汲取者之心",
     "result": "汲取者之镰"
+   },
+   "price": {
+    "normal": 2
    }
   },
   {
@@ -15016,7 +16997,11 @@
    "itemId": "chess_item_5_01_e_a",
    "itemAliases": [
     "chess_item_5_01_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 3,
+    "elite": 5
+   }
   },
   {
    "name": "信标",
@@ -15026,7 +17011,10 @@
    ],
    "normal": "装备时目标干员和本装备销毁，在调度中心出现2名与目标干员同等阶的干员，免费获取其中1名\n若在同盟模拟中且存在其他队友，下个休整期向相应盟约人数最多的队友发送1个原干员\n相应盟约人数相同则随机发送\n无法装备给自编干员",
    "elite": "",
-   "itemId": "chess_item_5_02_e_a"
+   "itemId": "chess_item_5_02_e_a",
+   "price": {
+    "normal": 3
+   }
   },
   {
    "name": "拟态物质",
@@ -15039,7 +17027,10 @@
    "itemId": "chess_item_5_03_e_a",
    "sources": [
     "异客"
-   ]
+   ],
+   "price": {
+    "normal": 4
+   }
   },
   {
    "name": "博士投影",
@@ -15052,7 +17043,11 @@
    "itemId": "chess_item_5_04_e_a",
    "itemAliases": [
     "chess_item_5_04_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 5,
+    "elite": 5
+   }
   },
   {
    "name": "天马之盔",
@@ -15066,6 +17061,9 @@
    "fuse": {
     "with": "天马之枪",
     "result": "天马之耀"
+   },
+   "price": {
+    "normal": 3
    }
   },
   {
@@ -15083,7 +17081,11 @@
    ],
    "sources": [
     "凯瑟琳"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "佣兵名牌",
@@ -15098,7 +17100,11 @@
    "itemId": "chess_item_5_08_e_a",
    "itemAliases": [
     "chess_item_5_08_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "人事部记录",
@@ -15108,7 +17114,10 @@
    ],
    "normal": "装备时销毁，立刻特殊刷新1次调度中心，优先出现拥有该干员第一盟约的干员（不高于当前调度中心等级）",
    "elite": "",
-   "itemId": "chess_item_5_09_e_a"
+   "itemId": "chess_item_5_09_e_a",
+   "price": {
+    "normal": 3
+   }
   },
   {
    "name": "瓶装烈性反应",
@@ -15121,7 +17130,11 @@
    "itemId": "chess_item_5_10_e_a",
    "itemAliases": [
     "chess_item_5_10_e_b"
-   ]
+   ],
+   "price": {
+    "normal": 2,
+    "elite": 5
+   }
   },
   {
    "name": "不退者力场",
@@ -15136,6 +17149,9 @@
    "fuse": {
     "with": "不退者之盾",
     "result": "不退者卫护系统"
+   },
+   "price": {
+    "normal": 3
    }
   },
   {
@@ -15150,6 +17166,9 @@
    "fuse": {
     "with": "驱逐者警棍",
     "result": "驱逐者防暴装备"
+   },
+   "price": {
+    "normal": 3
    }
   },
   {
@@ -15160,7 +17179,10 @@
    ],
    "normal": "装备时销毁，从3个指令中选择1个替换当前指令",
    "elite": "",
-   "itemId": "chess_item_5_06_e_a"
+   "itemId": "chess_item_5_06_e_a",
+   "price": {
+    "normal": 3
+   }
   },
   {
    "name": "天马之枪",
@@ -15174,6 +17196,9 @@
    "fuse": {
     "with": "天马之盔",
     "result": "天马之耀"
+   },
+   "price": {
+    "normal": 3
    }
   },
   {
@@ -15184,7 +17209,10 @@
    ],
    "normal": "装备时销毁，最大可部署人数变为9",
    "elite": "",
-   "itemId": "chess_item_6_02_e_a"
+   "itemId": "chess_item_6_02_e_a",
+   "price": {
+    "normal": 4
+   }
   },
   {
    "name": "变形同构体",
@@ -15197,7 +17225,10 @@
    "itemId": "chess_item_6_03_e_a",
    "sources": [
     "缪尔赛思"
-   ]
+   ],
+   "price": {
+    "normal": 3
+   }
   },
   {
    "name": "动能加速器",
@@ -15211,6 +17242,9 @@
    "fuse": {
     "with": "动能单手弩",
     "result": "动能轰击弩"
+   },
+   "price": {
+    "normal": 3
    }
   },
   {
@@ -15225,6 +17259,9 @@
    "fuse": {
     "with": "汲取者之喙",
     "result": "汲取者之镰"
+   },
+   "price": {
+    "normal": 3
    }
   },
   {
@@ -15239,7 +17276,10 @@
    "transformBond": "victoria",
    "sources": [
     "凯瑟琳"
-   ]
+   ],
+   "price": {
+    "normal": 3
+   }
   },
   {
    "name": "不退者卫护系统",
@@ -15251,7 +17291,10 @@
    ],
    "normal": "免疫晕眩、冻结等特殊状态，阻挡数+2，每阻挡一个单位自身生命上限和防御力提升20%；携带者开启技能时对自身周围范围内敌人产生一次诱导，持续3秒",
    "elite": "免疫晕眩、冻结等特殊状态，阻挡数+2，每阻挡一个单位自身生命上限和防御力提升20%；携带者开启技能时对自身周围范围内敌人产生一次诱导，持续3秒",
-   "itemId": "chess_item_6_06_e_a"
+   "itemId": "chess_item_6_06_e_a",
+   "price": {
+    "normal": 6
+   }
   },
   {
    "name": "动能轰击弩",
@@ -15261,7 +17304,10 @@
    ],
    "normal": "造成伤害时有30%概率使攻击力提升至130%；每次攻击后攻击速度+2（最高60层），攻击速度叠加达到上限后每次攻击时有30%概率对攻击范围内随机敌人造成自身攻击力100%的范围物理伤害",
    "elite": "造成伤害时有30%概率使攻击力提升至130%；每次攻击后攻击速度+2（最高60层），攻击速度叠加达到上限后每次攻击时有30%概率对攻击范围内随机敌人造成自身攻击力100%的范围物理伤害",
-   "itemId": "chess_item_6_08_e_a"
+   "itemId": "chess_item_6_08_e_a",
+   "price": {
+    "normal": 6
+   }
   },
   {
    "name": "汲取者之镰",
@@ -15272,7 +17318,10 @@
    ],
    "normal": "攻击力+30%，攻击速度+30，每秒流失1%最大生命值（不会降至0），每次造成伤害时回复相当于造成伤害5%的生命值；携带者处于技能期间时上述效果翻倍且自身无法被治疗",
    "elite": "攻击力+30%，攻击速度+30，每秒流失1%最大生命值（不会降至0），每次造成伤害时回复相当于造成伤害5%的生命值；携带者处于技能期间时上述效果翻倍且自身无法被治疗",
-   "itemId": "chess_item_6_10_e_a"
+   "itemId": "chess_item_6_10_e_a",
+   "price": {
+    "normal": 6
+   }
   },
   {
    "name": "驱逐者防暴装备",
@@ -15282,7 +17331,10 @@
    ],
    "normal": "携带者攻击范围内的敌人受到的晕眩、冻结、恐惧等异常状态影响时间提高100%，且对受这类异常状态影响的敌人造成伤害提升30%；携带者处于技能期间时，每次施加这类异常状态时有50%概率将其传递给附近另一名敌人",
    "elite": "携带者攻击范围内的敌人受到的晕眩、冻结、恐惧等异常状态影响时间提高100%，且对受这类异常状态影响的敌人造成伤害提升30%；携带者处于技能期间时，每次施加这类异常状态时有50%概率将其传递给附近另一名敌人",
-   "itemId": "chess_item_6_05_e_a"
+   "itemId": "chess_item_6_05_e_a",
+   "price": {
+    "normal": 6
+   }
   },
   {
    "name": "天马之耀",
@@ -15293,7 +17345,10 @@
    ],
    "normal": "生命上限+60%，每秒恢复8%最大生命值；攻击力+50%，造成伤害时额外造成攻击力30%真实伤害",
    "elite": "生命上限+60%，每秒恢复8%最大生命值；攻击力+50%，造成伤害时额外造成攻击力30%真实伤害",
-   "itemId": "chess_item_6_12_e_a"
+   "itemId": "chess_item_6_12_e_a",
+   "price": {
+    "normal": 6
+   }
   }
  ],
  "bosses": [

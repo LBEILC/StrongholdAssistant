@@ -135,8 +135,9 @@ public partial class MainWindow
             info.MinTrackSize = new()
             {
                 X = _workbench ? (int)Math.Ceiling(MinWidth * dpi) : Math.Min((int)Math.Ceiling(320 * _uiScale * dpi), monitor.WorkArea.Width),
-                // TODO(design): 480 像素高的客户区在高 DPI 下小于手动拖动的最小高度，需确认覆盖模式的布局。
-                Y = _workbench ? (int)Math.Ceiling(MinHeight * dpi) : Math.Min((int)Math.Ceiling(480 * _uiScale * dpi), monitor.WorkArea.Height)
+                Y = _workbench ? (int)Math.Ceiling(MinHeight * dpi) : WindowGeometry.SidebarMinimumHeight(
+                    _uiScale, dpi, monitor.WorkArea.Height, _overlayMode && !_moving && _lastClientRect is { } client
+                        ? OverlayBounds(client, dpi).Height : null)
             };
             if (!_workbench)
                 info.MaxTrackSize = new() { X = Math.Min((int)Math.Ceiling(720 * _uiScale * dpi), monitor.WorkArea.Width), Y = monitor.WorkArea.Height };

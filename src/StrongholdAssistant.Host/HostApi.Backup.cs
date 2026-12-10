@@ -76,7 +76,7 @@ public sealed partial class HostApi
     public async Task ImportDataAsync(string token, string mode)
     {
         if (!_backups.TryGetValue(token, out var backup)) throw new ArgumentException("请重新选择备份文件。");
-        if (mode is not ("merge" or "replace")) throw new ArgumentException("导入方式无效。"); // TODO(design): 确认非法导入方式的错误文案。
+        if (mode is not ("merge" or "replace")) throw new ArgumentException("导入方式无效，请重新选择「合并」或「替换」。");
         var directory = Path.Combine(DataDirectory, "backups");
         Directory.CreateDirectory(directory);
         await ExportBackupAsync(Path.Combine(directory, $"导入前-{DateTime.Now:yyyyMMdd-HHmmss}.json"));

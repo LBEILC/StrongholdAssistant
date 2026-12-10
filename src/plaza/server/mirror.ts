@@ -31,7 +31,6 @@ async function query<T>(path: string, key: string): Promise<T> {
 export async function mirrorStats({ request, env }: Context) {
  const now = Date.now(), today = iso(now + 8 * 3600000).slice(0, 10)
  const month = new URL(request.url).searchParams.get('month') ?? today.slice(0, 7)
- // TODO(design): 月份参数和项目查询失败提示沿用简短中文，待统一文案。
  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) fail(400, 'bad_request', '月份参数不正确。')
  const cacheKey = new URL('/api/admin/mirror', request.url)
  cacheKey.searchParams.set('month', month)

@@ -312,7 +312,7 @@ class Tips {
 
   private async need(nickname = false) {
     if (!plaza.me && !(await plaza.login())) return false
-    if (nickname && !plaza.me?.nickname) throw new Error('先在设置的「阵容广场账号」里起个昵称。')
+    if (nickname && !plaza.me?.nickname) throw new Error('请先在设置 →「阵容广场账号」中设置昵称。')
     return true
   }
   async like(t: Tip) {

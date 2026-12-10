@@ -3,7 +3,6 @@ import type { Context } from './auth'
 import { body, DAY, empty, fail, iso, json, stmt } from './common'
 
 const counters = ['requests', 'bytes', 'visitors', 'cacheHits', 'cacheMisses', 'status4xx', 'status5xx'] as const
-// TODO(design): 流量参数错误沿用现有简短提示，待统一文案。
 const invalid = () => fail(400, 'bad_request', '请求内容不正确。')
 function validRow(value: unknown, path: boolean) {
  if (!value || typeof value !== 'object' || Array.isArray(value)) return false

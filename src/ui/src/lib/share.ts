@@ -125,14 +125,14 @@ export type Decoded = { ok: true; lineup: Lineup; fingerprint: number } | { ok: 
 /** 从一段文字里找出分享码并解出阵容；文字可以是整段转发的消息 */
 export function decodeLineup(text: string, c: Catalog): Decoded {
   const code = text.match(/SA(\d+)-([A-Za-z0-9_-]+)/)
-  if (!code) return { ok: false, error: '没找到分享码。分享码以「SA」加数字开头，如「SA3-」。' }
+  if (!code) return { ok: false, error: '未找到分享码。分享码以「SA」加数字开头，例如「SA3-」。' }
   const v = Number(code[1])
-  if (v < 1 || v > VERSION) return { ok: false, error: '这个分享码来自更新版本的助手，先把助手更新到最新版。' }
+  if (v < 1 || v > VERSION) return { ok: false, error: '该分享码来自更新版本的助手，请先将助手更新到最新版。' }
   let b: Uint8Array
   try {
     b = fromBase64Url(code[2])
   } catch {
-    return { ok: false, error: '分享码不完整，复制时可能少了几个字符。' }
+    return { ok: false, error: '分享码不完整，复制时可能缺少部分字符。' }
   }
   let p = 0
   let oldConfigs: OperatorConfigs | undefined
@@ -190,7 +190,7 @@ export function decodeLineup(text: string, c: Catalog): Decoded {
     if (next() !== v) throw new Error()
     const fp = (next() << 8) | next()
     if (!compatibleFingerprints(c).has(fp)) {
-      return { ok: false, error: '这个分享码来自其他赛季或其他版本的数据，当前数据里对不上。双方都更新到最新版再试。' }
+      return { ok: false, error: '该分享码来自其他赛季或版本的数据，与当前数据不匹配，请双方都更新到最新版后重试。' }
     }
     oldConfigs = historyByFingerprint[fp.toString(16).padStart(4, '0')]?.operatorConfigs
     const name = text8(next())
@@ -239,6 +239,6 @@ export function decodeLineup(text: string, c: Catalog): Decoded {
       },
     }
   } catch {
-    return { ok: false, error: '分享码不完整或被改动过，解不出阵容。' }
+    return { ok: false, error: '分享码不完整或已被改动，无法解析阵容。' }
   }
 }

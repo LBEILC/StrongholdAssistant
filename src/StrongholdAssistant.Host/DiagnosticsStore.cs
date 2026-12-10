@@ -1,5 +1,6 @@
 using System.Drawing;
 using ASPAssistant.Core.Models;
+using ASPAssistant.Core.Placement;
 using ASPAssistant.Core.Services;
 using System.Drawing.Imaging;
 using System.IO.Compression;
@@ -13,6 +14,19 @@ public sealed class DiagnosticsStore(string directory)
 {
     private readonly object _gate = new();
     private readonly Dictionary<(int? Round, BoardCamera Camera), int> _boardFailures = new();
+
+    private volatile object? _latestPlacement;
+
+    internal void RecordPlacement(FieldState field, PlacementInput input, PlacementResult result, bool bossRound)
+    {
+        _latestPlacement = new
+        {
+            time = result.ComputedAt, field.MapId, input.Round, input.Solo, bossRound, placementGoal = input.Goal,
+            units = field.Units.Select(u => new { u.Zone, u.Row, u.Col, u.Operator, u.Tier, u.Elite }).ToArray(),
+            summons = field.Summons ?? [], result.Moves,
+            summary = new { result.Score, result.Guessed, result.Skipped, result.Recommended, result.Current }
+        };
+    }
 
     internal void ResetBoardFailures()
     {
@@ -82,6 +96,8 @@ public sealed class DiagnosticsStore(string directory)
         {
             using var fileStream = new FileStream(path, FileMode.Create, FileAccess.Write);
             using var zip = new ZipArchive(fileStream, ZipArchiveMode.Create);
+            if (_latestPlacement is { } placement)
+                WriteJson(zip, "diagnostics/placement-latest.json", placement);
             if (boardFrame is not null)
             {
                 using var input = new MemoryStream(boardFrame);

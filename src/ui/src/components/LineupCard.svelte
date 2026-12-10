@@ -8,6 +8,7 @@
   import EqTile from './EqTile.svelte'
   import { asset } from '../lib/assets'
   import Icon from './Icon.svelte'
+  import { conditionHits } from '../lib/conditions'
 
   // 阵容卡：我的阵容、本局可用阵容共用。盟约一行是目标盟约，数字是名单里有这个盟约的人数 / 目标档位人数。
   // 右键整张卡：编辑、设为目标、删除
@@ -36,6 +37,8 @@
   const bannedHere = $derived(app.bannedIn({ members }))
   const strat = $derived(lineup.strategyId ? app.catalog.strategies.find((s) => s.id === lineup.strategyId) : null)
   const progress = $derived(goalProgress(lineup.goals, members, members.map((m) => m.name), lineup.groups))
+  // 适用条件（SA-36）对上本局的：合适的薄荷色，不合适的红色
+  const hits = $derived(conditionHits(lineup))
 </script>
 
 <article class="lc" class:target class:picking={!!onselect} class:sel={onselect && selected} oncontextmenu={menu ? (e) => openMenu(e, typeof menu === 'function' ? menu() : lineupMenu(lineup)) : undefined}>
@@ -52,6 +55,7 @@
         {#if strat}<span class="st"><img src={asset.strategy(strat.id)} alt="" />{strat.name}</span>{/if}
         {#if lineup.stages?.length}<span class="stg" title="卡片上是成型阵容；前面还有 {lineup.stages.length} 个回合阶段">{lineup.stages.length + 1} 阶段</span>{/if}
         {#if bannedHere.length}<span class="bad">{bannedHere.length} 名本局禁用</span>{/if}
+        {#each hits as h (h.text)}<span class={h.good ? 'fit' : 'bad'} title="阵容的适用条件">{h.text}</span>{/each}
         {@render sub?.()}
       </p>
     </div>
@@ -199,6 +203,10 @@
   }
   .bad {
     color: var(--red);
+    margin-right: 6px;
+  }
+  .fit {
+    color: var(--mint);
     margin-right: 6px;
   }
   .st {

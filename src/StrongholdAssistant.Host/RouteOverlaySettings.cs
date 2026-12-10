@@ -27,8 +27,7 @@ public sealed record RouteOverlaySettings(bool Enabled = false, string Display =
     {
         if (!ValidDisplay(Display) || !ValidPeek(PeekSeconds) || !ValidHotkey(Hotkey)
             || !ValidOverlap(Overlap) || !ValidCycle(CycleSeconds) || !ValidFly(Fly) || !ValidSide(Side))
-            // TODO(design): 确认非法路线设置的错误文案。
-            throw new ArgumentException("敌人路线设置无效。");
+            throw new ArgumentException("路线设置无效，请重新设置。");
     }
 
     private static bool ValidDisplay(string value) => value is "always" or "hold" or "peek";

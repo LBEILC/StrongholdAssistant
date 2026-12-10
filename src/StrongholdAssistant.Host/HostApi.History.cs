@@ -119,10 +119,9 @@ public sealed partial class HostApi
 
     public MatchRecord[] SaveSklandRecords(SklandRecord[] records)
     {
-        // TODO(design): 确认战绩数据无效的错误文案。
         if (records is null || records.Any(r => r is null || string.IsNullOrEmpty(r.Id)
             || !DateTimeOffset.TryParse(r.Time, out _) || !DateTimeOffset.TryParse(r.StartTime, out _)
-            || r.Mode is not ("SINGLE" or "MULTI"))) throw new ArgumentException("战绩数据无效。");
+            || r.Mode is not ("SINGLE" or "MULTI"))) throw new ArgumentException("战绩数据无效，请重新从森空岛读取。");
         lock (_historyGate)
         {
             foreach (var skland in records.OrderBy(r => DateTimeOffset.Parse(r.Time)))

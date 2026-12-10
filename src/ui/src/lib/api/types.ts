@@ -58,7 +58,28 @@ export interface Operator {
    * 宿主还没生成这份数据时可以不写
    */
   skins?: OperatorOption[]
+  /**
+   * 定位标签（SA-28，v1.4.0）：给新手的粗分类，0～3 个，按主次排序（第一个是最主要的定位）。
+   * 按普通形态、默认技能判定；规则生成后人工核对，依据见 data/operator_roles.json。判定不了的不写
+   */
+  roles?: OperatorRole[]
+  /**
+   * 天赋（SA-35，v1.4.0）：天赋说明原文（去掉富文本标签），一条一段。精锐形态和普通不同时另给 elite；
+   * 没有天赋的干员不写
+   */
+  talents?: { normal: string[]; elite?: string[] }
+  /**
+   * 商店购买价（SA-35，v1.4.0）：数据表按等阶的 purchasePrice（I～VI 阶 2、3、3、3、4、4，普通和精锐相同）；
+   * 特质改价的（至简、真理「购买价格为1」）写改后的价。查不到不写
+   */
+  price?: number
 }
+
+/**
+ * 干员定位（SA-28）：stack 叠层（产层、转换、放大、授予层数）、damage 输出、tank 承伤（阻挡、扛伤、加自身生命防御）、
+ * support 辅助（治疗、控制、减防减抗、回技力、加友方）、economy 经济（产资金、产装备、强化装备、改价格、招募）
+ */
+export type OperatorRole = 'stack' | 'damage' | 'tank' | 'support' | 'economy'
 
 export interface Equipment {
   name: string
@@ -80,6 +101,8 @@ export interface Equipment {
   itemId: string
   /** 同一件装备的其他道具编号（如进阶版），森空岛数据里可能出现；没有就不写 */
   itemAliases?: string[]
+  /** 商店购买价（SA-35，v1.4.0）：数据表普通、精锐形态各自的 purchasePrice；没有精锐形态省略 elite，查不到不写 */
+  price?: { normal: number; elite?: number }
 }
 
 export interface Boss {
@@ -236,6 +259,12 @@ export interface Connection {
    * 「MuMu 画面不是横屏 16:9，请在模拟器设置里改成 1920×1080 之类的分辨率」「找到 2 个模拟器实例，请在设置里选一个」
    */
   problem?: string
+  /**
+   * 现在实际用的截屏方式（v1.4.0），connected 时才有：'wgc' 窗口捕获（被别的窗口盖住也截得到游戏本身）；
+   * 'bitblt' 前台截屏（「去掉黄框」打开、窗口捕获失败自动退回时），截到的是屏幕上看得到的画面，覆盖模式下会把侧栏一起截进去。
+   * 模拟器不写。变化时宿主推一次 onConnection
+   */
+  capture?: 'wgc' | 'bitblt'
   /**
    * 从游戏画面认出的主题（v0.9.2），connected 且已经认出来时才有；认到的和上次不同时宿主推一次 onConnection。
    * gameThemeAuto 时商店识别和「跟随游戏主题」的界面皮肤都用它
@@ -701,7 +730,26 @@ export interface Lineup {
    * 设为目标后，本局到了那个回合、调度中心还没到那一级时，本局页资金行和游戏里的升级按钮上提示。没有就不写
    */
   upgrades?: LineupUpgrade[]
+  /**
+   * 适用条件（SA-36，v1.4.0）：这套阵容适合 / 不适合什么局面，本局页和我的阵容据此标注、排序。没有就不写。
+   * 只存本机（随备份、云同步），不进分享码、不发广场，宿主原样保存
+   */
+  conditions?: LineupCondition[]
   updatedAt: string // ISO 时间
+}
+
+/**
+ * 阵容的一条适用条件（SA-36）。同一 kind + id 只有一条。
+ * - map：GarrisonMap.id，fit = 本局是这张地图时合适 / 不合适
+ * - boss：Boss.id，同上
+ * - enemyType：特训敌人类型 code（EnemyType.code），同上
+ * - covenant：盟约 id。fit = true「需要」：本局有这个盟约且没被禁（incomplete 为 false）；
+ *   fit = false「被禁更好」：本局这个盟约被禁（incomplete）或不在本局时合适，例如怕和它的干员抢人
+ */
+export interface LineupCondition {
+  kind: 'map' | 'boss' | 'enemyType' | 'covenant'
+  id: string
+  fit: boolean
 }
 
 /** 敌人路线覆盖的设置（v0.9.0），宿主改了马上生效 */
