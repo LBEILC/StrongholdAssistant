@@ -158,17 +158,21 @@ public sealed partial class HostApi
     private const string GuideInitializeScript = """
         const loaded = performance.getEntriesByType('resource').map(e => e.name);
         let service;
-        for (const url of [...new Set(loaded)].filter(url => /^https:\/\/assets\.skland\.com\/_static_assets\/game-tools\/dist-[^/]+\.js$/.test(url))) {
+        for (const url of [...new Set(loaded)].filter(url => /^https:\/\/assets\.skland\.com\/_static_assets\/game-tools(?:-arknights)?\/dist-[^/]+\.js$/.test(url))) {
             const module = await import(url);
-            if (typeof module.t?.getGuideList === 'function') { service = module.t; break; }
+            service = Object.values(module).find(value =>
+                typeof value?.getGuideList === 'function' && typeof value.staticInfoCache?.get === 'function');
+            if (service) break;
         }
         if (!service) throw new Error('GuideServiceUnavailable');
         // 首屏返回后资源应已就绪；只读取已有缓存，不另发资源请求。
         const resources = service.staticInfoCache.get(service.getCacheKey());
         if (!resources || !service.currentSeasonId || service.currentSeasonId === 'current') throw new Error('GuideResourceUnavailable');
-        const entryUrl = loaded.find(url => /^https:\/\/assets\.skland\.com\/_static_assets\/game-tools\/entry_index-[^/]+\.js$/.test(url));
+        const entryUrl = loaded.find(url => /^https:\/\/assets\.skland\.com\/_static_assets\/game-tools(?:-arknights)?\/entry_index-[^/]+\.js$/.test(url));
         if (!entryUrl) throw new Error('GuideAuthUnavailable');
-        const auth = (await import(entryUrl)).n;
+        const auth = Object.values(await import(entryUrl)).find(value =>
+            value !== null && typeof value === 'object' && 'isLogin' in value && typeof value.ready === 'function');
+        if (!auth) throw new Error('GuideAuthUnavailable');
         await auth.ready();
         window.__assistantGuideService = service;
         return { seasonId: service.currentSeasonId, factions: Object.values(resources.factionMap),
