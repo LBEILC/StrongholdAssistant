@@ -640,6 +640,7 @@ function stopRoster(reason: RosterScanStatus['reason'], read: number) {
 
 const profiles = new Set<string>()
 export const mockApi: Api = {
+  localDamage: async () => ({ status: 'unavailable', running: false, rounds: [] }),
   currentProfile: async () => null,
   listProfiles: async () => [...profiles].sort(),
   createProfile: async name => {

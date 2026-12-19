@@ -11,6 +11,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <DefineConstants Condition="'$(EnableBossMeter)' == 'true'">$(DefineConstants);ENABLE_BOSS_METER</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="System.IO" />

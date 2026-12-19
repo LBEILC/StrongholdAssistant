@@ -15,6 +15,9 @@ public partial class MainWindow : Window
     private bool _uiReady;
     private readonly Queue<string> _pendingDeepLinks = new();
     private readonly bool _connectGame;
+#if ENABLE_BOSS_METER
+    private readonly BossMeter _meter = new();
+#endif
     private readonly string? _userDirectory;
     private Task _initialization = Task.CompletedTask;
     private bool _hiddenByMinimize;
@@ -145,6 +148,10 @@ public partial class MainWindow : Window
         {
             if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) || uri.GetLeftPart(UriPartial.Authority) != origin)
                 args.Cancel = true;
+#if ENABLE_BOSS_METER
+            else
+                _meter.Stop();
+#endif
         };
         web.NewWindowRequested += (_, args) => args.Handled = true;
         web.WebMessageReceived += OnWebMessage;
@@ -188,7 +195,21 @@ public partial class MainWindow : Window
             }
             object? result;
             bool followedBefore = _api.Settings.FollowGame;
-            if (request.Method == "windowCommand")
+            if (request.Method == "localDamage")
+            {
+#if ENABLE_BOSS_METER
+                var action = request.Params[0].GetString();
+                var trusted = Uri.TryCreate(e.Source, UriKind.Absolute, out var source)
+                    && source.GetLeftPart(UriPartial.Authority) == "https://app.local";
+                // 退出 WebView2 回调后再打开原生确认框。
+                if (action == "start") await Task.Yield();
+                if (_connectGame && !_closing && trusted)
+                    result = _meter.Request(action, this);
+                else
+#endif
+                    result = new { status = "unavailable", running = false, rounds = Array.Empty<object>() };
+            }
+            else if (request.Method == "windowCommand")
             {
                 windowCommand = request.Params[0].GetString();
                 if (windowCommand is not ("minimize" or "close" or "collapse" or "expand" or "ready" or "workbench" or "sidebar" or "redock" or "maximize" or "restore")) throw new ArgumentException("窗口命令无效。");
@@ -353,6 +374,9 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+#if ENABLE_BOSS_METER
+        _meter.Stop();
+#endif
         _tracker.Dispose();
         _scanner?.Dispose();
         _api?.CloseShopAdvice();
