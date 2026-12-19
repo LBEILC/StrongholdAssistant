@@ -13,6 +13,7 @@
   import LineupCard from '../components/LineupCard.svelte'
   import Icon from '../components/Icon.svelte'
   import EconomyBar from '../components/EconomyBar.svelte'
+  import DamagePanel from '../components/DamagePanel.svelte'
   import ShopAdviceBar from '../components/ShopAdviceBar.svelte'
   import FieldBoard from '../components/FieldBoard.svelte'
   import StrategyGrid from '../components/StrategyGrid.svelte'
@@ -614,6 +615,7 @@
       {/if}
     </span>
   </div>
+  <DamagePanel />
   {#if wide}
     <!-- 工作台：三栏一屏放下。左：盟约；中：资金、提醒、策略、敌方情报、禁用；右：本局可用阵容 -->
     <div class="cols">

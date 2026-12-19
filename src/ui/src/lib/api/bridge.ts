@@ -47,6 +47,7 @@ const call =
     })
 
 export const bridgeApi: Api = {
+  localDamage: call('localDamage'),
   currentProfile: call('currentProfile'),
   listProfiles: call('listProfiles'),
   createProfile: call('createProfile'),

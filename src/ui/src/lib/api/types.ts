@@ -1656,6 +1656,8 @@ export interface RosterScanStatus {
 }
 
 export interface Api {
+  /** 可选的本机首领战统计，仅主窗口可调用。普通构建返回 unavailable。 */
+  localDamage(action: 'start' | 'stop' | 'read'): Promise<import('../damage').DamageState>
   /** 当前配置名，默认配置为 null。 */
   currentProfile(): Promise<string | null>
   /** 列出已有具名配置，默认配置由菜单单列。 */
