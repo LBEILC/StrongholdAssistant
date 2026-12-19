@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { fitPenalty } from '../lib/conditions'
+  import { matchLineups } from '../lib/matchLineups.svelte'
+  import MatchStarters from '../components/MatchStarters.svelte'
   import { field } from '../lib/field.svelte'
   import BossTip from '../components/BossTip.svelte'
   import { slide } from 'svelte/transition'
@@ -134,16 +135,17 @@
     return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0
   })
   let adaptWhy = $state(false)
-  // 目标阵容固定排第一个（不管本局合不合适，方便对照）；其余按目标盟约里阵容不完整的个数、名单被禁人数和适用条件（SA-36）排序，一共取 3 套
+  // 当前目标保留，排序独立。
   // 工作台里够宽就排成三栏（宽度按页面自己量，侧栏里不会触发）
   let pageW = $state(0)
   const wide = $derived(app.workbench && pageW >= 960)
-  const usable = $derived(
-    app.lineups
-      .map((l) => ({ l, bad: app.session.targetLineupId === l.id ? -Infinity : fitPenalty(l) }))
-      .sort((a, b) => a.bad - b.bad)
-      .slice(0, 3),
+  let showAll = $state(false)
+  const suitable = $derived(
+    matchLineups.plan.ready
+      ? matchLineups.ranked.filter((row) => row.fit)
+      : app.lineups.map((l) => ({ l })).sort((a, b) => +(app.target?.id === b.l.id) - +(app.target?.id === a.l.id)),
   )
+  const usable = $derived(showAll ? suitable : suitable.slice(0, 3))
 
   // 特别关注：本局阵容不完整的关注盟约、被禁的关注干员
   const focusCovsHit = $derived(app.settings.focusCovenants.filter((id) => app.matchCovenant(id)?.incomplete))
@@ -570,7 +572,12 @@
       {/snippet}
     </SectionHeader>
     {#if open('lineups')}
+    {#if matchLineups.plan.ready}<MatchStarters compact />{/if}
     <div class="recs" transition:slide={sl}>
+      {#if matchLineups.plan.ready && app.lineups.length && !suitable.length}<p class="rule">已存阵容均需核对，可从上方盟约起步。</p>{/if}
+      {#if matchLineups.plan.ready && app.target && !usable.some(x=>x.l.id===app.target?.id)}
+        <button class="all" onclick={()=>{app.lineupView='target';app.setTab('lineup')}}>当前目标 · {app.target.name}<Icon name="arrowRight" size={14} /></button>
+      {/if}
       {#each usable as { l } (l.id)}
         {@const isT = app.session.targetLineupId === l.id}
         <LineupCard lineup={l} target={isT}>
@@ -579,6 +586,7 @@
           {/snippet}
         </LineupCard>
       {/each}
+      {#if suitable.length>3}<button class="all" onclick={()=>showAll=!showAll}>{showAll?'收起':'查看全部 '+suitable.length+' 套'}</button>{/if}
       <button class="all" onclick={() => (app.setTab('lineup'), (app.lineupView = 'mine'))}>我的阵容<Icon name="arrowRight" size={14} /></button>
     </div>
     {/if}

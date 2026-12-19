@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { matchLineups } from '../lib/matchLineups.svelte'
+
   import BondPick from './BondPick.svelte'
   import { opMatches } from '../lib/opsearch'
   import { sheet } from '../lib/sheet'
@@ -23,6 +25,8 @@
   // 阵容编辑器：几乎全高的面板。上半是阵容本身（名字、目标盟约、想抓的干员），下半是挑干员。
   // 阵容不限人数；选了目标盟约后干员池默认只列这些盟约的干员，覆盖目标越多越靠前。
   const e = $derived(app.editing)
+  const plan = $derived(matchLineups.plan)
+  let includeAll = $state(false)
   let q = $state('')
   let bond = $state<string | null>(null)
   // 干员、装备池按等阶筛（v1.0.1，用户提）：可多选，和图鉴页一样
@@ -33,7 +37,7 @@
     const c = app.cov(id)
     const lv = levelOf(id)
     const blocked = c.kind === 'core' && !!app.matchCovenant(id)?.incomplete
-    return { on: !!lv, badge: lv && c.thresholds.length >= 2 ? (lv === 2 ? 'II' : 'I') : undefined, dim: blocked, disabled: blocked && !lv }
+    return { on: !!lv, badge: lv && c.thresholds.length >= 2 ? (lv === 2 ? 'II' : 'I') : undefined, inc: !!app.matchCovenant(id)?.incomplete, dim: blocked, disabled: blocked && !lv }
   }
   let goalOnly = $state(true)
   // 下半挑选区：干员 / 装备
@@ -174,7 +178,8 @@
   const pool = $derived.by(() => {
     if (!e) return []
     const base = useGoals ? rankForGoals(e.goals, app.catalog.operators) : [...app.catalog.operators].sort((a, b) => b.tier - a.tier)
-    return base.filter((o) => opMatches(o.name, q) && (!bond || o.core.includes(bond) || o.extra.includes(bond)) && (!tiers.length || tiers.includes(o.tier)))
+    const candidates = plan.ready && !includeAll ? plan.sortOps(base.filter(plan.available), e.goals) : base
+    return candidates.filter((o) => opMatches(o.name, q) && (!bond || o.core.includes(bond) || o.extra.includes(bond)) && (!tiers.length || tiers.includes(o.tier)))
   })
   const progress = $derived(e ? goalProgress(e.goals, e.members, e.members.map((m) => m.name), e.groups) : [])
   const others = $derived(e ? otherBonds(e.goals, e.members) : [])
@@ -419,7 +424,7 @@
     <div class="secs">
     <div class="sec">
       <div class="lbl">目标盟约<em>点一下选上，有 II 档的再点升 II 档，再点取消；本局阵容不完整的核心盟约不能选</em></div>
-      <BondPick state={goalState} onpick={(id) => app.cycleGoal(id)} />
+      <BondPick rank={plan.ready ? plan.rank : undefined} state={goalState} onpick={(id) => app.cycleGoal(id)} />
       <div class="bonds">
         {#each shownProgress as g (g.covenant.id)}
           {@const d = delta(g.covenant.id, g.have)}
@@ -609,7 +614,8 @@
       {/if}
       {#if poolKind === 'op'}
         {#if grp !== null}<div class="for member">点头像加进<b>第 {grp + 1} 组</b>，再点移出<button onclick={() => (grp = null)}>完成</button></div>{/if}
-        <BondPick state={(id) => ({ on: bond === id })} onpick={(id) => (bond = bond === id ? null : id)} />
+        {#if plan.ready}<button class="tog" class:on={!includeAll} onclick={()=>includeAll=!includeAll}>{includeAll?'全部干员 · 切回本局候选':'本局候选'+(plan.partial?'（待核对）':'')+' · 显示全部'}</button>{/if}
+        <BondPick rank={plan.ready ? plan.rank : undefined} state={(id) => ({ on: bond === id, inc: !!app.matchCovenant(id)?.incomplete })} onpick={(id) => (bond = bond === id ? null : id)} />
       {:else if poolKind === 'eq'}
         <div class="for" class:member={!!sel}>
           {#if sel}给 <b>{sel}</b> 选候选装备<button onclick={() => (sel = null)}>改加通用装备</button>{:else}点击装备加入通用装备；要给某名干员配，先点击上方他的头像，或把装备拖到他的头像上预览盟约变化{/if}
@@ -628,7 +634,7 @@
           {:else}
             <div class="none">
               <span>没有符合{[q.trim() && `「${q.trim()}」`, bond && app.cov(bond).name, tiers.length && tiers.map((t) => ROMAN[t]).join('、') + ' 阶', useGoals && '目标盟约'].filter(Boolean).join(' + ')}的干员</span>
-              <button onclick={() => ((q = ''), (bond = null), (tiers = []), (goalOnly = false))}>清除筛选</button>
+              <button onclick={() => ((q = ''), (bond = null), (tiers = []), (goalOnly = false), (includeAll = true))}>清除筛选</button>
             </div>
           {/each}
         </div>

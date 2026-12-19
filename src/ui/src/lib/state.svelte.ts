@@ -518,6 +518,24 @@ export class AppState {
     this.lineups = await api.lineups()
     return n
   }
+  async createStarter(l: Lineup) {
+    const previous = this.session.targetLineupId
+    const saved = await api.saveLineup(this.filled(l))
+    this.lineups = await api.lineups()
+    // 保存期间如切换了目标或识别出新的禁用，只保留新名单。
+    if (
+      previous !== this.session.targetLineupId ||
+      this.match.source === 'none' || this.match.awaitingDetail ||
+      this.bannedIn(saved).length ||
+      saved.goals.some((g) => !this.matchCovenant(g.id) || (this.cov(g.id).kind === 'core' && this.matchCovenant(g.id)?.incomplete))
+    ) {
+      this.showToast('当前目标或本局限制已变更，已保存起步阵容，请核对后手动选择')
+      return false
+    }
+    this.setTarget(saved.id)
+    this.showToast('已新建「' + saved.name + '」并设为目标')
+    return true
+  }
   /** 存阵容前把默认技能、模组写进去（默认只预填，之后改默认不影响已有阵容） */
   private filled(l: Lineup) {
     return fillDefaults(l, (n) => this.op(n), this.settings.operatorDefaults)
