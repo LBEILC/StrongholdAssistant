@@ -226,6 +226,7 @@ def process_covenants(
             "name":          name,
             "bondType":      bond_type,
             "activateCount": active_count,
+            "hasLayers":     not season_bond.get("noStack", False),
         })
 
     # 以 SEASON 在前、REGULAR 在后；同类内按 name 排序，保证 diff 稳定

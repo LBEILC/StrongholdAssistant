@@ -4,132 +4,158 @@
     {
       "name": "乌萨斯",
       "bondType": "SEASON",
-      "activateCount": 3
+      "activateCount": 3,
+      "hasLayers": true
     },
     {
       "name": "伊比利亚",
       "bondType": "SEASON",
-      "activateCount": 3
+      "activateCount": 3,
+      "hasLayers": true
     },
     {
       "name": "卡西米尔",
       "bondType": "SEASON",
-      "activateCount": 3
+      "activateCount": 3,
+      "hasLayers": true
     },
     {
       "name": "叙拉古",
       "bondType": "SEASON",
-      "activateCount": 3
+      "activateCount": 3,
+      "hasLayers": true
     },
     {
       "name": "炎",
       "bondType": "SEASON",
-      "activateCount": 3
+      "activateCount": 3,
+      "hasLayers": true
     },
     {
       "name": "维多利亚",
       "bondType": "SEASON",
-      "activateCount": 3
+      "activateCount": 3,
+      "hasLayers": true
     },
     {
       "name": "莱塔尼亚",
       "bondType": "SEASON",
-      "activateCount": 3
+      "activateCount": 3,
+      "hasLayers": true
     },
     {
       "name": "萨尔贡",
       "bondType": "SEASON",
-      "activateCount": 3
+      "activateCount": 3,
+      "hasLayers": true
     },
     {
       "name": "谢拉格",
       "bondType": "SEASON",
-      "activateCount": 3
+      "activateCount": 3,
+      "hasLayers": true
     },
     {
       "name": "阿戈尔",
       "bondType": "SEASON",
-      "activateCount": 3
+      "activateCount": 3,
+      "hasLayers": true
     },
     {
       "name": "不屈",
       "bondType": "REGULAR",
-      "activateCount": 2
+      "activateCount": 2,
+      "hasLayers": true
     },
     {
       "name": "助力",
       "bondType": "REGULAR",
-      "activateCount": 2
+      "activateCount": 2,
+      "hasLayers": true
     },
     {
       "name": "协防干员",
       "bondType": "REGULAR",
-      "activateCount": 2
+      "activateCount": 2,
+      "hasLayers": false
     },
     {
       "name": "坚守",
       "bondType": "REGULAR",
-      "activateCount": 2
+      "activateCount": 2,
+      "hasLayers": true
     },
     {
       "name": "奇迹",
       "bondType": "REGULAR",
-      "activateCount": 2
+      "activateCount": 2,
+      "hasLayers": true
     },
     {
       "name": "奥术",
       "bondType": "REGULAR",
-      "activateCount": 2
+      "activateCount": 2,
+      "hasLayers": true
     },
     {
       "name": "投资人",
       "bondType": "REGULAR",
-      "activateCount": 3
+      "activateCount": 3,
+      "hasLayers": true
     },
     {
       "name": "灵巧",
       "bondType": "REGULAR",
-      "activateCount": 2
+      "activateCount": 2,
+      "hasLayers": true
     },
     {
       "name": "独行",
       "bondType": "REGULAR",
-      "activateCount": 1
+      "activateCount": 1,
+      "hasLayers": false
     },
     {
       "name": "突袭",
       "bondType": "REGULAR",
-      "activateCount": 2
+      "activateCount": 2,
+      "hasLayers": true
     },
     {
       "name": "精准",
       "bondType": "REGULAR",
-      "activateCount": 2
+      "activateCount": 2,
+      "hasLayers": true
     },
     {
       "name": "绝技",
       "bondType": "REGULAR",
-      "activateCount": 2
+      "activateCount": 2,
+      "hasLayers": false
     },
     {
       "name": "聚合",
       "bondType": "REGULAR",
-      "activateCount": 2
+      "activateCount": 2,
+      "hasLayers": true
     },
     {
       "name": "调和",
       "bondType": "REGULAR",
-      "activateCount": 1
+      "activateCount": 1,
+      "hasLayers": false
     },
     {
       "name": "迅捷",
       "bondType": "REGULAR",
-      "activateCount": 2
+      "activateCount": 2,
+      "hasLayers": true
     },
     {
       "name": "远见",
       "bondType": "REGULAR",
-      "activateCount": 2
+      "activateCount": 2,
+      "hasLayers": true
     }
   ],
   "jobChangeEquipmentToCovenant": {
