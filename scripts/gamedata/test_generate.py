@@ -3,6 +3,7 @@ import unittest
 from types import SimpleNamespace
 
 from generate import append_diy
+from catalog import process_covenants
 
 
 class DiyCatalogTests(unittest.TestCase):
@@ -34,6 +35,18 @@ class DiyCatalogTests(unittest.TestCase):
         self.assertEqual(rows["新增协防"]["additionalCovenants"], ["协防干员"])
         self.assertTrue(rows["新增干员"]["diy"])
         self.assertEqual(extra["新增干员"]["charId"], "char_new")
+
+
+class CovenantLayerFlagTests(unittest.TestCase):
+    def test_layer_flag_comes_from_official_no_stack(self):
+        bonds = {
+            "soloShip": {"name": "独行", "activeCount": 1, "noStack": True},
+            "skillfulShip": {"name": "灵巧", "activeCount": 2},
+        }
+        rows = process_covenants(bonds, {"soloShip": {"bondType": "REGULAR"}, "skillfulShip": {"bondType": "REGULAR"}})
+        flags = {row["name"]: row["hasLayers"] for row in rows}
+        self.assertFalse(flags["独行"])
+        self.assertTrue(flags["灵巧"])
 
 
 if __name__ == "__main__":
