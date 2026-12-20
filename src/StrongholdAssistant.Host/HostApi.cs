@@ -103,6 +103,7 @@ public sealed partial class HostApi
             covenants = covenants.Select(c => new
             {
                 id = ids[c.Name], name = c.Name, kind = c.BondType == "SEASON" ? "core" : "extra",
+                hasLayers = c.HasLayers,
                 thresholds = LineupPlanner.HasSecondLevel(c) && !LineupPlanner.IsSecondLevelManual(c)
                     ? new[] { LineupPlanner.CreateGoal(c, 1).Count, LineupPlanner.CreateGoal(c, 2).Count }
                     : new[] { LineupPlanner.CreateGoal(c, 1).Count },

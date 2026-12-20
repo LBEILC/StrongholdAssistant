@@ -13,6 +13,8 @@ export interface Covenant {
   id: CovenantId
   name: string
   kind: 'core' | 'extra' // 核心盟约（国家）/ 附加盟约
+  /** 这个盟约在游戏里有没有层数（由游戏表 noStack 生成）。false 时 layer 恒为 0，不要显示层数或算进叠层。 */
+  hasLayers: boolean
   thresholds: number[] // 各档激活所需人数，升序
   effects: CovenantEffect[]
 }
