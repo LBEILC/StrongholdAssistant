@@ -2,7 +2,7 @@
   import { slide } from 'svelte/transition'
   import { app } from '../lib/state.svelte'
   import { asset } from '../lib/assets'
-  import { history, modeText, resultText, stats, pct, defaultsFromHistory, type ModeId, type RangeId } from '../lib/history.svelte'
+  import { history, modeText, resultText, stats, pct, defaultsFromHistory, layerTrend, type ModeId, type RangeId } from '../lib/history.svelte'
   import { charMap, itemMap, recordToLineup } from '../lib/skland'
   import type { MatchRecord } from '../lib/api/types'
   import SectionHeader from '../components/SectionHeader.svelte'
@@ -20,9 +20,59 @@
   let mode = $state<ModeId>('all')
   let range = $state<RangeId>('all')
   const records = $derived(history.records ?? [])
-  const s = $derived(stats(records, mode, range))
+  const layerable = new Set(app.catalog.covenants.filter((c) => c.hasLayers).map((c) => c.id))
+  const s = $derived(stats(records, mode, range, layerable))
+  const byCov = new Map(app.catalog.covenants.map((c) => [c.id, c]))
   const byChar = charMap(app.catalog)
   const byItem = itemMap(app.catalog)
+
+  // 近 10 场叠层图：筛选只作用于这块图，不动上面的偏好统计
+  let layerCov = $state<string>('all')
+  const layer = $derived(layerTrend(records, mode, range, layerable, layerCov))
+  const layerLabel = $derived(layerCov === 'all' ? '全部盟约' : (byCov.get(layerCov)?.name ?? layerCov))
+  const chart = $derived.by(() => {
+    const pts = layer.points
+    const max = Math.max(1, ...pts.map((p) => p.layer))
+    const points = pts.map((p, i) => ({
+      ...p,
+      x: pts.length > 1 ? (i / (pts.length - 1)) * 100 : 50,
+      y: 100 - (p.layer / max) * 100,
+    }))
+    const line = points.map((p) => `${p.x},${p.y}`).join(' ')
+    return {
+      max,
+      points,
+      line,
+      area: points.length > 1 ? `0,100 ${line} 100,100` : '',
+      avgY: 100 - (layer.average / max) * 100,
+    }
+  })
+  let layerDialog = $state<HTMLDialogElement>()
+  let layerPick = $state('all')
+  $effect(() => {
+    if (layerCov !== 'all' && !layer.options.some((o) => o.id === layerCov)) layerCov = 'all'
+  })
+  function openLayerFilter() {
+    layerPick = layer.options.some((o) => o.id === layerCov) ? layerCov : 'all'
+    if (!layerDialog) return
+    layerDialog.returnValue = ''
+    layerDialog.showModal()
+    layerDialog.querySelector<HTMLButtonElement>('.apply')?.focus()
+  }
+  function closeLayerFilter() {
+    layerDialog?.close()
+  }
+  function onLayerFilterClose() {
+    if (layerDialog?.returnValue === 'apply') {
+      const valid = layerPick === 'all' || layer.options.some((o) => o.id === layerPick)
+      layerCov = valid ? layerPick : 'all'
+    }
+    if (layerDialog) layerDialog.returnValue = ''
+  }
+  function layerTip(p: { time: string; layer: number; result: string; topId: string | null }) {
+    const top = p.topId ? (byCov.get(p.topId)?.name ?? p.topId) : ''
+    return `${when(p.time)} · ${p.result}\n${top ? `${top} ${p.layer} 层` : '没有叠层记录'}`
+  }
   const strategyName = (id: string | null) => app.catalog.strategies.find((x) => x.id === id)?.name ?? (id ? '未知策略' : '无策略')
   const bossName = (id: string) => app.catalog.bosses.find((b) => b.id === id)?.name ?? '未知首领'
 
@@ -268,6 +318,56 @@
       </div>
       {/if}
 
+      {#if s.covenants.length}
+        <button class="h5" class:folded={!shown('covs')} onclick={fold('covs')} aria-expanded={shown('covs')}>常用盟约 <small>叠层局数 · 最高层数</small><Icon name="arrowDown" size={13} /></button>
+        {#if shown('covs')}
+        <div class="covs">
+          {#each s.covenants as g (g.id)}
+            {@const cov = app.catalog.covenants.find((c) => c.id === g.id)}
+            {#if cov}
+              <button
+                class="covc"
+                onclick={() => (app.detail = { kind: 'covenant', id: g.id })}
+                title="{cov.name}：{g.n} 局 · 胜率 {pct(g.wins, g.n)} · 最高 {g.bestLayer} 层">
+                <BondIcon id={g.id} size={36} on asButton={false} />
+                <b class="cnt term">{g.n}<small> 场</small></b>
+                <span class="cn">{cov.name}</span>
+                <span class="cs">最高 <b class="term">{g.bestLayer}</b></span>
+              </button>
+            {/if}
+          {/each}
+        </div>
+        {/if}
+      {/if}
+
+      {#if layer.options.length}
+        <div class="h5row">
+          <button class="h5" class:folded={!shown('layer')} onclick={fold('layer')} aria-expanded={shown('layer')}>近 {layer.points.length} 场叠层 <small>均 {Math.round(layer.average)}</small><Icon name="arrowDown" size={13} /></button>
+          {#if shown('layer')}
+            <button class="fbtn" class:on={layerCov !== 'all'} onclick={openLayerFilter} aria-haspopup="dialog">{layerLabel}<Icon name="arrowDown" size={11} /></button>
+          {/if}
+        </div>
+        {#if shown('layer')}
+        <div class="lchart" role="img" aria-label="最近 {layer.points.length} 场叠层，平均 {Math.round(layer.average)} 层">
+          <div class="lplot">
+            <svg class="lline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <line class="lavg" x1="0" x2="100" y1={chart.avgY} y2={chart.avgY} />
+              {#if chart.points.length > 1}
+                <polygon class="larea" points={chart.area} />
+                <polyline points={chart.line} />
+              {/if}
+            </svg>
+            {#each chart.points as p, i (p.time + i)}
+              <span class="lpt" style:left="{p.x}%" style:top="{p.y}%" title={layerTip(p)}>
+                <span class="ldot"></span>
+                <b class="lval term">{p.layer}</b>
+              </span>
+            {/each}
+          </div>
+        </div>
+        {/if}
+      {/if}
+
       <button class="h5" class:folded={!shown('ops')} onclick={fold('ops')} aria-expanded={shown('ops')}>常用干员 <small>出场局数 · 出场时通关率</small><Icon name="arrowDown" size={13} /></button>
       {#if shown('ops')}
       <div class="ops">
@@ -286,6 +386,34 @@
     {/if}
     </div>
     {/if}
+
+    <dialog bind:this={layerDialog} class="layer-filter" aria-labelledby="layer-filter-title" onclose={onLayerFilterClose}>
+      <form method="dialog">
+        <header class="dlg-head">
+          <h2 id="layer-filter-title">叠层筛选</h2>
+          <button class="dlg-x" value="cancel" aria-label="关闭"><Icon name="close" size={16} /></button>
+        </header>
+        <div class="dlg-body">
+          <span class="dlg-label" id="layer-cov-label">盟约</span>
+          <div class="covpick" role="group" aria-labelledby="layer-cov-label">
+            <button type="button" class="pick all" class:on={layerPick === 'all'} aria-pressed={layerPick === 'all'} onclick={() => (layerPick = 'all')}>全部</button>
+            {#each layer.options as o (o.id)}
+              {@const cov = byCov.get(o.id)}
+              {#if cov}
+                <button type="button" class="pick" class:on={layerPick === o.id} aria-pressed={layerPick === o.id} onclick={() => (layerPick = o.id)} title={cov.name}>
+                  <BondIcon id={o.id} size={22} on asButton={false} />
+                  <span>{cov.name}</span>
+                </button>
+              {/if}
+            {/each}
+          </div>
+          <p class="lnote">「全部」时每场取层数最高的盟约；选定盟约时只统计含该盟约的局。只影响这块叠层图。</p>
+        </div>
+        <footer class="dlg-foot">
+          <button class="apply" value="apply">确定</button>
+        </footer>
+      </form>
+    </dialog>
   </section>
 </div>
 
@@ -620,6 +748,101 @@
     color: var(--fg-4);
     margin-left: 6px;
   }
+  .h5row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 0 0;
+    min-width: 0;
+  }
+  .h5row .h5 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+  .fbtn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 3px;
+    height: 22px;
+    padding: 0 4px 0 7px;
+    font-size: var(--fs-sm);
+    color: var(--fg-3);
+    background: var(--bg-2);
+    white-space: nowrap;
+  }
+  .fbtn:hover,
+  .fbtn.on {
+    color: var(--fg-1);
+    background: var(--bg-3);
+  }
+  .fbtn.on {
+    color: var(--mint);
+  }
+  .lchart {
+    position: relative;
+    box-sizing: border-box;
+    height: 124px;
+    padding: 22px 12px 8px;
+    background: var(--bg-1);
+    box-shadow: inset 0 0 0 1px var(--line-soft);
+  }
+  .lplot {
+    position: relative;
+    height: 100%;
+  }
+  .lline {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .lline .larea {
+    fill: rgb(var(--mint-rgb) / 0.09);
+  }
+  .lline polyline {
+    fill: none;
+    stroke: var(--mint);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .lline .lavg {
+    stroke: var(--fg-4);
+    stroke-width: 1;
+    stroke-dasharray: 3 4;
+    vector-effect: non-scaling-stroke;
+  }
+  .lpt {
+    position: absolute;
+    width: 0;
+    height: 0;
+  }
+  .ldot {
+    position: absolute;
+    left: -3px;
+    top: -3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--mint);
+    box-shadow: var(--mint-glow);
+  }
+  .lval {
+    position: absolute;
+    left: 0;
+    bottom: 5px;
+    transform: translateX(-50%);
+    font-size: var(--fs-2xs);
+    font-weight: var(--fw-base);
+    color: var(--fg-2);
+    white-space: nowrap;
+    pointer-events: none;
+  }
   .trend {
     display: flex;
     align-items: flex-end;
@@ -679,6 +902,58 @@
     grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
     gap: 6px;
   }
+  .covs {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+    gap: 6px 4px;
+  }
+  .covc {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    text-align: center;
+    color: var(--fg-3);
+  }
+  .covc :global(.disc) {
+    transition: transform var(--t-fast) var(--ease-out);
+  }
+  .covc:hover :global(.disc) {
+    transform: scale(1.06);
+  }
+  .covc .cnt {
+    font-size: var(--fs-xl);
+    line-height: 1.1;
+    color: var(--fg-1);
+    white-space: nowrap;
+  }
+  .cnt small {
+    margin-left: 1px;
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-base);
+    color: var(--fg-3);
+  }
+  .covc .cn {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-sm);
+    color: var(--fg-2);
+  }
+  .covc:hover .cn {
+    color: var(--fg-1);
+  }
+  .covc .cs {
+    font-size: var(--fs-2xs);
+    color: var(--fg-3);
+    white-space: nowrap;
+  }
+  .covc .cs b {
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
   .opc {
     display: flex;
     flex-direction: column;
@@ -703,5 +978,120 @@
     white-space: nowrap;
     font-size: var(--fs-sm);
     color: var(--fg-1);
+  }
+
+  .layer-filter {
+    box-sizing: border-box;
+    width: min(432px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    max-height: min(84dvh, 700px);
+    padding: 0;
+    border: 0;
+    overflow-y: auto;
+    color: var(--fg-1);
+    font: inherit;
+    background: var(--noise), linear-gradient(180deg, var(--sheet-top), var(--sheet-bottom) 160px);
+    box-shadow:
+      inset 0 0 0 1px var(--line-strong),
+      0 16px 40px rgb(var(--shade-rgb) / 0.6);
+  }
+  .layer-filter::backdrop {
+    background: var(--scrim-strong);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  .layer-filter:modal {
+    overscroll-behavior: contain;
+  }
+  .layer-filter form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .dlg-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 14px 6px;
+  }
+  .dlg-head h2 {
+    margin: 0;
+    font-size: var(--fs-2xl);
+  }
+  .dlg-x {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    margin-left: auto;
+    color: var(--fg-3);
+  }
+  .dlg-x:hover {
+    color: var(--fg-1);
+    background: var(--bg-4);
+  }
+  .dlg-body {
+    padding: 0 14px 10px;
+  }
+  .dlg-label {
+    display: block;
+    margin: 6px 0;
+    font-size: var(--fs-sm);
+    color: var(--fg-3);
+  }
+  .covpick {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
+    gap: 6px;
+  }
+  .pick {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    min-height: 34px;
+    padding: 4px 7px;
+    font-size: var(--fs-base);
+    color: var(--fg-2);
+    text-align: left;
+    background: var(--bg-1);
+    box-shadow: inset 0 0 0 1px var(--line-soft);
+  }
+  .pick > span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pick.all {
+    justify-content: center;
+  }
+  .pick:hover {
+    color: var(--fg-1);
+  }
+  .pick.on {
+    color: var(--fg-1);
+    background: var(--bg-3);
+    box-shadow: inset 0 0 0 1px var(--mint);
+  }
+  .lnote {
+    margin: 10px 0 0;
+    font-size: var(--fs-sm);
+    line-height: 1.5;
+    color: var(--fg-3);
+  }
+  .dlg-foot {
+    padding: 10px 14px 14px;
+  }
+  .apply {
+    width: 100%;
+    height: 36px;
+    font-size: var(--fs-md);
+    font-weight: var(--fw-bold);
+    color: var(--mint-ink);
+    background: var(--mint);
+  }
+  .apply:hover {
+    background: var(--mint-hi);
   }
 </style>

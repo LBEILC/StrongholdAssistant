@@ -56,18 +56,67 @@ export interface Stats {
   avgRound: number
   avgSpent: number
   strategies: { id: string; n: number; wins: number }[]
+  /** 常用盟约：叠层局数、其中的通关局数、最高层数 */
+  covenants: { id: string; n: number; wins: number; bestLayer: number }[]
   operators: { id: string; n: number; wins: number }[]
   /** 最近 20 局，旧到新 */
   trend: SklandRecord[]
 }
 
-/** 只算有结果（对上了森空岛战绩）的局 */
-export function stats(records: MatchRecord[], mode: ModeId, range: RangeId): Stats {
+export interface LayerPoint {
+  time: string
+  /** 这一局的叠层数：全部盟约时取最高的一项，指定盟约时取那一项 */
+  layer: number
+  result: string
+  /** 这一局的最高盟约；指定盟约时就是选中的盟约，没有层数时为 null */
+  topId: string | null
+}
+
+export interface LayerTrend {
+  /** 当前记录里出现过的可叠层盟约，按场数从多到少 */
+  options: { id: string; n: number }[]
+  points: LayerPoint[]
+  average: number
+}
+
+/**
+ * 「近 10 场叠层」：全部时每场取层数最高的盟约；指定盟约时只算含该盟约的局。
+ * 候选盟约来自目录的 hasLayers，不用历史上有没有出现过正数来猜。
+ */
+export function layerTrend(records: MatchRecord[], mode: ModeId, range: RangeId, layerable: ReadonlySet<string>, covenantId: 'all' | string = 'all'): LayerTrend {
+  const rs = results(records, mode, range)
+  const counts = new Map<string, number>()
+  for (const s of rs)
+    for (const id of new Set(s.covenants.map((c) => c.id).filter((id) => layerable.has(id))))
+      counts.set(id, (counts.get(id) ?? 0) + 1)
+  const options = [...counts]
+    .map(([id, n]) => ({ id, n }))
+    .sort((a, b) => b.n - a.n || a.id.localeCompare(b.id))
+  const games = covenantId === 'all' ? rs : rs.filter((s) => s.covenants.some((c) => c.id === covenantId))
+  const points = games.slice(-10).map((s) => {
+    if (covenantId !== 'all')
+      return { time: s.time, layer: s.covenants.find((c) => c.id === covenantId)?.layer ?? 0, result: resultText(s), topId: covenantId }
+    const top = s.covenants.reduce<{ id: string; layer: number } | null>(
+      (best, c) => (layerable.has(c.id) && c.layer > 0 && (!best || c.layer > best.layer) ? c : best),
+      null,
+    )
+    return { time: s.time, layer: top?.layer ?? 0, result: resultText(s), topId: top?.id ?? null }
+  })
+  return { options, points, average: points.length ? points.reduce((n, p) => n + p.layer, 0) / points.length : 0 }
+}
+
+/** 当前模式 / 时间范围里有结果（对上了森空岛战绩）的局 */
+function results(records: MatchRecord[], mode: ModeId, range: RangeId) {
   const since = range === 'all' ? 0 : Date.now() - Number(range) * 86400_000
-  const rs = records
+  return records
     .flatMap((r) => (r.skland ? [r.skland] : []))
     .filter((s) => (mode === 'all' || s.mode === mode) && Date.parse(s.time) >= since)
     .sort((a, b) => a.time.localeCompare(b.time))
+}
+
+/** 只算有结果（对上了森空岛战绩）的局 */
+export function stats(records: MatchRecord[], mode: ModeId, range: RangeId, layerable: ReadonlySet<string>): Stats {
+  const rs = results(records, mode, range)
   const group = (keys: (s: SklandRecord) => string[]) => {
     const m = new Map<string, { id: string; n: number; wins: number }>()
     for (const s of rs)
@@ -79,12 +128,25 @@ export function stats(records: MatchRecord[], mode: ModeId, range: RangeId): Sta
     return [...m.values()].sort((a, b) => b.n - a.n || b.wins - a.wins)
   }
   const avg = (f: (s: SklandRecord) => number) => (rs.length ? rs.reduce((n, s) => n + f(s), 0) / rs.length : 0)
+  const covenants = new Map<string, { id: string; n: number; wins: number; bestLayer: number }>()
+  for (const s of rs) {
+    const layers = new Map<string, number>()
+    // 只有目录里标了 hasLayers 的盟约才进榜；layer 为 0 的局不算叠层
+    for (const c of s.covenants) if (layerable.has(c.id) && c.layer > 0) layers.set(c.id, Math.max(layers.get(c.id) ?? 0, c.layer))
+    for (const [id, layer] of layers) {
+      const g = covenants.get(id) ?? covenants.set(id, { id, n: 0, wins: 0, bestLayer: 0 }).get(id)!
+      g.n++
+      if (s.success) g.wins++
+      g.bestLayer = Math.max(g.bestLayer, layer)
+    }
+  }
   return {
     total: rs.length,
     wins: rs.filter((s) => s.success).length,
     avgRound: avg((s) => s.passRound),
     avgSpent: avg((s) => s.coinSpent),
     strategies: group((s) => (s.strategyId ? [s.strategyId] : [])).slice(0, 8),
+    covenants: [...covenants.values()].sort((a, b) => b.n - a.n || b.bestLayer - a.bestLayer || b.wins - a.wins).slice(0, 8),
     operators: group((s) => s.operators.map((o) => o.id)).slice(0, 20),
     trend: rs.slice(-20),
   }
