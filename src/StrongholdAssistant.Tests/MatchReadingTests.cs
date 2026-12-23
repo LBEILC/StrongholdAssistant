@@ -33,6 +33,13 @@ public sealed class MatchReadingTests(EnemyRecognitionFixture fixture, ITestOutp
     }
 
     [Fact]
+    public void CustomScreenPortraitConfirmsTheSelectedStrategy()
+    {
+        var reader = new MatchStrategyReader(fixture.Engine, Data, new Dictionary<string,string>());
+        Assert.Equal("band_takecare", reader.ReadCustomPortrait(Frame("custom457-strategy.jpg")));
+    }
+
+    [Fact]
     public async Task BothStrategySourcesReadMech()
     {
         var api = await Api();

@@ -4,6 +4,20 @@ namespace StrongholdAssistant.Tests.Services;
 
 public class GameSourceSelectionTests
 {
+    [Fact]
+    public void ManualAddressRemainsBoundWhenDiscoveryReordersAliases()
+    {
+        const string address = "127.0.0.1:16384";
+        EmulatorDevice tcp = new("MuMu", "adb", address, "{}");
+        var alias = tcp with { Name = "兼容入口", Serial = "emulator-5554" };
+        GameSourceSelection Select(string requested, params EmulatorDevice[] devices) =>
+            GameSourceSelection.FindManual("mumu", requested, [], devices, _ => null,
+                d => d with { DisplayId = 0 });
+        var initial = Select(address, tcp, alias);
+        Assert.Equal(initial.Device, Select(address, alias, tcp).Device);
+        Assert.NotEqual(initial.Device, Select("127.0.0.1:16416", tcp, alias).Device);
+    }
+
     [Theory]
     [InlineData("mumu")]
     [InlineData("ldplayer")]

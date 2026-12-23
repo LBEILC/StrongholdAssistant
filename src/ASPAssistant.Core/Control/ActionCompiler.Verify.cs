@@ -10,6 +10,8 @@ public sealed partial class ActionCompiler
         if (action is StartSoloAction or LeaveResultAction) return VerifyMenu(action, before, after);
         var b = Read(action, before);
         var a = Read(action, after);
+        if (action is BuyAction && b.Board && a.BlockedPurchaseDetail)
+            return new(false, "整备区 10/10，先卖或上场") { Dismiss = a.Center(1648, 474) };
         if (action is ReadyAction { On: true })
         {
             if (a.ReadyConfirmation != null) return new(b.Board && b.ReadyConfirmation == null, "游戏正在等待确认进入战斗");
@@ -38,6 +40,8 @@ public sealed partial class ActionCompiler
                 string? id = reader.ReadSelectionAsync(after.Image, a.W, a.H).GetAwaiter().GetResult();
                 if (id is not null) return id == strategy.StrategyId;
                 if (StrategyPage(a)) return false;
+                if (a.Heading.Contains("自选编队") && reader.ReadCustomPortrait(after.Image) is { } portrait)
+                    return portrait == strategy.StrategyId;
                 return after.State?.StrategyId.Value is { } current ? current == strategy.StrategyId : null;
             }
             if (action is PickCustomAction custom)
@@ -83,16 +87,38 @@ public sealed partial class ActionCompiler
                     return b.Unit(sell.From) is { } sold && (sell.Expect is null || sold.Operator == sell.Expect)
                         && a.Unit(sell.From) is null && a.Money > b.Money;
                 case BuyAction buy:
+                    // 收店时本阶段只有展开操作；买哪张卡由下一张展开画面重新编译。
+                    if (!b.Shop) return a.Shop;
                     if (buy.Slot is < 0 or > 5) return false;
                     string? name = Card(b, buy.Slot);
                     if (name is null || buy.Expect is not null && name != buy.Expect) return false;
                     bool? empty = a.Cards.ContainsKey(buy.Slot) ? false : a.EmptySlots.Contains(buy.Slot) ? true :
                         StateCard(a, buy.Slot)?.Bought.Value == true ? true : null;
                     bool? spent = a.Money.HasValue && b.Money.HasValue ? a.Money < b.Money : null;
-                    bool? gained = before.Field != null && after.Field != null ?
-                        after.Field.Units.Count(u => u.Zone == "bench") > before.Field.Units.Count(u => u.Zone == "bench") : null;
+                    // 已售卡位也有长直边。扣款后可用该格中央的空槽图案补证。
+                    if (empty is null && spent == true && a.Shop && HasCardMark(a, _emptyCard, [buy.Slot], .15, .63))
+                        empty = true;
+                    bool? gained = null;
+                    if (_operators.Contains(name))
+                    {
+                        if (before.Field != null && after.Field != null)
+                            gained = after.Field.Units.Count(u => u.Zone == "bench") > before.Field.Units.Count(u => u.Zone == "bench");
+                    }
+                    else if (before.Field?.BenchItems is { } oldItems && after.Field?.BenchItems is { } newItems &&
+                        oldItems.All(i => i.Name != null) && newItems.All(i => i.Name != null))
+                        gained = newItems.Count(i => i.Name == name) > oldItems.Count(i => i.Name == name);
                     bool?[] signals = [empty, spent, gained];
-                    return signals.Count(v => v == true) >= 2 ? true : signals.Count(v => v == false) >= 2 ? false : null;
+                    if (signals.Count(v => v == true) >= 2) return true;
+                    if (b.Money is int initial && a.Money is int finalMoney && _operators.Contains(name))
+                    {
+                        // 三张同名合成后，普通商店被三张免费奖励替换；领完奖励恢复原店。
+                        if (initial > finalMoney && IsRewardShop(a) && ReadPrice(b, buy.Slot) == initial - finalMoney &&
+                            before.Field is { } oldField && after.Field is { } newField &&
+                            newField.Units.Length == oldField.Units.Length - 1) return true;
+                        if (initial == finalMoney && gained == true && IsRewardShop(b) &&
+                            a.Cards.Any(c => b.Cards.GetValueOrDefault(c.Key) != c.Value)) return true;
+                    }
+                    return signals.Count(v => v == false) >= 2 ? false : null;
                 case RefreshAction:
                     if (!a.Shop) return null;
                     bool changed = Enumerable.Range(0, 6).Any(i => Card(a, i) is { } card && card != Card(b, i));
@@ -110,4 +136,16 @@ public sealed partial class ActionCompiler
             }
         }
     }
+
+    private int? ReadPrice(View v, int slot)
+    {
+        if (v.Theme != GameShopTheme.Closure) return null;
+        using var bytes = new MemoryStream(v.Frame.Image);
+        using var bitmap = new System.Drawing.Bitmap(bytes);
+        var rect = ShopLayout.Card(slot, v.W, v.H, v.K, v.Theme);
+        return ShopReader.ReadClosurePriceAsync(_ocr, bitmap, (int)(rect.Left + rect.Width / 2), v.K).GetAwaiter().GetResult();
+    }
+
+    private bool IsRewardShop(View v) => v.Shop && v.Cards.Count == 3 &&
+        Enumerable.Range(3, 3).All(i => v.Cards.TryGetValue(i, out var name) && _operators.Contains(name) && ReadPrice(v, i) == 0);
 }

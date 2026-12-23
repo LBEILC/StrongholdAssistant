@@ -20,6 +20,7 @@ public sealed partial class RosterReader
 {
     private readonly IOcrEngine _ocr;
     private readonly Dictionary<string, JsonElement> _operators;
+    private readonly Dictionary<string, string> _skinOwners;
     private readonly Dictionary<string, Dictionary<string, double[]>> _templates;
     private readonly PrototypeCatalog _prototypes;
     private readonly Dictionary<string, byte[]> _prototypeBonds;
@@ -32,6 +33,8 @@ public sealed partial class RosterReader
             .ToDictionary(p => Path.GetFileNameWithoutExtension(p) + "Ship", File.ReadAllBytes);
         using var extra = JsonDocument.Parse(File.ReadAllText(Path.Combine(data, "codex_extra.json")));
         _operators = extra.RootElement.GetProperty("operators").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone());
+        _skinOwners = _operators.SelectMany(op => Options(op.Value, "skins").Select(id => (id, op.Key)))
+            .ToDictionary(p => p.id, p => p.Key);
         _templates = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, double[]>>>(File.ReadAllText(Path.Combine(data, "roster_templates.json")))!;
         foreach (var (name, group) in _templates)
             foreach (var key in group.Keys.ToArray()) group[key] = Normalize(name == "skins" ? SkinPixels(group[key]) : group[key]);
@@ -45,16 +48,22 @@ public sealed partial class RosterReader
         using var image = RosterCoordinates.Normalize(original);
         using var png = new MemoryStream(); image.Save(png, System.Drawing.Imaging.ImageFormat.Png);
         var bytes = png.ToArray();
-        var header = string.Concat((await _ocr.RecognizeRegionAsync(bytes, 250, 10, 485, 90)).Select(l => l.Text.Replace(" ", "")));
-        if (!header.Contains("自选编队") || !(header.Contains("选配助战") || header.Contains("物资调配"))) return null;
+        var titles = (await _ocr.RecognizeRegionAsync(bytes, 250, 10, 485, 90)).Select(l => l.Text.Replace(" ", "")).ToArray();
+        var header = string.Concat(titles);
+        // 性能浮窗盖住「自」时会读成「息」。只在两个计数和助战入口都在时认这个变体。
+        bool covered = header.Contains("息选编队") && header.Contains("选配助战") && header.Contains("/30") && header.Contains("/12");
+        if (!covered && !(header.Contains("自选编队") && (header.Contains("选配助战") || header.Contains("物资调配")))) return null;
         var filter = string.Concat((await _ocr.RecognizeRegionAsync(bytes, image.Width - 230, 15, 230, 210)).Select(l => l.Text.Replace(" ", "")));
         if (filter.Contains("收起") && filter.Contains("ALL", StringComparison.OrdinalIgnoreCase))
             throw new IOException("先关掉右侧的盟约筛选");
-        var countMatch = System.Text.RegularExpressions.Regex.Match(header, @"(\d+)/12");
-        int? count = countMatch.Success ? int.Parse(countMatch.Groups[1].Value) : null;
+        // 浮窗读数可能紧贴人数，不拼接不同文字框里的数字。
+        var countMatch = titles.Select(t => System.Text.RegularExpressions.Regex.Match(t, @"(?<![\d.])([0-9]|1[0-2])/12(?!\d)"))
+            .FirstOrDefault(m => m.Success);
+        int? count = countMatch is null ? null : int.Parse(countMatch.Groups[1].Value);
         var cards = new List<RosterCard>();
         var unknown = new List<string>();
         var grid = LocateGrid(image).OrderBy(p => p.X).ThenBy(p => p.Y).ToArray();
+        if (covered && grid.Length == 0) return null;
         var pending = new List<PrototypeCard>();
         foreach (var (sourceX, sourceY, scale) in grid)
         {
@@ -75,11 +84,6 @@ public sealed partial class RosterReader
             if (!_operators.ContainsKey(text) && !_prototypes.IsPrototype(text))
                 text = string.Concat((await _ocr.RecognizeLineAsync(cardBytes, x - 35, y + 249, 160, 30)).Select(l => l.Text.Replace(" ", "")));
             text = text.Replace("タ", "夕").Replace("傑", "杰");
-            if (!_operators.ContainsKey(text) && !_prototypes.IsPrototype(text))
-            {
-                var suffixes = _operators.Keys.Where(n => n.Length >= 2 && text.EndsWith(n, StringComparison.Ordinal)).OrderByDescending(n => n.Length).ToArray();
-                if (suffixes.Length > 0) text = suffixes[0];
-            }
             bool realPith = false;
             if (text == "Pith")
             {
@@ -102,13 +106,15 @@ public sealed partial class RosterReader
                     await ReadPrototypeTier(cardBytes), ReadPrototypeBonds(cardImage)));
                 continue;
             }
+            var portrait = Vector(cardImage, new(x + 3, y + 30, 106, 110));
+            if (!realPith) text = ResolveName(text, portrait, cardImage);
             if (!_operators.TryGetValue(text, out var op))
             {
                 unknown.Add($"{text} ({sourceX},{sourceY})");
                 AppLogger.Info("Roster", $"未匹配名字：{text} ({sourceX},{sourceY})");
                 continue;
             }
-            var skin = Match("skins", Options(op, "skins"), Vector(cardImage, new(x + 3, y + 30, 106, 110)));
+            var skin = Match("skins", Options(op, "skins"), portrait);
             string? skill = null;
             for (int i = 0; i < Options(op, "skills").Length; i++)
             {
@@ -221,12 +227,46 @@ public sealed partial class RosterReader
 
     private static string[] Options(JsonElement op, string field) => op.TryGetProperty(field, out var a)
         ? a.EnumerateArray().Select(v => v.GetProperty("id").GetString()!).ToArray() : [];
-    private (string? Id, double Score, double Margin) Match(string group, string[] ids, double[] sample)
+
+    private string ResolveName(string text, double[] portrait, Bitmap card)
+    {
+        // 所有皮肤一起竞争，原型头像也参与排歧，但不能按头像把原型记成持有。
+        var best = Match("skins", _templates["skins"].Keys, portrait);
+        if (best.Score < .80 || best.Margin < .10 || best.Id is null) return text;
+        if (!_skinOwners.TryGetValue(best.Id, out var name) || name == text) return text;
+        if (_prototypes.IsPrototype(name) || name == PithIdentity.Gift) return "";
+        // 异格前缀漏字后，剩下的名字可能恰好是本体。其余精确读名照旧。
+        bool exact = _operators.ContainsKey(text);
+        if (exact && !name.EndsWith(text, StringComparison.Ordinal) && !text.EndsWith(name, StringComparison.Ordinal)) return text;
+
+        // 头像和同一卡面至少两格技能图标都吻合才补名。仅有名字后缀或单张相似头像不够。
+        var skills = Options(_operators[name], "skills");
+        int matched = 0;
+        for (int i = 0; i < skills.Length; i++)
+        {
+            var icon = Vector(card, new(182, 24 + i * 97, 72, 72));
+            var skill = Match("skills", _templates["skills"].Keys, icon);
+            if (skill.Id == skills[i] && skill.Score >= .55 && ++matched == 2) return name;
+        }
+        // 本体与异格证据冲突，不能按短名记成已持有。
+        return exact ? "" : text;
+    }
+
+    private (string? Id, double Score, double Margin) Match(string group, IEnumerable<string> ids, double[] sample)
     {
         sample = Normalize(group == "skins" ? SkinPixels(sample) : sample);
-        var scores = ids.Where(_templates[group].ContainsKey).Select(id => (Id: id,
-            Score: _templates[group][id].Zip(sample, (a, b) => a * b).Sum())).OrderByDescending(p => p.Score).ToArray();
-        return scores.Length == 0 ? (null, 0, 0) : (scores[0].Id, scores[0].Score, scores[0].Score - (scores.Length > 1 ? scores[1].Score : 0));
+        // 全库核对时只保留前两名，不为每个模板分配逐像素的迭代器。
+        string? best = null;
+        double first = double.NegativeInfinity, second = double.NegativeInfinity;
+        foreach (var id in ids)
+        {
+            if (!_templates[group].TryGetValue(id, out var template)) continue;
+            double score = 0;
+            for (int i = 0; i < sample.Length; i++) score += template[i] * sample[i];
+            if (score > first) { second = first; first = score; best = id; }
+            else if (score > second) second = score;
+        }
+        return best is null ? (null, 0, 0) : (best, first, first - (double.IsNegativeInfinity(second) ? 0 : second));
     }
     public static (int VisibleWidth, double ColumnSpacing) MeasureScroll(byte[] frame)
     {

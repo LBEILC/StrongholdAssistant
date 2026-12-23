@@ -11,7 +11,7 @@ public sealed partial class HostApi
 {
     private List<Strategy> _openingStrategies = [];
     private readonly object _adviceGate = new();
-    private sealed record OpeningInput(string? Mode, string? Boss, string? Map, CovenantState[] Covenants, string[] Bans);
+    private sealed record OpeningInput(string? Version, string? Mode, string? Boss, string? Map, CovenantState[] Covenants, string[] Bans);
     private OpeningInput? _adviceInput;
 
     private void ResetStrategyAdvice()
@@ -25,17 +25,22 @@ public sealed partial class HostApi
 
     private void ScheduleStrategyAdvice(bool mapOnly = false)
     {
-        var map = Field?.MapId ?? _boardMap;
+        if (OfflinePreview || LiveMatchSource && Match.Replay == null) return;
+        var replay = LiveMatchSource ? Match.Replay : null;
+        var map = replay != null ? replay.MapId : Field?.MapId ?? _boardMap;
+        var version = replay != null ? $"act3autochess@{replay.Version}" : _gameDataVersion;
         lock (_adviceGate)
         {
             var last = _adviceInput;
             if (mapOnly && last is null) return;
             var match = _match;
+            // 开局推荐按常规首领计算，进入隐秘核心回合不改写开局条件。
+            var boss = replay != null ? replay.BossId : match.BossId;
             var covenants = match.Source == "none" ? [] : match.Covenants;
-            if (last is not null && last.Mode == match.Mode?.Id && last.Map == map && last.Boss == match.BossId
+            if (last is not null && last.Version == version && last.Mode == match.Mode?.Id && last.Map == map && last.Boss == boss
                 && last.Covenants.SequenceEqual(covenants) && last.Bans.SequenceEqual(match.BannedOperators)) return;
 
-            var input = new OpeningInput(match.Mode?.Id, match.BossId, map, covenants, match.BannedOperators);
+            var input = new OpeningInput(version, match.Mode?.Id, boss, map, covenants, match.BannedOperators);
             _adviceInput = input;
             _match = match with { StrategyAdvice = null };
             _ = ComputeStrategyAdviceAsync(input);
@@ -48,7 +53,7 @@ public sealed partial class HostApi
         await Task.Delay(120).ConfigureAwait(false);
         lock (_adviceGate)
             if (!ReferenceEquals(input, _adviceInput)) return;
-        var state = new MatchState { GameDataVersion = TextFact(_gameDataVersion), ModeId = TextFact(input.Mode),
+        var state = new MatchState { GameDataVersion = TextFact(input.Version), ModeId = TextFact(input.Mode),
             MapId = TextFact(input.Map), BossId = TextFact(input.Boss),
             Covenants = ListFact(input.Covenants.Select(c => new MatchCovenant
                 { Id = TextFact(c.Id), Incomplete = BoolFact(c.Incomplete) }).ToArray()),
@@ -73,9 +78,6 @@ public sealed partial class HostApi
     {
         var mode = state.ModeId.Value;
         var basis = StrategyBasis(mode) ?? "";
-        if (mode?.StartsWith("mode_multi_", StringComparison.Ordinal) == true)
-            return new("unavailable", "多人模式的推荐还在训练，暂不提供", basis, [], new(0, 0), []);
-
         var candidates = _openingStrategies.Where(s => !s.InactiveModes.Contains(mode!)).Select(s => s.Id).ToArray();
         var recommendation = RecommendOpeningStrategies(state, candidates);
         if (recommendation.Candidates.Length == 0)

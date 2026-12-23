@@ -2,6 +2,7 @@
 // 推演只在界面里，不动游戏、不存盘；一键回到识别结果
 import { api } from './api'
 import { app } from './state.svelte'
+import { watchCurrent, watchSnapshot } from './matchSource'
 import type { BoardView, FieldCell, FieldState, FieldUnit, PlacementPlan } from './api'
 
 export const cellKey = (c: FieldCell) => `${c.zone}:${c.col}:${c.row}`
@@ -17,12 +18,14 @@ export const placeable = (b: BoardView | null, c: FieldCell) => {
 }
 
 // 旧宿主没有 board / placement（任务 169 之前）时当作没有，不挡住界面启动
-const [field0, board0, plan0] = await Promise.all([api.field(), api.board().catch(() => null), api.placement().catch(() => null)])
+const [field0, board0, plan0] = app.sourceKind ? [null, null, null] : await Promise.all([api.field(), api.board().catch(() => null), api.placement().catch(() => null)])
 
 class FieldStore {
   state = $state<FieldState | null>(field0)
   board = $state<BoardView | null>(board0)
-  plan = $state<PlacementPlan | null>(plan0)
+  private latestPlan = $state<PlacementPlan | null>(plan0)
+  plan = $derived(app.livePassive && (!app.liveReady || !this.state || this.latestPlan?.basedOn !== this.state.updatedAt)
+    ? null : this.latestPlan)
   /** 推演：识别结果里的格子（cellKey）→ 挪到的格子；空 = 没在推演 */
   moves = $state<Record<string, FieldCell>>({})
   /** 正在手动识别（「识别」按钮或快捷键） */
@@ -39,33 +42,62 @@ class FieldStore {
   planStale = $derived(!!this.plan && !!this.state && this.plan.basedOn !== this.state.updatedAt)
 
   constructor() {
-    api.onField((f) => {
-      this.state = f
-      // 推演里挪过的人，识别结果里已经不在原格的（被拖走、卖掉）就不再跟踪
-      const keys = new Set(f.units.map(cellKey))
-      this.moves = Object.fromEntries(Object.entries(this.moves).filter(([k]) => keys.has(k)))
-    })
-    api.onBoard((b) => (this.board = b))
-    api.onPlacement((p) => {
-      this.plan = p
-      this.planPending = false
+    $effect.root(() => {
+      $effect(() => {
+        if (!app.sourceKind) return
+        app.matchEpoch
+        this.state = this.board = this.latestPlan = null
+        this.moves = {}
+        this.recognizing = this.planPending = false
+      })
+      $effect(() => {
+        if (!app.canRecognize && !app.liveReady) return
+        app.matchEpoch
+        const passive = app.liveReady
+        const round = passive ? app.round : null
+        const setField = (f: FieldState | null) => {
+          if (passive) {
+            this.state = f?.round === round ? f : null
+            return
+          }
+          this.state = f
+          // 推演里的干员离开原格后不再跟踪。
+          const keys = new Set(f?.units.map(cellKey))
+          this.moves = Object.fromEntries(Object.entries(this.moves).filter(([k]) => keys.has(k)))
+        }
+        const setBoard = (b: BoardView | null) => {
+          this.board = !passive || (round !== null && b?.round === round) ? b : null
+        }
+        const setPlan = (p: PlacementPlan | null) => {
+          this.latestPlan = p
+          this.planPending = false
+        }
+        const live = app.sourceKind === 'live'
+        const offField = live ? watchCurrent(api.onField, api.field, setField) : watchSnapshot(api.onField, null, setField)
+        const offBoard = live ? watchCurrent(api.onBoard, api.board, setBoard) : watchSnapshot(api.onBoard, null, setBoard)
+        const offPlan = live ? watchCurrent(api.onPlacement, api.placement, setPlan) : watchSnapshot(api.onPlacement, null, setPlan)
+        if (passive) this.state = this.board = this.latestPlan = null
+        return () => { offField(); offBoard(); offPlan() }
+      })
     })
     api.onFieldHotkey(() => this.recognize(true))
   }
 
   /** 认一次场上，结果经 onField / onPlacement 推回来；失败把原因用提示条显示。快捷键触发时成功也提示一下（人在看游戏） */
   async recognize(byKey = false) {
-    if (this.recognizing) return
+    if (this.recognizing || !app.canRecognize) return
+    const epoch = app.matchEpoch
     this.recognizing = true
     this.planPending = true
     try {
       const f = await api.recognizeField()
-      if (byKey) app.showToast(`场上已识别：${f.units.length} 人`)
+      if (byKey) app.showToast(`场上已识别：${f.units.length} 人`, false, epoch)
     } catch (e) {
+      if (epoch !== app.matchEpoch) return
       this.planPending = false
-      app.showToast((e as Error).message, true)
+      app.showToast((e as Error).message, true, epoch)
     } finally {
-      this.recognizing = false
+      if (epoch === app.matchEpoch) this.recognizing = false
     }
   }
 
@@ -91,7 +123,9 @@ class FieldStore {
   }
 
   async confirm(cell: FieldCell, operator: string | null) {
-    this.state = await api.setFieldOperator(cell, operator)
+    const epoch = app.matchEpoch
+    const state = await api.setFieldOperator(cell, operator)
+    if (epoch === app.matchEpoch) this.state = state
   }
 }
 

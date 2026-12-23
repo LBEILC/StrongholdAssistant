@@ -26,6 +26,7 @@ public sealed class EnemyRouteStore
     public static EnemyRouteStore Load(string directory) => new(directory);
     private string ModeId(string? mode) => mode is null ? "mode_multi_normal" : _modes.GetValueOrDefault(mode, mode);
     public bool? IsSolo(string? mode) => mode is null ? null : ModeId(mode).StartsWith("mode_single_");
+    public bool IsBossRound(int round, string? mode) => _routes.IsBossRound(round, IsSolo(mode) == true, ModeId(mode));
     public int RoundCount(string? mode) => _routes.LastRound(IsSolo(mode) == true, ModeId(mode)) ?? 15;
     public RoundRoutes? Find(string mapId, int round, string? mode, string? boss) => Find(mapId, round, mode, boss, out _);
     public RoundRoutes? Find(string mapId, int round, string? mode, string? boss, out string? reason)

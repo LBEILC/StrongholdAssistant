@@ -1,6 +1,7 @@
 <script lang="ts">
   import { control } from '../lib/control.svelte'
   import { app } from '../lib/state.svelte'
+  import { sourceStatus } from '../lib/matchSource'
   import Icon from './Icon.svelte'
   import { api } from '../lib/api'
   import { cloud } from '../lib/sync.svelte'
@@ -26,16 +27,27 @@
   <span class="spacer"></span>
   <!-- 连上游戏只亮绿点（分辨率放进提示里，标题栏窄，显示了会挤掉「覆盖」）；没连上才写字 -->
   <!-- 找到游戏但用不了（模拟器分辨率不对、多开没选、ADB 没开）时写「无法连接」，原因放提示里 -->
-  <span
-    class="conn"
-    class:ok={conn.state === 'connected'}
-    class:warn={!!conn.problem}
-    title={conn.state === 'connected' ? `已连接${conn.source === 'mumu' ? ' MuMu 模拟器' : conn.source === 'ldplayer' ? '雷电模拟器' : '游戏窗口'} · ${conn.resolution}` : (conn.problem ?? '寻找游戏窗口…')}
-  >
-    <span class="dot"></span>
-    {#if conn.state !== 'connected'}<span class="txt">{conn.problem ? '无法连接' : '寻找游戏窗口…'}</span>{/if}
-    {#if conn.overlay}<em class="fs" title="侧栏盖在游戏画面左侧。买东西、布阵时可以点右边的按钮收成细条">覆盖</em>{/if}
-  </span>
+  {#if app.preview}
+    <span class="conn"><em class="fs">离线预览</em></span>
+  {:else if app.livePassive}
+    {@const source = app.sourceView.source}
+    {@const failed = app.sourceView.error === 'read'}
+    <span class="conn live" class:ok={!failed && source?.status === 'ready'} class:warn={failed || (source && !['waiting', 'ready'].includes(source.status))}
+      title={failed ? '无法读取对局数据' : source ? sourceStatus(source) : '正在读取数据来源…'}>
+      <span class="dot"></span><span class="txt">{#if source}旁路<span class="full">监听</span>{:else}读取中…{/if}</span>
+    </span>
+  {:else}
+    <span
+      class="conn"
+      class:ok={conn.state === 'connected'}
+      class:warn={!!conn.problem}
+      title={conn.state === 'connected' ? `已连接${conn.source === 'mumu' ? ' MuMu 模拟器' : conn.source === 'ldplayer' ? '雷电模拟器' : '游戏窗口'} · ${conn.resolution}` : (conn.problem ?? '寻找游戏窗口…')}
+    >
+      <span class="dot"></span>
+      {#if conn.state !== 'connected'}<span class="txt">{conn.problem ? '无法连接' : '寻找游戏窗口…'}</span>{/if}
+      {#if conn.overlay}<em class="fs" title="侧栏盖在游戏画面左侧。买东西、布阵时可以点右边的按钮收成细条">覆盖</em>{/if}
+    </span>
+  {/if}
   <!-- 工作台：宽窗口编阵容、逛广场；工作台里不收起，只有「收回侧栏」 -->
   {#if app.workbench}
     <button class="wbtn on" title="收回侧栏，回到游戏旁边" aria-label="收回侧栏" onclick={() => app.setWorkbench(false)}><Icon name="sidebar" size={15} /></button>
@@ -53,7 +65,7 @@
     <button class="wbtn" title="收起成细条" aria-label="收起成细条" onclick={() => app.collapse()}><Icon name="contractLeft" size={15} /></button>
   {/if}
   <!-- 自动操作开着时常驻（docs/自动操作.md）：点一下就关；正在执行时闪 -->
-  {#if control.settings.enabled}
+  {#if app.screenshot && control.settings.enabled}
     <button
       class="auto"
       class:busy={control.running}
@@ -134,7 +146,10 @@
   }
   /* 名字在按钮之后让出宽度，按钮永远不被挤掉（用户 2026-11-12 反馈） */
   .prof {
-    flex: none;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-style: normal;
     font-size: var(--fs-xs);
     padding: 0 5px;
@@ -187,10 +202,18 @@
     color: var(--fg-3);
     margin-right: 2px;
   }
+  .conn.live {
+    flex: none;
+  }
   .txt {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  @media (max-width: 359px) {
+    .txt .full {
+      display: none;
+    }
   }
   .fs {
     flex: none;

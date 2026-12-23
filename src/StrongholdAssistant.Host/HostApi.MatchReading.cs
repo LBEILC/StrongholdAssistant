@@ -59,6 +59,16 @@ public sealed partial class HostApi
             }
             if (read)
             {
+                // 中途连接时，从休整画面左上角读取完整模式名，控制端仍要求确认为单人才能下发。
+                if (Match.Mode == null && _informationDetector != null)
+                {
+                    var mode = await _informationDetector.ReadModeAsync(frame, width, height, _modes);
+                    if (generation == _matchReadingGeneration && Match.Mode == null && mode != null)
+                    {
+                        Match = Match with { Mode = mode };
+                        Changed?.Invoke("match", Match);
+                    }
+                }
                 var result = await _covenantBarReader.ReadAsync(frame, uiScale);
                 lock (_historyGate)
                 {

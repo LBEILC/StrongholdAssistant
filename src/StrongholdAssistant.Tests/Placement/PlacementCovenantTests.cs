@@ -103,6 +103,29 @@ public class PlacementCovenantTests
     }
 
     [Fact]
+    public async Task HelperOnlyRewardsStackableTargetsAndPreservesCombatEffects()
+    {
+        var (planner, map) = await LoadAsync();
+        // 合成转职让四种无层盟约同时激活，助力的全体加层会经过它们。
+        string[] flat = ["协防干员", "独行", "绝技", "调和"];
+        var pool = Pool("迷迭香", "野鬃").Select(p => p with { Transforms = flat }).ToArray();
+        var at = At(("迷迭香", 0, 2, Facing.Right), ("野鬃", 1, 3, Facing.Right));
+        var options = new PlacementOptions { Mode = PlacementMode.Stacking, Simulate = false,
+            CovenantLayers = flat.Append("助力").ToDictionary(c => c, _ => 30) };
+        var any = planner.Evaluate(map, pool, at, options);
+        var wanted = planner.Evaluate(map, pool, at, options with { LayerTargets = new HashSet<string> { "助力" } });
+        var other = planner.Evaluate(map, pool, at, options with { LayerTargets = new HashSet<string> { "精准", "调和" } });
+        any.ActiveCovenants.Should().Contain(flat);
+        any.LayerGains.Should().ContainSingle().Which.Should().Be(new KeyValuePair<string, double>("助力", 12));
+        wanted.Stacking.Should().BePositive().And.Be(any.Stacking);
+        other.Stacking.Should().Be(0);
+        other.LayerGains.Should().BeEmpty();
+        other.ActiveCovenants.Should().Equal(any.ActiveCovenants);
+        other.Combat.Should().Be(any.Combat);
+        other.Checks.Where(c => c.Text.Contains("30 层：")).Should().ContainSingle().Which.Text.Should().StartWith("助力");
+    }
+
+    [Fact]
     public async Task HelperStacksEveryActiveCovenant()
     {
         var (planner, map) = await LoadAsync();

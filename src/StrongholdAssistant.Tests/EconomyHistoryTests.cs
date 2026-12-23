@@ -97,6 +97,21 @@ public sealed class EconomyHistoryTests : IDisposable
     }
 
     [Fact]
+    public async Task DeletedIdWinsWhenHistoryFileStillContainsOldRow()
+    {
+        var api = await CreateApi();
+        var record = Skland("deleted");
+        var original = Assert.Single(api.SaveSklandRecords([record]));
+        api.DeleteRecord(original.Id);
+        // 两个文件分开写入。模拟删除清单已落盘，战绩文件仍为上一版。
+        await File.WriteAllTextAsync(Path.Combine(_directory, "history.json"),
+            JsonSerializer.Serialize(new[] { original }, HostApi.JsonOptions));
+        api = await CreateApi();
+        Assert.Empty(api.History());
+        Assert.Empty(api.SaveSklandRecords([record]));
+    }
+
+    [Fact]
     public async Task BackupMergeUsesSklandIdentityAndFillsMissingLocalData()
     {
         var api = await CreateApi();
@@ -298,6 +313,52 @@ public sealed class EconomyHistoryTests : IDisposable
         Assert.Equal("match", Assert.Single(records, r => r.Local is not null).Skland!.Id);
         Assert.All(records.Where(r => r.Local is null), r => Assert.Equal(r.Skland!.StartTime, r.Time));
         Assert.Equal(5, api.SaveSklandRecords([matching]).Length);
+    }
+
+    [Fact]
+    public async Task SameSklandIdEnrichesLegacyHistoryAndPartialSyncKeepsLocalAndRemoteDetails()
+    {
+        var api = await CreateApi();
+        Open(api);
+        Read(api, 1, 12);
+        var local = Assert.Single(api.History());
+        var old = Skland("same") with
+        {
+            Mode = "MULTI", Time = DateTimeOffset.Parse(local.Time).AddMinutes(1).ToString("O"),
+            StartTime = local.Time, Operators = [new("one", true, "skill"), new("two", false)],
+            Equipment = ["item", "other"], Bosses = [new("boss", true)], Covenants = [new("doc", 20)]
+        };
+        Assert.Equal(local.Id, Assert.Single(api.SaveSklandRecords([old])).Id);
+        var full = old with
+        {
+            Operators = [new("one", true, Equipment: [null, "item"]), new("two", false, Equipment: ["other"])],
+            Bosses = [new("boss", true, true)], BossesRecorded = true
+        };
+        var partial = SklandParser.ParseHistory("""
+            {"code":0,"data":{"records":[{"id":"same","modeType":"MULTI","chessSquad":[{"charId":"one"}],
+            "bondInfo":[{"bondId":"docShip"}],"acBossInfo":[{"bossId":"boss"}]}]}}
+            """)![0];
+        api.SaveSklandRecords([full, full]);
+        api.SaveSklandRecords([partial, partial]);
+        api = await CreateApi();
+        var merged = Assert.Single(api.History());
+        Assert.Equal(local.Id, merged.Id);
+        Assert.Equal(local.Time, merged.Time);
+        Assert.Equal(local.Local!.Rounds, merged.Local!.Rounds);
+        var sk = merged.Skland!;
+        Assert.Equal(old.Time, sk.Time);
+        Assert.Equal(old.StartTime, sk.StartTime);
+        Assert.True(sk.Success);
+        Assert.Equal(old.PassRound, sk.PassRound);
+        Assert.Equal(old.Equipment, sk.Equipment);
+        Assert.True(sk.Operators[0].Elite);
+        Assert.Equal("skill", sk.Operators[0].Skill);
+        Assert.Equal<string?[]>([null, "item"], sk.Operators[0].Equipment!);
+        Assert.Equal<string?[]>(["other"], sk.Operators[1].Equipment!);
+        Assert.Equal(full.Bosses, sk.Bosses);
+        Assert.Equal(old.Covenants, sk.Covenants);
+        api.DeleteRecord(merged.Id);
+        Assert.Empty((await CreateApi()).SaveSklandRecords([full, partial]));
     }
 
     public void Dispose()

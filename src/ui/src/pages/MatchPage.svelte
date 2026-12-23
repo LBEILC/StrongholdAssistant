@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { fitPenalty } from '../lib/conditions'
+  import { matchLineups, showTarget } from '../lib/matchLineups.svelte'
+  import MatchStarters from '../components/MatchStarters.svelte'
   import { field } from '../lib/field.svelte'
   import BossTip from '../components/BossTip.svelte'
   import { slide } from 'svelte/transition'
   import { cubicOut } from 'svelte/easing'
   import { app } from '../lib/state.svelte'
+  import { sourceNames, sourceStatus } from '../lib/matchSource'
   import { diyPool } from '../lib/roster.svelte'
   import { fmtHp, asset, ROMAN } from '../lib/assets'
   import SectionHeader from '../components/SectionHeader.svelte'
@@ -24,11 +26,15 @@
 
   // 本局：开局识别到的信息，排版仿游戏「确认本局信息」页；可手动修正；后面接本局能用的已存阵容
   const m = $derived(app.match)
+  const source = $derived(app.sourceView.source)
+  const capture = $derived(app.screenshot && !app.preview)
+  const missingBans = $derived(!capture && !m.bansScanned && !m.bannedOperators.length)
   // 识别偶尔把同一个盟约读两次（任务 420），列表按 id 做键，重复会让整页崩，这里只留第一个
   const covenants = $derived(m.covenants.filter((c, i, all) => all.findIndex((x) => x.id === c.id) === i))
   const core = $derived(covenants.filter((c) => app.cov(c.id).kind === 'core'))
   const extra = $derived(covenants.filter((c) => app.cov(c.id).kind === 'extra'))
   const boss = $derived(app.catalog.bosses.find((b) => b.id === m.bossId))
+  const hasIntel = $derived(capture || (app.liveReady && app.round !== null) || !!m.roundEnemies || !!boss || !!m.enemyTypes.length)
   // 本局模式读到了才显示血量（开局页左上角的「规程等级16」「险境模拟」）
   const bossHp = $derived(boss && m.mode ? boss.hp.find((h) => h.mode === m.mode!.id) : undefined)
   // 导出诊断包：识别不了时直接从这里导，发群里反馈
@@ -134,16 +140,17 @@
     return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0
   })
   let adaptWhy = $state(false)
-  // 目标阵容固定排第一个（不管本局合不合适，方便对照）；其余按目标盟约里阵容不完整的个数、名单被禁人数和适用条件（SA-36）排序，一共取 3 套
+  // 当前目标保留，排序独立。
   // 工作台里够宽就排成三栏（宽度按页面自己量，侧栏里不会触发）
   let pageW = $state(0)
   const wide = $derived(app.workbench && pageW >= 960)
-  const usable = $derived(
-    app.lineups
-      .map((l) => ({ l, bad: app.session.targetLineupId === l.id ? -Infinity : fitPenalty(l) }))
-      .sort((a, b) => a.bad - b.bad)
-      .slice(0, 3),
+  let showAll = $state(false)
+  const suitable = $derived(
+    matchLineups.plan.ready
+      ? matchLineups.ranked.filter((row) => row.fit)
+      : app.lineups.map((l) => ({ l })).sort((a, b) => +(app.target?.id === b.l.id) - +(app.target?.id === a.l.id)),
   )
+  const usable = $derived(showAll ? suitable : suitable.slice(0, 3))
 
   // 特别关注：本局阵容不完整的关注盟约、被禁的关注干员
   const focusCovsHit = $derived(app.settings.focusCovenants.filter((id) => app.matchCovenant(id)?.incomplete))
@@ -154,11 +161,13 @@
   const DISMISS_KEY = 'sa_focus_dismissed'
   const matchPrint = $derived([m.covenants.filter((c) => c.incomplete).map((c) => c.id).sort().join(','), m.bossId, m.mode?.id].join('|'))
   const focusHits = $derived([...focusCovsHit, ...focusOpsHit])
-  let dismissed = $state<{ match: string; hits: string[] }>(JSON.parse(localStorage.getItem(DISMISS_KEY) ?? 'null') ?? { match: '', hits: [] })
+  // 旁路换局会重建页面，上一局关闭的提醒不带到新局；隔离预览不访问本机存储。
+  const savedDismissal = app.preview || app.livePassive ? null : localStorage.getItem(DISMISS_KEY)
+  let dismissed = $state<{ match: string; hits: string[] }>(JSON.parse(savedDismissal ?? 'null') ?? { match: '', hits: [] })
   const focusDismissed = $derived(dismissed.match === matchPrint && focusHits.every((h) => dismissed.hits.includes(h)))
   const dismissFocus = () => {
     dismissed = { match: matchPrint, hits: focusHits }
-    localStorage.setItem(DISMISS_KEY, JSON.stringify(dismissed))
+    if (capture) localStorage.setItem(DISMISS_KEY, JSON.stringify(dismissed))
   }
   const edit = $derived(app.matchEdit)
   // 清空本局要点两次：第一次变成「确认清空」，3 秒内不点就恢复
@@ -225,9 +234,11 @@
 </script>
 
 {#snippet bInfo()}
-  <EconomyBar />
-  <ShopAdviceBar />
-  {#if m.awaitingDetail}
+  {#if app.screenshot || app.liveReady}
+    <EconomyBar />
+    <ShopAdviceBar />
+  {/if}
+  {#if app.screenshot && m.awaitingDetail}
     <div class="solo-guide">
       <div class="sg-h">单人模式 · 开局页不识别</div>
       <p>单人开局要在两组核心盟约里选一组，选完才算数，所以到对局里再读。</p>
@@ -253,7 +264,7 @@
       <button class="nx" aria-label="关闭提示" onclick={() => (app.scanNote = null)}><Icon name="close" size={13} /></button>
     </div>
   {/if}
-  {#if themeMismatch && seenTheme}
+  {#if app.screenshot && themeMismatch && seenTheme}
     <div class="note warn">
       <span
         >游戏画面是{THEME_NAMES[seenTheme]}主题，设置里选的是{THEME_NAMES[app.settings.gameTheme]}，商店和场上会读不准。<button class="lk" onclick={autoTheme}
@@ -286,7 +297,7 @@
           {/each}
         </div>
       </div>
-    {:else if !focusHits.length}
+    {:else if !focusHits.length && (capture || m.bansScanned)}
       <div class="focus ok"><Icon name="heartFill" size={13} />关注的 {app.settings.focusCovenants.length} 个盟约、{app.settings.focusOperators.length} 名干员本局都可用</div>
     {/if}
   {/if}
@@ -308,7 +319,7 @@
       <img src={asset.strategy(strategy.id)} alt="" />
       <div>
         <div class="sn">
-          <b>{strategy.name}</b><span>{strategy.initiator}</span>{#if m.strategySource === 'recognized'}<em class="auto">自动识别</em>{/if}
+          <b>{strategy.name}</b><span>{strategy.initiator}</span>{#if m.strategySource === 'recognized'}<em class="auto">{app.livePassive ? '本席策略' : '自动识别'}</em>{/if}
           {#if adviceMap?.has(strategy.id)}{@const a = adviceMap.get(strategy.id)!}<em class="rk">推荐第 {a.rank} · 预计通关 {pct(a.clearRate)}</em>{/if}
         </div>
         <p>{strategy.description}</p>
@@ -341,9 +352,9 @@
         </ul>
       {/if}
     </div>
-  {:else if m.source !== 'none'}
+  {:else if m.source !== 'none' || app.liveReady}
     <button class="stnone" onclick={() => (pickingSt = true)}>
-      <Icon name="add" size={14} />选本局策略<em>{m.strategyAdvice?.status === 'unavailable' ? `没有推荐：${m.strategyAdvice.reason}` : '进了对局会自动认出，也可以先自己选；资金预测会按策略算'}</em>
+      <Icon name="add" size={14} />选本局策略<em>{m.strategyAdvice?.status === 'unavailable' ? `没有推荐：${m.strategyAdvice.reason}` : app.liveReady ? '资金预测会按所选策略计算' : capture ? '进了对局会自动认出，也可以先自己选；资金预测会按策略算' : '手动指定本局策略'}</em>
     </button>
   {/if}
 {/snippet}
@@ -430,8 +441,8 @@
   <section>
     <SectionHeader
       title="本局禁用干员"
-      tag="{listedBans} 名"
-      tagTone="warn"
+      tag={missingBans ? '暂无数据' : `${listedBans} 名`}
+      tagTone={missingBans ? undefined : 'warn'}
       ontoggle={edit ? undefined : fold('banned')}
       folded={!open('banned', edit)}
     >
@@ -450,7 +461,7 @@
               {:else}
                 <b>{g.count ? '其他' : '手动添加'}</b>
               {/if}
-              <span>{g.count}</span>
+              {#if !missingBans}<span>{g.count}</span>{/if}
               <!-- 识别的格位：第几格没认出、哪格是推测、这组还没看到结尾 -->
               {#if g.missing.length}<em class="miss">{nth(g.missing)}没认出</em>{/if}
               {#if g.guessed.length}<em class="guess">{nth(g.guessed)}是推测</em>{/if}
@@ -503,16 +514,18 @@
         <img src={asset.stage('img_title_icon_enemy')} alt="" class="ti" />
       {/snippet}
       {#snippet right()}
-        <!-- 敌人路线：左键开关，右键改显示方式等（和设置「敌人路线」是同一组设置）。按钮要直接放在标题栏里，才能盖过折叠点击层 -->
-        <button class="rbtn" class:on={app.settings.routes.enabled} onclick={() => toggleRoutes(!app.settings.routes.enabled)}
-          oncontextmenu={(e) => openMenu(e, routeMenu())} title="在游戏棋盘上画本回合敌人会走的路线。左键开关，右键改显示方式">
-          <i></i>路线{app.settings.routes.enabled ? '开' : '关'}
-        </button>
+        {#if capture}
+          <!-- 敌人路线：左键开关，右键改显示方式等（和设置「敌人路线」是同一组设置）。按钮要直接放在标题栏里，才能盖过折叠点击层 -->
+          <button class="rbtn" class:on={app.settings.routes.enabled} onclick={() => toggleRoutes(!app.settings.routes.enabled)}
+            oncontextmenu={(e) => openMenu(e, routeMenu())} title="在游戏棋盘上画本回合敌人会走的路线。左键开关，右键改显示方式">
+            <i></i>路线{app.settings.routes.enabled ? '开' : '关'}
+          </button>
+        {/if}
       {/snippet}
     </SectionHeader>
     {#if open('enemy')}
     <div class="enemy" transition:slide={sl}>
-      {#if app.connection.state === 'connected'}<p class="rstat" class:warn={routeStatus.warn}><i></i>{routeStatus.text}</p>{/if}
+      {#if capture && app.connection.state === 'connected'}<p class="rstat" class:warn={routeStatus.warn}><i></i>{routeStatus.text}</p>{/if}
       <RoundEnemyList />
       {#if boss}
         <button class="boss" onclick={() => (app.detail = { kind: 'boss', id: boss.id })}>
@@ -561,16 +574,21 @@
 
 {#snippet bLineups()}
   <section>
-    <SectionHeader title="本局可用阵容" en="LINEUP PLANNER" ontoggle={fold('lineups')} folded={!open('lineups')}>
+    <SectionHeader title={matchLineups.plan.ready ? '本局可用阵容' : '我的阵容'} en="LINEUP PLANNER" ontoggle={fold('lineups')} folded={!open('lineups')}>
       {#snippet icon()}
         <Icon name="grid" size={18} />
       {/snippet}
       {#snippet right()}
-        <button class="hbtn" onclick={() => (app.setTab('lineup'), app.edit(null))}><Icon name="add" size={14} />新建阵容</button>
+        <button class="hbtn" onclick={() => app.edit(null)}><Icon name="add" size={14} />新建阵容</button>
       {/snippet}
     </SectionHeader>
     {#if open('lineups')}
+    <MatchStarters compact />
     <div class="recs" transition:slide={sl}>
+      {#if matchLineups.plan.ready && app.lineups.length && !suitable.length}<p class="rule">已保存的阵容都需要核对。</p>{/if}
+      {#if matchLineups.plan.ready && app.target && !usable.some((x) => x.l.id === app.target?.id)}
+        <button class="all" onclick={showTarget} title={app.target.name}><span>当前目标 · {app.target.name}</span><Icon name="arrowRight" size={14} /></button>
+      {/if}
       {#each usable as { l } (l.id)}
         {@const isT = app.session.targetLineupId === l.id}
         <LineupCard lineup={l} target={isT}>
@@ -579,28 +597,63 @@
           {/snippet}
         </LineupCard>
       {/each}
+      {#if suitable.length > 3}
+        <button class="all" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>{showAll ? '收起' : '查看全部 ' + suitable.length + ' 套'}</button>
+      {/if}
       <button class="all" onclick={() => (app.setTab('lineup'), (app.lineupView = 'mine'))}>我的阵容<Icon name="arrowRight" size={14} /></button>
     </div>
     {/if}
   </section>
 {/snippet}
 
+{#snippet board()}
+  {#if app.screenshot || app.replayTable}
+    <FieldBoard replay={app.replayTable} />
+  {/if}
+{/snippet}
+
+{#snippet bonds()}
+  {#if capture || core.length}{@render bCore()}{/if}
+  {#if capture || extra.length}{@render bExtra()}{/if}
+  {#if capture || field.state || m.covenantBar?.length}<BondStatus />{/if}
+{/snippet}
+
 <div class="page" class:wide bind:clientWidth={pageW}>
   <div class="status">
-    <span class="st" class:ok={m.source !== 'none'}>
-      <span class="term">Info</span>
-      {m.source === 'recognized' ? '已识别' : m.source === 'manual' ? '已修正' : m.awaitingDetail ? '等对局详情' : '未识别'}
-      {#if m.solo}<b class="solo">单人</b>{/if}
-      <em>{ago}</em>
-    </span>
+    {#if app.sourceKind}
+      <span class="st source" class:preview={app.preview} role="status" class:ok={source?.status === 'ready' && !app.sourceView.switching && app.sourceView.error !== 'read'}>
+        {#if source}
+          <b>{sourceNames[source.mode]}</b>
+          <span class:issue={app.sourceView.error === 'read' || (source.status !== 'waiting' && source.status !== 'ready')}>
+            {app.sourceView.switching ? '正在切换…' : app.sourceView.error === 'read' ? '无法读取对局数据' : capture && m.awaitingDetail ? '等对局详情' : sourceStatus(source, app.preview)}
+          </span>
+          {#if m.source === 'manual'}<em>已修正</em>{/if}
+          {#if m.solo}<b class="solo">单人</b>{/if}
+          {#if capture && ago}<em>{ago}</em>{/if}
+        {:else}
+          {app.sourceView.error ? '无法读取对局数据' : '正在读取数据来源…'}
+        {/if}
+      </span>
+    {:else}
+      <span class="st" class:ok={m.source !== 'none'}>
+        <span class="term">Info</span>
+        {m.source === 'recognized' ? '已识别' : m.source === 'manual' ? '已修正' : m.awaitingDetail ? '等对局详情' : '未识别'}
+        {#if m.solo}<b class="solo">单人</b>{/if}
+        <em>{ago}</em>
+      </span>
+    {/if}
     <span class="tools">
-      <button class="tool" class:on={edit} onclick={() => (app.matchEdit = !edit)}>
-        <Icon name="pencil" size={13} />{edit ? '完成' : '修正'}
-      </button>
-      <button class="tool" class:busy={app.scanning} onclick={() => app.rescan()} disabled={app.scanning}>
-        <span class="spin"><Icon name="refresh" size={13} /></span>
-        {app.scanning ? '识别中…' : '重新识别'}
-      </button>
+      {#if app.screenshot || m.covenants.length || m.bannedOperators.length}
+        <button class="tool" class:on={edit} onclick={() => (app.matchEdit = !edit)}>
+          <Icon name="pencil" size={13} />{edit ? '完成' : '修正'}
+        </button>
+      {/if}
+      {#if app.screenshot}
+        <button class="tool" class:busy={app.scanning} onclick={() => app.rescan()} disabled={app.scanning || !app.canRecognize}>
+          <span class="spin"><Icon name="refresh" size={13} /></span>
+          {app.scanning ? '识别中…' : '重新识别'}
+        </button>
+      {/if}
       {#if m.source !== 'none'}
         <button
           class="tool"
@@ -614,23 +667,31 @@
       {/if}
     </span>
   </div>
+  {#if app.livePassive && source && source.status !== 'ready' && !app.sourceView.switching && app.sourceView.error !== 'read'}
+    <div class="note source-help" class:warn={source.status !== 'waiting'}>
+      <span>{#if source.status === 'waiting'}进入卫戍协议对局后，助手会随回合更新本席实况。{/if}{source.status === 'denied' ? '请以管理员身份重启助手，或在' : '可在'}<button class="lk" onclick={() => app.openSettings('game')}>设置 → 游戏</button>中手动选择「截图识别」。</span>
+    </div>
+  {/if}
   {#if wide}
     <!-- 工作台：三栏一屏放下。左：盟约；中：资金、提醒、策略、敌方情报、禁用；右：本局可用阵容 -->
     <div class="cols">
-      <div class="col">{@render bCore()}{@render bExtra()}<BondStatus /></div>
-      <div class="col">{@render bInfo()}{@render bStrategy()}{@render bAdapt()}<FieldBoard />{@render bEnemy()}{@render bBanned()}</div>
+      <div class="col">{@render bonds()}{#if !capture}{@render bBanned()}{/if}</div>
+      <div class="col">
+        {@render bInfo()}{@render bStrategy()}{@render bAdapt()}
+        {@render board()}
+        {#if hasIntel}{@render bEnemy()}{/if}
+        {#if capture}{@render bBanned()}{/if}
+      </div>
       <div class="col">{@render bLineups()}</div>
     </div>
   {:else}
     {@render bInfo()}
     {@render bStrategy()}
     {@render bAdapt()}
-    <FieldBoard />
-    {@render bCore()}
-    {@render bExtra()}
-    <BondStatus />
+    {@render board()}
+    {@render bonds()}
     {@render bBanned()}
-    {@render bEnemy()}
+    {#if hasIntel}{@render bEnemy()}{/if}
     {@render bLineups()}
   {/if}
 </div>
@@ -664,6 +725,23 @@
     padding: 2px 4px 1px;
     color: var(--bg-0);
     background: var(--fg-4);
+  }
+  .st.source {
+    flex-wrap: wrap;
+    min-height: 24px;
+  }
+  .source > b:first-child {
+    padding: 2px 6px;
+    font-size: var(--fs-sm);
+    background: var(--bg-3);
+    color: var(--fg-1);
+  }
+  .source.ok > b:first-child {
+    background: var(--mint-tint);
+    color: var(--mint);
+  }
+  .source .issue {
+    color: var(--gold);
   }
   .st.ok .term {
     background: var(--mint);
@@ -1526,11 +1604,17 @@
   }
   .all {
     display: flex;
+    max-width: 100%;
     align-items: center;
     align-self: flex-end;
     font-size: var(--fs-base);
     color: var(--fg-3);
     padding: 2px 0;
+  }
+  .all span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .all:hover {
     color: var(--mint);
@@ -1546,7 +1630,7 @@
       break-inside: avoid;
       margin-bottom: 12px;
     }
-    .status {
+    .status, .source-help {
       column-span: all;
     }
   }

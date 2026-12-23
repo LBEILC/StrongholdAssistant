@@ -37,7 +37,7 @@
         <span class="lbl">QQ Group</span>
       </div>
       <h3><Icon name="qq" size={24} />QQ 群文件</h3>
-      <p>加群后在 <b>群文件</b> 下载，最新版都会传上去。有问题也可以直接在群里问。</p>
+      <p>加群后在 <b>群文件</b> 下载，最新版都会传上去。有问题也可以直接在群里问。一群、二群、三群已满，现在加的是四群。</p>
       <div class="row">
         <a class="btn" href={LINKS.qq} target="_blank" rel="noopener">加入 QQ 群<Icon name="arrowUp" size={16} /></a>
         <button class="btn ghost num" onclick={copyGroup} title="复制群号">{#if copied}<Icon name="check" size={16} />已复制{:else}<Icon name="copy" size={16} />{LINKS.qqGroup}{/if}</button>

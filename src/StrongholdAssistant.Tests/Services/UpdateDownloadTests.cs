@@ -68,17 +68,20 @@ public class UpdateDownloadTests
                 await stream.WriteAsync(body, timeout.Token);
             }
         });
-        string? job = null;
-        var beforeJobs = Directory.GetDirectories(Path.GetTempPath(), "StrongholdAssistant-Update-*").ToHashSet();
-        var installation = Directory.CreateTempSubdirectory();
+        var root = Directory.CreateTempSubdirectory("StrongholdAssistant-Test-");
+        var installation = root.CreateSubdirectory("install");
+        var jobs = root.CreateSubdirectory("jobs");
         var version = new Version(0, 1, 0);
         var failurePath = UpdateService.FailurePath(installation.FullName, version);
         try
         {
             if (recover) await File.WriteAllTextAsync(failurePath, "delta\n模拟占用");
-            var service = new UpdateService(version, installation.FullName, feedUrl: url);
+            var service = new UpdateService(version, installation.FullName, feedUrl: url)
+            {
+                CreateUpdateDirectory = () => jobs.CreateSubdirectory(Guid.NewGuid().ToString("N")).FullName
+            };
             var api = await HostApi.CreateAsync(Path.Combine(AppContext.BaseDirectory, "data"),
-                Path.Combine(Path.GetTempPath(), "StrongholdAssistant-BridgeTest-" + Guid.NewGuid().ToString("N")));
+                root.CreateSubdirectory("profile").FullName);
             api.Updater = service;
             var events = new List<JsonElement>();
             var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -111,7 +114,7 @@ public class UpdateDownloadTests
                 api.UpdatePrepared.Should().BeFalse();
                 service.PendingScriptPath.Should().BeNull();
                 service.LastError.Should().Contain("校验不通过");
-                var incomplete = Directory.GetDirectories(Path.GetTempPath(), "StrongholdAssistant-Update-*").Except(beforeJobs).Single();
+                var incomplete = jobs.GetDirectories().Single().FullName;
                 Assert.True(File.Exists(Path.Combine(incomplete, "package.zip.part")));
                 Assert.False(File.Exists(Path.Combine(incomplete, "package.zip")));
             }
@@ -126,7 +129,8 @@ public class UpdateDownloadTests
             {
                 events.Last().GetProperty("state").GetString().Should().Be("ready");
                 api.UpdatePrepared.Should().BeTrue();
-                job = Path.GetDirectoryName(service.PendingScriptPath)!;
+                var job = Path.GetDirectoryName(service.PendingScriptPath)!;
+                Assert.Equal(jobs.GetDirectories().Single().FullName, job);
                 File.Exists(service.PendingScriptPath).Should().BeTrue();
                 Directory.Exists(service.PendingStagingDir).Should().BeFalse("preparation must not replace the running installation");
                 var script = await File.ReadAllTextAsync(service.PendingScriptPath!);
@@ -142,13 +146,7 @@ public class UpdateDownloadTests
             timeout.Cancel();
             server.Stop();
             File.Delete(failurePath);
-            installation.Delete();
-            foreach (var directory in Directory.GetDirectories(Path.GetTempPath(), "StrongholdAssistant-Update-*").Except(beforeJobs))
-            {
-                Path.GetDirectoryName(Path.GetFullPath(directory))!.TrimEnd('\\')
-                    .Should().Be(Path.GetFullPath(Path.GetTempPath()).TrimEnd('\\'));
-                Directory.Delete(directory, true);
-            }
+            root.Delete(true);
         }
     }
 }

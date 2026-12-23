@@ -176,6 +176,13 @@ public partial class UpdateService(Version? currentVersion = null, string? appDi
         }
     }
 
+    // 测试用例使用各自的临时根目录，避免并行更新时枚举、清理别的进程的任务。
+    internal Func<string> CreateUpdateDirectory { get; init; } = () =>
+    {
+        CleanupStaleUpdateDirs();
+        return Directory.CreateTempSubdirectory("StrongholdAssistant-Update-").FullName;
+    };
+
     public async Task DownloadAndApplyUpdateAsync(
         UpdateInfo info,
         IProgress<double>? progress = null,
@@ -188,8 +195,7 @@ public partial class UpdateService(Version? currentVersion = null, string? appDi
 
         // 每次尝试用独立目录：上一次的 update.ps1 可能仍被 PowerShell 占用，
         // 复用固定目录会让 Directory.Delete 抛 IOException 而整条下载失败。
-        CleanupStaleUpdateDirs();
-        var tempDir = Directory.CreateTempSubdirectory("StrongholdAssistant-Update-").FullName;
+        var tempDir = CreateUpdateDirectory();
 
         try
         {

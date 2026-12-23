@@ -21,6 +21,10 @@ public sealed record PlacementInput(PlacementField Field, int? Round, string? Mo
     string? StrategyId, Roster? Roster, IReadOnlyDictionary<string, string?> Skills, string Goal)
 {
     public IReadOnlyDictionary<string, string?> Modules { get; init; } = new Dictionary<string, string?>();
+    public string? GameDataVersion { get; init; }
+    public int? Hp { get; init; }
+    public int? Level { get; init; }
+    public string[]? LayerTargets { get; init; }
 }
 public sealed record PlacementMove(string Operator, FieldCell From, FieldCell To, string? Facing);
 public sealed record PlacementStream(string Label, double Chance, double Enemies, double Leaked);
@@ -55,10 +59,16 @@ public sealed class PlacementAdapter
     public string[] PossibleEnemies(int round, string mode, string[] types, string[] bosses, string? selectedBoss)
         => _spawns.PossibleEnemies(round, mode, types, bosses, selectedBoss);
 
-    public string[]? GetCells(string mapId) => _board.Find(mapId)?.CellRows;
+    public string[]? GetCells(string mapId, bool bossRound = false) => _board.Find(mapId, bossRound)?.CellRows;
+    public GarrisonMap? FindMap(string mapId) => _board.Find(mapId);
 
-    public IReadOnlyList<RoundStream> RoundStreams(int round, string? mode, bool solo, string[] enemyTypes, string? bossId)
-        => solo ? SoloRoundStreams(_spawns, round, enemyTypes, bossId) : _spawns.Streams(round, mode, enemyTypes, bossId);
+    public IReadOnlyList<RoundStream> RoundStreams(int round, string? mode, bool solo, string[] enemyTypes, string? bossId,
+        string? version = null)
+    {
+        if (solo && !Solo20Buffs.Applies(mode, version, round))
+            return SoloRoundStreams(_spawns, round, enemyTypes, bossId);
+        return _spawns.Streams(round, mode, enemyTypes, bossId, solo ? version : null);
+    }
 
     public static IReadOnlyList<RoundStream> SoloRoundStreams(GarrisonSpawnStore spawns, int round, string[] enemyTypes, string? bossId)
         => spawns.Streams(round, "mode_multi_funny", enemyTypes, bossId);
@@ -93,11 +103,14 @@ public sealed class PlacementAdapter
             { _summons = SummonCatalog.Load(directory), _prototypePicks = prototypePicks };
     }
 
-    public PlacementResult? Compute(PlacementInput input, CancellationToken cancel = default)
+    public PlacementResult? Compute(PlacementInput input, CancellationToken cancel = default,
+        Func<string, string?>? predict = null)
     {
         var field = input.Field;
         int count = field.Units.Count(u => u.Zone == "board");
-        if (field.MapId is null || _board.Find(field.MapId) is not { } map || input.Round is not > 0 || count == 0) return null;
+        if (field.MapId is null || input.Round is not > 0 || count == 0) return null;
+        var routeMode = input.Mode ?? (input.Solo ? "mode_single_20" : null);
+        if (_board.Find(field.MapId, _routes.IsBossRound(input.Round.Value, routeMode)) is not { } map) return null;
         var pool = new List<PlacementCandidate>();
         var origins = new Dictionary<string, PlacementUnit>();
         var potentials = new Dictionary<string, int>();
@@ -180,7 +193,8 @@ public sealed class PlacementAdapter
         var strategy = input.StrategyId is { } sid ? _effects.Strategies.GetValueOrDefault(sid) : null;
         if (input.StrategyId is not null && (strategy is null || strategy.Status == "unsupported"))
             assumptions.Add($"本局策略「{strategy?.Name ?? input.StrategyId}」的效果没算");
-        if (input.Solo) assumptions.Add("单人模式的敌人加成没有数据，按联机标准算");
+        if (input.Solo) assumptions.Add(Solo20Buffs.Applies(input.Mode, input.GameDataVersion, input.Round.Value)
+            ? "敌人攻血按规程 20 下半的回合记录估算" : "单人模式的敌人加成没有数据，按联机标准算");
         var layers = new Dictionary<string, int>();
         if (input.CovenantBar is not { Length: > 0 }) assumptions.Add("盟约层数按 0 算");
         else
@@ -190,7 +204,7 @@ public sealed class PlacementAdapter
             int missing = input.CovenantBar.Count(c => c.Layers is null);
             if (missing > 0) assumptions.Add($"{missing} 个盟约层数没读到，按 0 算");
         }
-        var streams = RoundStreams(input.Round.Value, input.Mode, input.Solo, input.EnemyTypes, input.BossId);
+        var streams = RoundStreams(input.Round.Value, input.Mode, input.Solo, input.EnemyTypes, input.BossId, input.GameDataVersion);
         if (input.RoundEnemyNames is { Length: > 0 } read)
         {
             var names = read.Select(n => ResolveEnemy(n).Name).Where(n => n.Length > 0).Distinct().ToArray();
@@ -206,8 +220,6 @@ public sealed class PlacementAdapter
             }
         }
         // 两种摆法使用同一批怪组，输出保持真实强度。
-        // 模式未识别时沿用产品 BoardRouteStore 的单人默认模式。
-        var routeMode = input.Mode ?? (input.Solo ? "mode_single_20" : null);
         var routes = _routes.Find(map.Id, input.Round.Value, routeMode, input.BossId);
         if (routes is null) assumptions.Add("本回合路线没查到，按地图基础路线算");
         var current = origins.Where(p => p.Value.Zone == "board").ToDictionary(p => p.Key,
@@ -220,6 +232,7 @@ public sealed class PlacementAdapter
             FieldCount = count, Mode = input.Goal switch { "leak" => PlacementMode.Combat, "layers" => PlacementMode.Stacking, _ => PlacementMode.Balanced },
             Round = input.Round, TotalRounds = _routes.RoundCount(routeMode), Routes = routes,
             Streams = streams, CovenantLayers = layers, Potentials = potentials, Potential = 0, Start = current,
+            LayerTargets = input.LayerTargets?.ToHashSet(),
             Strategy = strategy,
             OccupiedCells = (field.Summons ?? []).Where(s => s.Zone == "board")
                 .Select(s => new BoardCell(s.Col, s.Row)).ToHashSet(),
@@ -236,6 +249,19 @@ public sealed class PlacementAdapter
         };
         cancel.ThrowIfCancellationRequested();
         var recommended = _planner.Plan(map, pool, options, cancel);
+        cancel.ThrowIfCancellationRequested();
+        // 仅在真实怪组与场上身份完整时追加固定上场人选的短搜索。
+        // 二次搜索不能保证主人始终覆盖已部署的召唤物。
+        if (input.Solo && Solo20Buffs.Applies(input.Mode, input.GameDataVersion, input.Round.Value)
+            && current.Count == count && current.Values.Select(v => v.Cell).Distinct().Count() == count
+            && options.OccupiedCells.Count == 0 && recommended.StreamFactor is not null
+            && !field.Units.Any(u => u.Zone == "board" && u.Status == "pending"))
+        {
+            recommended = _planner.CompareProposal(map, pool, options, recommended, current, cancel);
+            cancel.ThrowIfCancellationRequested();
+            if (predict is not null && AlphaPlacement.Suggest(input, map, pool, options, predict) is { } proposal)
+                recommended = _planner.CompareProposal(map, pool, options, recommended, proposal, cancel);
+        }
         cancel.ThrowIfCancellationRequested();
         var now = _planner.Evaluate(map, pool, current, options with { StreamFactor = recommended.StreamFactor },
             optimiseFacing: true, cancel: cancel);
@@ -255,7 +281,8 @@ public sealed class PlacementAdapter
             return new PlacementMove(c.Name, from, new("bench", col, 0), null);
         }).ToArray();
         return new(field.UpdatedAt, DateTimeOffset.UtcNow.ToString("O"), input.Goal, moves, guessed,
-            skipped.ToArray(), Outcome(recommended), Outcome(now), assumptions.ToArray()) { Score = recommended.Objective ?? recommended.Total };
+            skipped.ToArray(), Outcome(recommended), Outcome(now), assumptions.ToArray())
+        { Score = recommended.Objective ?? recommended.Total };
     }
 
     private PlacementOutcome? Outcome(PlacementPlan plan)

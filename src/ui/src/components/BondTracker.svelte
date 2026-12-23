@@ -77,7 +77,7 @@
         </button>
       {/each}
       {#each groups as g, gi (gi)}
-        <span class="grp" class:done={g.done} title={g.done ? `组里任选 ${g.need} 个，已经拿到 ${g.got} 个，剩下的不再标记` : `组里任选 ${g.need} 个，拿到 ${g.got} 个；没拿够时组里的人都在商店标记`}>
+        <span class="grp" class:done={g.done} title={app.livePassive && !field.state ? `组里任选 ${g.need} 个` : g.done ? `组里任选 ${g.need} 个，已经拿到 ${g.got} 个，剩下的不再标记` : `组里任选 ${g.need} 个，拿到 ${g.got} 个，商店会标记还缺的干员`}>
           <em>{g.done ? '够了' : `任${g.need}`}</em>
           {#each g.members as m (m.name)}
             <span class="av gm" class:got={owned.has(m.name)} class:banned={app.banned.has(m.name)} class:key={m.key}>
@@ -104,14 +104,14 @@
         </button>
       {/each}
       {#if !total}
-        <span class="none">没有追踪的了，商店里不会标记。</span>
+        <span class="none">没有追踪的了{#if !app.livePassive}，商店里不会标记{/if}。</span>
       {/if}
     </div>
   {:else}
     <div class="empty">
       还没有追踪。去
       <button onclick={goTarget}>阵容</button>
-      设个目标，或在详情、右键菜单里「追踪」，商店里会标记这些。
+      设个目标，或在详情、右键菜单里「追踪」{app.livePassive ? '，在本席实况里看货架标记' : '，商店里会标记这些'}。
       <button class="close" title="不再提示" aria-label="不再提示" onclick={() => app.toggleFold('hint.noTarget')}><Icon name="close" size={13} /></button>
     </div>
   {/if}

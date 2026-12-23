@@ -11,6 +11,7 @@ public sealed partial class HostApi
 
     public async Task<FieldState> RecognizeFieldAsync()
     {
+        if (!ScreenshotsAllowed) throw new RecognitionException(ScreenshotRequired);
         using var timing = Settings.Collect ? new FieldRecognitionTiming() : null;
         var clock = Settings.Collect ? System.Diagnostics.Stopwatch.StartNew() : null;
         try
@@ -31,7 +32,10 @@ public sealed partial class HostApi
         }
     }
 
-    public void PublishFieldHotkey() => Changed?.Invoke("fieldHotkey", null!);
+    public void PublishFieldHotkey()
+    {
+        if (ScreenshotsAllowed) Changed?.Invoke("fieldHotkey", null!);
+    }
     private readonly FieldTracker _fieldTracker = new() { RecognitionLog = line => ASPAssistant.Core.AppLogger.Info("Field", line) };
     private FieldReader? _fieldReader;
     private int _fieldGeneration;
@@ -62,7 +66,7 @@ public sealed partial class HostApi
 
     public Func<System.Drawing.RectangleF?> FieldCursorRegion { get; set; } = () => null;
 
-    public FieldState? Field { get { lock (_fieldGate) return _fieldTracker.State; } }
+    public FieldState? Field { get { lock (_fieldGate) return LiveMatchSource ? _liveField : _fieldTracker.State; } }
 
     private static readonly TimeSpan FirstFieldWait = TimeSpan.FromSeconds(4);
     private const string FieldTimeout = "等待场上识别超时，尚未取得本回合的棋盘结果";
@@ -198,6 +202,8 @@ public sealed partial class HostApi
                 _collectionComparisons = Settings.Collect ? [] : null;
                 using (FieldRecognitionTiming.Measure("tracker"))
                     if (_fieldTracker.Observe(observation, Settings.FieldAuto || AdviceMode || force || requested, force || requested)) changed = _fieldTracker.State;
+                _restCells = observation is { IsRest: true, MainScreen: true, DragOperator: null }
+                    ? new(at, observation.Round, observation.MapId, observation.Cells) : null;
                 if (observation.MainScreen && observation.IsRest && _fieldTracker.State is { } current && current.Round == observation.Round)
                 {
                     _nextField?.TrySetResult(current);
@@ -233,7 +239,8 @@ public sealed partial class HostApi
         lock (_fieldGate)
         {
             var before = _fieldTracker.State?.Units.FirstOrDefault(u => u.Cell == cell)?.Operator;
-            changed = _fieldTracker.SetOperator(cell, name, DateTimeOffset.UtcNow);
+            var bossRound = Match.Economy?.Round is { } round && _boardRouteStore.IsBossRound(round, Match.Solo, Match.Mode?.Id);
+            changed = _fieldTracker.SetOperator(cell, name, DateTimeOffset.UtcNow, bossRound);
             CollectAnswer("answer", cell, before, name, _fieldTracker.State);
             state = _fieldTracker.State!;
         }
@@ -260,7 +267,9 @@ public sealed partial class HostApi
             _fieldGeneration++;
             _nextField?.TrySetResult(null);
             _nextField = null;
-            _inferredState = null;
+            _inferredState = _beforeActions = null;
+            _beforeState = null;
+            _restCells = null;
             _actionsAppliedAt = default;
             _matchRest = null;
             _coveredHud = null;
@@ -278,6 +287,9 @@ public sealed partial class HostApi
         HideFieldOverlay();
         RecomputeTracking();
         // 接口事件不允许 null，用空状态通知清除；field() 仍返回未识别的 null。
-        if (hadState) Changed?.Invoke("field", new FieldState(null, null, DateTimeOffset.UtcNow.ToString("O"), [], []));
+        if (hadState) PublishFieldCleared();
     }
+
+    private void PublishFieldCleared() =>
+        Changed?.Invoke("field", new FieldState(null, null, DateTimeOffset.UtcNow.ToString("O"), [], []));
 }

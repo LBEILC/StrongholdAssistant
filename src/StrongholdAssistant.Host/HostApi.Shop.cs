@@ -60,6 +60,7 @@ public sealed partial class HostApi
 
     public void SaveSettings(SettingsDto settings)
     {
+        if (Isolated) settings = OfflineSettings(settings);
         if (settings.GameThemeAuto && _detectedTheme is { } detected)
             settings = settings with { GameTheme = detected };
         settings = settings with { ToggleHotkey = Settings.ToggleHotkey, RunAsAdmin = Settings.RunAsAdmin, FieldAuto = false };
@@ -69,14 +70,15 @@ public sealed partial class HostApi
         settings = settings with { Control = settings.Control.Local() };
         ValidateSettings(settings);
         var theme = Theme(settings.GameTheme);
+        bool enabling = !Settings.Control.Enabled && settings.Control.Enabled;
+        if (enabling && _control?.Paused == true) _control.Resume();
         SettingsStore.SaveSettings(settings);
         lock (_fieldGate) Settings = settings;
         if (!settings.ShopAdvice) LeaveAdviceShop();
-        if (!settings.Control.Enabled) StopControl("disabled");
+        if (LiveMatchSource) RecomputeTracking();
+        if (!settings.Control.Enabled || _control?.Current?.Source == "api" && (!settings.Control.External || !settings.Control.Api)) StopControl("disabled");
         ConfigureLocalApi();
         ConfigureCollectionEnabled();
-        if (!settings.FieldAuto)
-            lock (_placementGate) { _placementStop?.Cancel(); _placementGeneration++; }
         SchedulePlacement();
         BoardRoutesEnabled = settings.Routes.Enabled;
         PublishBoardView();
@@ -100,12 +102,13 @@ public sealed partial class HostApi
         _trackingSession = await SessionAsync();
         _trackingTarget = (await LineupsAsync()).SingleOrDefault(l => l.Id == _trackingSession.TargetLineupId);
         RecomputeTracking();
+        SchedulePlacement();
     }
 
-    private void RecomputeTracking()
+    private void RecomputeTracking(bool publishingMatch = false)
     {
         _trackingStage = _trackingTarget is { } target
-            ? TrackingStageView(target, _trackingSession.Stage, Match.Economy?.Round) : null;
+            ? TrackingStageView(target, _trackingSession.Stage, Match.Economy?.Round ?? Match.Replay?.Round) : null;
         var groupMembers = TrackingGroupMembers(_trackingStage?.Groups, Field, Match.BannedOperators);
         var allGroupMembers = (_trackingTarget?.Groups ?? []).Concat(
             (_trackingTarget?.Stages ?? []).SelectMany(s => s.Groups ?? [])).SelectMany(g => g.Members).ToArray();
@@ -129,6 +132,7 @@ public sealed partial class HostApi
             && !names.Contains(o.Name)).Select(o => o.Name).ToArray();
         Volatile.Write(ref _trackedNames, names);
         Volatile.Write(ref _secondaryNames, secondary);
+        if (LiveMatchSource) RefreshLiveShop(publishingMatch);
         if (Settings.ShopAdvice) _ = UpdateShopAdviceAsync();
         ShopChanged?.Invoke();
     }
@@ -199,13 +203,13 @@ public sealed partial class HostApi
         var settings = Settings with { ToggleHotkey = combo };
         SettingsStore.SaveSettings(settings);
         lock (_fieldGate) Settings = settings;
-        if (!settings.FieldAuto)
-            lock (_placementGate) { _placementStop?.Cancel(); _placementGeneration++; }
         HotkeyFailed = false;
     }
 
     private object AppInfo() => new
     {
+        matchSourcePreview = OfflinePreview,
+        matchSourceLive = _sources is { Live: true },
         elevated = ProcessElevation.Current,
         dataDir = DataDirectory,
         hotkeyFailed = HotkeyFailed,

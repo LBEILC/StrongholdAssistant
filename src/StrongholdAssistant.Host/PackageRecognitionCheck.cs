@@ -38,7 +38,9 @@ internal static class PackageRecognitionCheck
         }
         catch (Exception ex)
         {
-            await File.WriteAllTextAsync(args[2], JsonSerializer.Serialize(new { failure = ex.ToString() }));
+            var description = RecognitionRuntime.Describe(ex, RecognitionRuntime.NativeDirectory);
+            var failure = description is null ? ex.ToString() : description + "\n" + ex;
+            await File.WriteAllTextAsync(args[2], JsonSerializer.Serialize(new { failure }));
             return 1;
         }
     }

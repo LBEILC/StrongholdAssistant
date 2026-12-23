@@ -32,7 +32,7 @@ public sealed partial class HostApi
     }
 
     private sealed record StrategyModel(string Version, Dictionary<string, int> InitialHp,
-        Dictionary<string, string[]> TargetBonds, StrategyHead Clear, StrategyHead Round);
+        Dictionary<string, string[]> TargetBonds, StrategyHead Clear, StrategyHead Round, bool Accepted = false);
 
     private static StrategyModel? LoadStrategyModel(string path)
     {
@@ -66,7 +66,8 @@ public sealed partial class HostApi
             "按复刻里的电脑玩家估计，它不擅长的策略可能被低估。",
             "第三方复刻里部分效果和游戏有差异，估计可能有偏差。"
         };
-        if (multi) assumptions.Add("队友按复刻里的电脑玩家估计，真人队友的打法可能不同。目前多人推荐的把握不大。");
+        if (multi) assumptions.Add("队友按复刻里的电脑玩家估计，真人队友的打法可能不同。" +
+            (model.Accepted ? "" : "目前多人推荐的把握不大。"));
         var initialHp = _openingStrategies.ToDictionary(s => s.Id, s => s.InitialHp);
         if (candidateIds.Any(id => !model.InitialHp.ContainsKey(id) || !initialHp.ContainsKey(id))) return new([], ["游戏里的策略和推荐模型对不上，等助手更新"]);
         int n = multi || mode == "mode_single_funny" ? 0 : int.Parse(mode.AsSpan(12));

@@ -202,6 +202,13 @@ public class CovenantInfo
     /// <summary>效果说明，来自手工维护的 data/covenant_effects.json（不写回 covenants.json）。</summary>
     [JsonIgnore]
     public List<CovenantEffect> Effects { get; set; } = [];
+
+    /// <summary>
+    /// 这个盟约有没有层数，生成自游戏表 bondInfoDict.noStack。false 的盟约 layer 恒为 0，
+    /// 不应显示最高层数，也不应被统计进叠层。
+    /// </summary>
+    [JsonPropertyName("hasLayers")]
+    public bool HasLayers { get; set; } = true;
 }
 
 /// <summary>

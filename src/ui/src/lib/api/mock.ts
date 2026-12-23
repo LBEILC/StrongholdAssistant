@@ -5,6 +5,9 @@ import raw from '../mock/catalog.json'
 import boardData from '../mock/board.json'
 import bossBoards from '../mock/boss-boards.json'
 import intel from '../mock/enemy-intel.json'
+import type { MatchSource, ShopAdvice } from './types'
+import { emptyMatch } from '../matchSource'
+import { replayCases, replaySample } from '../mock/replay'
 
 const catalog = raw as unknown as Catalog
 // 悬赏（任务 201）和本回合怪组（任务 200）：数据生成前用游戏数据里抽出来的一份；悬赏怪不在敌人目录里的先补上
@@ -120,7 +123,7 @@ let roundEnemies: RoundEnemies | null = new URLSearchParams(location.search).get
   removed: [],
 }
 function setRoundEnemy(name: string, present: boolean) {
-  const round = match.economy!.round
+  const round = match.replayTable?.round ?? match.economy!.round
   const r: RoundEnemies = roundEnemies?.round === round ? roundEnemies : { round, at: '', enemies: [], removed: [] }
   let enemies = r.enemies, removed = r.removed
   if (present) {
@@ -213,6 +216,7 @@ function strategyAdvice(): StrategyAdvice {
 }
 // 回合与资金：?econ=carry|deferred|kazimier|random 换策略规则，?econ=none 没有基础资金数据
 const maxListeners = new Set<(m: boolean) => void>()
+let planning = false
 let incomes: Income[] = [{ id: 'i-1', source: '精打细算玩偶', elite: false, amount: 1, kind: 'each', round: 4 }]
 function economy(): Economy {
   const q = new URLSearchParams(location.search).get('econ')
@@ -222,7 +226,7 @@ function economy(): Economy {
     round: 6,
     money: 4,
     startMoney: 14,
-    level: 2,
+    level: planning ? 4 : 2,
     upgradeCost: 5,
     readAt: new Date().toISOString(),
     next: q === 'none' ? null : (rule === 'carry' ? 15 : 11) + known,
@@ -233,7 +237,6 @@ function economy(): Economy {
     estimated: q !== 'none',
   }
 }
-const emptyMatch = (): MatchInfo => ({ source: 'none', strategyId: null, covenants: [], bannedOperators: [], bossId: null, enemyTypes: [], banGroups: [], solo: false, awaitingDetail: false, bansScanned: false, mode: null, economy: null, strategySource: null, roundEnemies: null, customPicks: null })
 // ?solo：单人开局后、还没读到对局详情的状态
 let match: MatchInfo = location.search.includes('solo')
   ? { ...emptyMatch(), solo: true, awaitingDetail: true }
@@ -362,6 +365,7 @@ let settings: Settings = {
 }
 // 历史记录假数据：一局本地和森空岛对上了，一局只有本地（还在打）
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString()
+const deletedSklandIds = new Set<string>()
 let history: MatchRecord[] = [0.2, 2.5].map((h, i) => {
   const m = computeMatch('recognized', hoursAgo(h))
   const rounds = Array.from({ length: i ? 8 : 6 }, (_, r) => ({ round: r + 1, startMoney: [22, 9, 10, 10, 12, 14, 14, 16][r] }))
@@ -422,6 +426,7 @@ const mockDownload = () =>
 const scanListeners = new Set<(s: ScanStatus) => void>()
 const windowListeners = new Set<(e: 'closing') => void>()
 const matchListeners = new Set<(m: MatchInfo) => void>()
+const sourceListeners = new Set<(source: MatchSource) => void>()
 // 自动操作假数据（任务 391 接口）：每步 700ms；逐步确认停在 waitingConfirm 等 confirmStep
 const modeRank: Record<ControlMode, number> = { dryRun: 0, confirm: 1, auto: 2 }
 const cellText = (c: { zone: string; col: number; row: number }) =>
@@ -484,7 +489,7 @@ const stepControl = () => {
 const wait = <T>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(structuredClone(v)), ms))
 
 // 假数据：仿录屏第 6 回合休整期。待确认（云迹 / 承曦格雷伊 / 真理）、自动填（风絮）、认不出（一个 I 阶）各一格，其余是确定的
-const fieldListeners = new Set<(f: FieldState) => void>()
+const fieldListeners = new Set<(f: FieldState | null) => void>()
 const sure = (zone: 'bench' | 'board', col: number, row: number, tier: number, operator: string, source: FieldState['units'][number]['source'] = 'drag') =>
   ({ zone, col, row, tier, operator, source, status: 'sure' as const, candidates: [] })
 let field: FieldState = {
@@ -557,18 +562,24 @@ function board(): BoardView | null {
   const boss = location.search.includes('boss')
   const lv = m.levels[boss ? 'h07_02' : '06']
   const side = settings.routes.side === 'auto' ? (boss ? 'right' : null) : settings.routes.side
-  return { mapId: field.mapId!, round: boss ? 14 : 6, bossRound: boss, solo: location.search.includes('solo'), walkable: m.walkable, cells: m.cells ?? null, bossWalkable: m.bossWalkable, routes: lv.routes, bossSpots: lv.bossSpots, side: boss ? side : null }
+  const cells = boss ? (bossBoards.boards as Record<string, any>)[field.mapId!].cells : m.cells
+  return { mapId: field.mapId!, round: boss ? 14 : 6, bossRound: boss, solo: location.search.includes('solo'), walkable: m.walkable, cells: cells ?? null, bossWalkable: m.bossWalkable, routes: lv.routes, bossSpots: lv.bossSpots, side: boss ? side : null }
 }
 const placementListeners = new Set<(p: PlacementPlan | null) => void>()
 const placement = (): PlacementPlan | null => {
-  if (!location.search.includes('placement')) return null
+  if (!planning && !location.search.includes('placement')) return null
   const at = (zone: 'bench' | 'board', col: number, row: number) => ({ zone, col, row })
   const go = (operator: string, from: [string, number, number], to: [string, number, number], facing: PlacementPlan['moves'][number]['facing'] = 'left') =>
     ({ operator, from: at(from[0] as 'board', from[1], from[2]), to: at(to[0] as 'board', to[1], to[2]), facing: to[0] === 'bench' ? null : facing })
   return {
     basedOn: field.updatedAt,
     computedAt: new Date().toISOString(),
-    moves: [
+    moves: planning ? [
+      go('斯卡蒂', ['board', 4, 0], ['board', 3, 0], 'right'),
+      go('烈夏', ['board', 4, 1], ['board', 4, 1], 'up'),
+      go('水月', ['board', 4, 2], ['board', 4, 3], 'right'),
+      go('水月', ['bench', 2, 0], ['bench', 2, 0]),
+    ] : [
       go('承曦格雷伊', ['board', 2, 3], ['board', 1, 3]),
       go('灰喉', ['board', 4, 2], ['board', 4, 2], 'up'),
       go('极光', ['board', 3, 0], ['board', 3, 1], 'down'),
@@ -578,8 +589,8 @@ const placement = (): PlacementPlan | null => {
       go('莎草', ['board', 1, 0], ['bench', 2, 0]),
       go('风絮', ['bench', 6, 0], ['bench', 6, 0]),
     ],
-    guessed: 1,
-    skipped: [at('bench', 3, 0)],
+    guessed: planning ? 0 : 1,
+    skipped: planning ? [] : [at('bench', 3, 0)],
     goal: settings.placementGoal,
     recommended: {
       enemies: 41.5,
@@ -638,6 +649,138 @@ function stopRoster(reason: RosterScanStatus['reason'], read: number) {
   pushRosterScan({ running: false, read, reason, message })
 }
 
+// 仅开发机显式指定的场景启用。每种场景独立记住选择，普通原型没有能力位。
+const query = import.meta.env.DEV ? new URLSearchParams(location.search) : null
+const liveScene = query?.get('matchLive')
+const scene = liveScene ?? query?.get('matchPreview')
+const tableScene = liveScene === 'save-failed' || liveScene === 'ready' || liveScene === 'planning' ? 'table' : scene
+const sample = import.meta.env.DEV && tableScene && replayCases.some(id => tableScene === id) ? replaySample(tableScene) : null
+const hasSource = !!sample || (!!scene && ['waiting', 'ready', 'partial', 'disconnected', 'invalid', 'incompatible', 'denied'].includes(scene))
+const live = hasSource && !!liveScene
+const sourceKey = import.meta.env.DEV ? (live ? 'mock.matchLive.' : 'mock.matchPreview.') + scene : ''
+const sampleField = field
+let fieldReady = !hasSource
+let source: MatchSource = { mode: 'passive', status: 'waiting' }
+let generation = 0
+let adviceRevision = 0
+const adviceListeners = new Set<(a: ShopAdvice) => void>()
+function advise() {
+  if (!planning || !settings.shopAdvice) return
+  const { matchId, sequence } = match.replayTable!
+  const a: ShopAdvice = {
+    stateRevision: ++adviceRevision, modelId: 'garrison-sp3', status: 'ready', missingInputs: [],
+    liveMatchId: matchId, liveSequence: sequence,
+    action: { kind: 'buy', shopSlot: 2, targetId: 'char_437_mizuki' },
+    preference: { topShare: 0.62, logitGap: 1.4, legalCount: 6 },
+  }
+  adviceListeners.forEach(cb => cb(a))
+}
+
+// 组件中心和 ?matchLive=planning 共用合成本席，所有编辑沿用原型命令。
+export function openLiveSample() {
+  planning = fieldReady = true
+  source = { mode: 'passive', status: 'ready' }
+  const { table } = replaySample('table')
+  const at = new Date().toISOString()
+  table.round = 6
+  table.board!.forEach(u => u.col = 4)
+  Object.assign(table.shop!, { money: 4, level: 4, upgradeCost: 5 })
+  incomes = []
+  roundEnemies = { round: 6, at, enemies: [], removed: [] }
+  field = {
+    mapId: 'm05', round: 6, updatedAt: at, log: [],
+    units: [sure('board', 4, 0, 3, '斯卡蒂', 'passive'), sure('board', 4, 1, 1, '烈夏', 'passive'),
+      sure('board', 4, 2, 4, '水月', 'passive'), sure('bench', 2, 0, 4, '水月', 'passive')],
+    roster: ['斯卡蒂', '烈夏', '水月'].map(operator => ({ operator, source: 'passive', at, sold: false })),
+  }
+  match = {
+    ...emptyMatch(), source: 'recognized', solo: true, replayTable: table,
+    covenants: ['egir', 'ursus', 'raid', 'skillful'].map(id => ({ id, incomplete: false })),
+    covenantBar: [{ id: 'egir', level: 1, layers: 0, round: 6, at }],
+    economy: economy(), strategyAdvice: strategyAdvice(), roundEnemies,
+  }
+  refreshMarks()
+}
+function refreshMarks() {
+  match.liveShopMarks = [
+    { slot: 0, tracked: false, secondary: true, key: false },
+    { slot: 2, tracked: session.tracked.includes('水月'), secondary: false, key: true },
+    { slot: 5, tracked: session.trackedEquipment.includes('维式重锤'), secondary: false, key: false },
+  ]
+}
+export function planningTarget() {
+  settings.shopAdvice = true
+  const target = build('l-live', '阿戈尔 · 乌萨斯', [{ id: 'egir', level: 1 }, { id: 'ursus', level: 1 }])
+  target.members = [{ name: '水月', key: true }]
+  target.equipment = ['维式重锤']
+  lineups.unshift(target)
+  session = { targetLineupId: target.id, owned: [], tracked: ['水月'], trackedEquipment: ['维式重锤'] }
+}
+function clearSource(mode: MatchSource['mode']) {
+  generation++
+  planning = false
+  match = emptyMatch()
+  field = sampleField
+  fieldReady = false
+  roundEnemies = null
+  incomes = []
+  incomplete.clear()
+  filled.clear()
+  notThis.clear()
+  hidden.clear()
+  source = { mode, status: 'waiting' }
+}
+
+function openSource(mode: MatchSource['mode']) {
+  clearSource(mode)
+  if (!import.meta.env.DEV || mode !== 'passive') return
+  if (liveScene === 'planning') return openLiveSample()
+  if (sample) {
+    source.status = 'ready'
+    match.replayTable = sample.table
+    if (live && sample.table.round !== null) {
+      const round = sample.table.round
+      const at = new Date().toISOString()
+      match.roundEnemies = { round, at, enemies: [enemyRef('泥岩巨像', 'read')], removed: [] }
+      match.covenantBar = [{ id: 'mira', level: null, layers: 0, round, at }]
+    }
+    return
+  }
+  if (scene === 'disconnected' || scene === 'invalid' || scene === 'incompatible' || (live && scene === 'denied')) source.status = scene
+  if (scene === 'ready' || scene === 'partial') {
+    source.status = 'ready'
+    const at = new Date().toISOString()
+    match.source = 'recognized'
+    match.roundEnemies = { round: 6, at, enemies: [enemyRef('泥岩巨像', 'read')], removed: [] }
+    if (scene === 'ready') match.covenantBar = [
+      { id: 'mira', level: null, layers: 24, round: 6, at },
+      { id: 'skillful', level: null, layers: 0, round: 6, at },
+    ]
+  }
+}
+
+// 同一局保留明确的人工输入，不能从上一来源的推算名单恢复禁用。
+function applyCorrections(previous: MatchInfo) {
+  if (previous.strategySource === 'manual') {
+    match.strategyId = previous.strategyId
+    match.strategySource = 'manual'
+  }
+  if (manualBan.size || manualUnban.size) {
+    match.bannedOperators = [...new Set([...match.bannedOperators, ...manualBan])].filter((name) => !manualUnban.has(name))
+    match.source = 'manual'
+  }
+}
+if (hasSource) {
+  if (liveScene === 'planning') planningTarget()
+  openSource(localStorage.getItem(sourceKey) === 'screenshot' ? 'screenshot' : 'passive')
+  settings.autoCheckUpdate = settings.plazaNotices = false
+}
+
+function pushSource() {
+  sourceListeners.forEach((cb) => cb({ ...source }))
+  matchListeners.forEach((cb) => cb(structuredClone(match)))
+}
+
 const profiles = new Set<string>()
 export const mockApi: Api = {
   currentProfile: async () => null,
@@ -656,6 +799,7 @@ export const mockApi: Api = {
   // 地址带 ?overlay 时模拟覆盖模式，方便看收起竖条
   // ?overlay：覆盖模式；?sideright / ?sideleft：侧栏在游戏哪一侧（不写时贴靠在右、覆盖在左）
   connection: () => {
+    if (hasSource && !live) return wait({ state: 'searching' })
     const q = location.search
     const overlay = q.includes('overlay')
     const side = q.includes('sideright') ? 'right' : q.includes('sideleft') ? 'left' : overlay ? 'left' : 'right'
@@ -663,12 +807,40 @@ export const mockApi: Api = {
     return wait({ state: 'connected', resolution: '1920×1080', side, theme: 'closure' as const, gameElevated: !q.includes('gameNormal'), ...(overlay && { fullscreen: true, overlay: true }) })
   },
   match: () => wait(match),
-  field: () => wait(field),
+  matchSource: () => wait(source, 0),
+  selectMatchSource: async (mode) => {
+    if (!hasSource) throw new Error('当前不能切换对局数据来源')
+    if (mode === source.mode) return { ...source }
+    await wait(null, 250)
+    if (live ? scene === 'save-failed' : scene === 'denied') throw new Error('无权保存当前配置')
+    localStorage.setItem(sourceKey, mode)
+    const previous = match
+    openSource(mode)
+    applyCorrections(previous)
+    pushSource()
+    if (planning) setTimeout(advise, 200)
+    return { ...source }
+  },
+  onMatchSource: (cb) => {
+    sourceListeners.add(cb)
+    return () => sourceListeners.delete(cb)
+  },
+  field: () => wait(fieldReady ? field : null),
   // 假数据：当成认了一次，刷新时间、推送场上和推荐
   recognizeField: () => {
+    if (hasSource && source.mode !== 'screenshot') throw new Error('当前来源不使用截图')
     field = { ...field, updatedAt: new Date().toISOString() }
+    fieldReady = true
+    if (live) {
+      source = { mode: 'screenshot', status: 'ready' }
+      pushSource()
+      boardListeners.forEach((cb) => cb(board()))
+    }
     fieldListeners.forEach((cb) => cb(structuredClone(field)))
-    setTimeout(() => placementListeners.forEach((cb) => cb(placement())), 600)
+    const current = generation
+    setTimeout(() => {
+      if (current === generation) placementListeners.forEach((cb) => cb(placement()))
+    }, 600)
     return wait(field, 700)
   },
   // 假数据：?collect 时采集开着、有两局；「场上都对了」不在棋盘画面时报错用 ?notRest
@@ -698,15 +870,20 @@ export const mockApi: Api = {
     fieldListeners.forEach((cb) => cb(structuredClone(field)))
     return wait(field, 0)
   },
-  board: () => wait(board(), 0),
+  board: () => wait(planning ? { ...board()!, solo: true } : hasSource && source.mode === 'passive' ? sample?.terrain ?? null : fieldReady ? board() : null, 0),
   bossBoard: (q) => wait(bossBoard(q), 0),
-  placement: () => wait(placement(), 0),
+  placement: () => wait(fieldReady ? placement() : null, 0),
   onBoard: (cb) => {
     boardListeners.add(cb)
     return () => boardListeners.delete(cb)
   },
   // ?advice 演示商店建议：买第 2 格；?advice=off 演示没追踪阵容时的暂停原因
   onShopAdvice: (cb) => {
+    if (planning || liveScene === 'planning') {
+      adviceListeners.add(cb)
+      advise()
+      return () => adviceListeners.delete(cb)
+    }
     const q = new URLSearchParams(location.search).get('advice')
     if (q === null) return () => {}
     const t = setTimeout(() => cb(q === 'off'
@@ -719,13 +896,22 @@ export const mockApi: Api = {
     return () => placementListeners.delete(cb)
   },
   rescan: () => {
+    if (hasSource && source.mode !== 'screenshot') throw new Error('当前来源不使用截图')
+    const previous = match
     incomplete.clear()
     ;['victoria', 'kjerag', 'egir', 'kazimierz', 'ursus', 'preci', 'skillful', 'stead', 'visi', 'mira'].forEach((c) => incomplete.add(c))
-    manualBan.clear()
-    manualUnban.clear()
+    if (!hasSource) {
+      manualBan.clear()
+      manualUnban.clear()
+    }
     filled.clear()
     notThis.clear()
     match = computeMatch('recognized', new Date().toISOString())
+    if (hasSource) {
+      applyCorrections(previous)
+      source = { ...source, status: 'ready' }
+      pushSource()
+    }
     return wait(match, 900)
   },
   setMatchStrategy: async (id) => {
@@ -733,27 +919,45 @@ export const mockApi: Api = {
     return wait(match, 0)
   },
   setCovenantIncomplete: (id, v) => {
+    if (planning) {
+      match.covenants = match.covenants.map(c => c.id === id ? { ...c, incomplete: v } : c)
+      match.source = 'manual'
+      return wait(match, 60)
+    }
     v ? incomplete.add(id) : incomplete.delete(id)
     match = computeMatch('manual', match.recognizedAt!)
     return wait(match, 60)
   },
   setRoundEnemy: (name, present) => {
-    if (!match.economy) return Promise.reject(new Error('还不知道现在是第几回合，等助手读到回合数再补'))
+    if (!match.economy && match.replayTable?.round == null) return Promise.reject(new Error('还不知道现在是第几回合，等助手读到回合数再补'))
     setRoundEnemy(name, present)
     return wait(match, 60)
   },
   roundEnemyOptions: () => wait(match.economy?.round === intel.round ? (intel as unknown as RoundEnemyOptions) : null, 120),
   resetMatch: () => {
-    roundEnemies = null
-    incomplete.clear()
     manualBan.clear()
     manualUnban.clear()
+    if (hasSource) {
+      clearSource(source.mode)
+      pushSource()
+      return wait(match, 0)
+    }
+    roundEnemies = null
+    incomplete.clear()
     filled.clear()
     notThis.clear()
     match = emptyMatch()
     return wait(match, 60)
   },
   setOperatorBanned: (name, v) => {
+    ;(v ? manualUnban : manualBan).delete(name)
+    ;(v ? manualBan : manualUnban).add(name)
+    if (hasSource && (source.mode === 'passive' || source.status !== 'ready')) {
+      const bans = new Set(match.bannedOperators)
+      v ? bans.add(name) : bans.delete(name)
+      match = { ...match, source: 'manual', bannedOperators: [...bans] }
+      return wait(match, 60)
+    }
     // 和宿主一样维护格位：补上就填进候选里有他的空格；取消就让他所在的格子变回没认出，并记下「不是他」
     for (const g of match.banGroups) {
       const i = g.slots.findIndex((s) => (v ? s.name === null || s.inferred : s.name === name) && (!v || s.candidates.includes(name)))
@@ -765,8 +969,6 @@ export const mockApi: Api = {
         notThis.set(g.covenant, (notThis.get(g.covenant) ?? new Set()).add(name))
       }
     }
-    ;(v ? manualUnban : manualBan).delete(name)
-    ;(v ? manualBan : manualUnban).add(name)
     match = computeMatch('manual', match.recognizedAt!)
     return wait(match, 60)
   },
@@ -806,6 +1008,10 @@ export const mockApi: Api = {
   session: () => wait(session),
   saveSession: async (s) => {
     session = structuredClone(s)
+    if (planning) {
+      refreshMarks()
+      matchListeners.forEach(cb => cb(structuredClone(match)))
+    }
   },
   windowCommand: async (cmd) => {
     if (cmd === 'maximize' || cmd === 'restore') for (const cb of maxListeners) cb(cmd === 'maximize')
@@ -852,11 +1058,17 @@ export const mockApi: Api = {
   },
   history: () => wait(history, 300),
   deleteRecord: async (id) => {
+    const sk = history.find((r) => r.id === id)?.skland
+    if (sk) deletedSklandIds.add(sk.id)
     history = history.filter((r) => r.id !== id)
   },
   saveSklandRecords: async (records) => {
-    const have = new Set(history.flatMap((r) => (r.skland ? [r.skland.id] : [])))
-    history = [...history, ...records.filter((r) => !have.has(r.id)).map((r) => ({ id: `h-${r.id}`, time: r.time, local: null, skland: r }))]
+    for (const r of records) {
+      if (deletedSklandIds.has(r.id)) continue
+      const previous = history.find((h) => h.skland?.id === r.id)
+      if (previous) previous.skland = r
+      else if (r.startTime || r.time) history.push({ id: `h-${r.id}`, time: r.startTime ?? r.time!, local: null, skland: r })
+    }
     history.sort((a, b) => b.time.localeCompare(a.time))
     return history
   },
@@ -876,13 +1088,19 @@ export const mockApi: Api = {
   saveSettings: async (s) => {
     const side = settings.routes.side
     const goal = settings.placementGoal
+    const enabled = !settings.shopAdvice && s.shopAdvice
     settings = structuredClone(s)
+    if (enabled) advise()
     // 联机首领回合「我在哪一侧」改了，小棋盘跟着换边（宿主同样会推 board）
     if (settings.routes.side !== side) boardListeners.forEach((cb) => cb(board()))
     // 推荐目标改了，宿主重算后推新的推荐
     if (settings.placementGoal !== goal) setTimeout(() => placementListeners.forEach((cb) => cb(placement())), 400)
   },
-  appInfo: () => wait({ version: '0.4.2', dataDir: String.raw`C:\Users\你\AppData\Roaming\StrongholdAssistant`, hotkeyFailed: false, workbench: location.search.includes('wb'), elevated: location.search.includes('admin') && !location.search.includes('adminDeny') }, 0),
+  appInfo: () => wait({
+    version: '0.4.2', dataDir: String.raw`C:\Users\你\AppData\Roaming\StrongholdAssistant`, hotkeyFailed: false,
+    workbench: location.search.includes('wb'), elevated: live ? scene !== 'denied' : location.search.includes('admin') && !location.search.includes('adminDeny'),
+    ...(live ? { matchSourceLive: true } : hasSource || scene === 'off' ? { matchSourcePreview: hasSource } : {}),
+  }, 0),
   openDataFolder: async () => {},
   // ?mumu2：模拟多开两个 MuMu 实例；?ld2：再加两个雷电实例
   emulatorInstances: () =>
@@ -963,7 +1181,7 @@ export const mockApi: Api = {
     if (t) localStorage.setItem('mockPlazaToken', t)
     return t || null
   },
-  plazaToken: async () => localStorage.getItem('mockPlazaToken'),
+  plazaToken: async () => hasSource ? null : localStorage.getItem('mockPlazaToken'),
   plazaLogout: async () => localStorage.removeItem('mockPlazaToken'),
   // 假数据：一篇森空岛攻略（编号取自真实页面，文字是示例），1 秒后返回；链接里带 fail 时模拟读取失败，带 multi 时给两个阶段
   sklandGuide: async (url) => {
@@ -1044,19 +1262,23 @@ export const mockApi: Api = {
     await new Promise((r) => setTimeout(r, 1500))
     localStorage.setItem('mockSklandAccount', '博士#1234')
     const ids = ['char_1027_greyy2', 'char_171_bldsk', 'char_206_gnosis', 'char_4027_heyak', 'char_391_rosmon', 'char_4244_tocka', 'char_1045_svash2', 'char_1046_sbell2']
-    return [8, 0, 1].map((round, i) => ({
+    return [8, 0, 15].map((round, i) => ({
       id: `rec-${i}`,
       strategyId: ['band_mech', 'band_bonus', null][i],
-      operators: ids.slice(0, [8, 3, 5][i]).map((id) => ({ id, elite: false })),
+      operators: ids.slice(0, [8, 3, 5][i]).map((id, j) => ({
+        id, elite: !j,
+        equipment: i ? undefined : [['chess_item_1_06_e_a', null], [null, 'chess_item_6_03_e_a']][j] ?? [],
+      })),
       equipment: i ? [] : ['chess_item_1_06_e_a', 'chess_item_6_03_e_a'],
       success: i === 2,
       time: new Date(Date.now() - [2, 4, 11][i] * 3600_000).toISOString(),
       mode: i === 1 ? 'SINGLE' : 'MULTI',
-      startTime: new Date(Date.now() - [2.6, 4.2, 11.7][i] * 3600_000).toISOString(),
+      startTime: i === 1 ? null : new Date(Date.now() - [2.6, 4.2, 11.7][i] * 3600_000).toISOString(),
       coinSpent: [95, 4, 232][i],
       kills: [92, 0, 245][i],
-      covenants: [{ id: 'skillful', layer: 32 }, { id: 'doc', layer: 16 }],
-      bosses: [{ id: 'enemy_1521_dslily', killed: i === 2 }],
+      covenants: i === 1 ? [{ id: 'doc', layer: 0 }] : [{ id: 'skillful', layer: i ? 64 : 32 }, { id: 'doc', layer: 16 }],
+      bossesRecorded: true,
+      bosses: i === 1 ? [] : [{ id: 'enemy_9013_acstmk', hidden: i === 2, killed: i === 2 }],
       difficulty: 'ABYSS',
       passRound: round,
       versionId: 'V3_1',

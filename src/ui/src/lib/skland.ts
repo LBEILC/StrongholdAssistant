@@ -1,4 +1,5 @@
 // 从森空岛导入（v0.7.0）：认出攻略链接，把攻略的一个阶段或历史战绩里的一局换成本地阵容。读取由宿主做
+import { recordTime, resultText } from './historyStats'
 import { ELITE_COVENANT } from './opconfig'
 import type { Catalog, CovenantGoal, Lineup, LineupMember, SklandGuide, SklandRecord, SklandStage } from './api/types'
 
@@ -122,9 +123,10 @@ export function stageToLineup(guide: SklandGuide, i: number, catalog: Catalog): 
 const MODE: Record<string, string> = { MULTI: '联机', SINGLE: '单人' }
 /** 历史战绩一局的标题，如「联机 · 8 回合中断」 */
 export const recordTitle = (r: SklandRecord) =>
-  `${MODE[r.mode] ?? r.mode} · ${r.success ? '通关' : r.passRound ? `${r.passRound} 回合中断` : '开局中断'}`
+  `${MODE[r.mode] ?? r.mode} · ${resultText(r)}`
 
 export function recordToLineup(r: SklandRecord, catalog: Catalog): SklandImport {
-  const day = new Date(r.time).toLocaleDateString('zh-CN')
+  const time = recordTime(r)
+  const day = time ? new Date(time).toLocaleDateString('zh-CN') : ''
   return build(catalog, r.operators, r.equipment, r.strategyId, `${day} ${recordTitle(r)}`, `来自森空岛历史战绩 · ${day} · ${recordTitle(r)}`)
 }

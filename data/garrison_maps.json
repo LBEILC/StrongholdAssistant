@@ -1048,6 +1048,13 @@
     {
       "id": "m05",
       "name": "城区",
+      "bossCells": [
+        "XXXHTGGGXSXX",
+        "XXXHTGGGXXXX",
+        "XXXHTXGGXXXX",
+        "XDGGTXGGGSXX",
+        "XXXXXXXXXXXX"
+      ],
       "cells": [
         "XXXHTGGXXSXX",
         "XXXHTGGXXXXX",

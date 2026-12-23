@@ -249,8 +249,10 @@ public static class BanIconGrid
         if (aligned.Count < MinColumnsPerRow || aligned.Count < centers.Count - 2) return [];
         double origin = Median(aligned.Select(c => c - Math.Round((c - anchor) / pitch) * pitch).ToList());
         // 只补已有亮区覆盖范围内的列；不把面板空白或另一组的间隔补成图标。
+        // 短行后面的空位可能有独立的亮色光标，不能把它与末列之间的空白补成图标。
+        var end = spans[^1].Left - spans[^2].Right > 2 * pitch ? spans[^2] : spans[^1];
         int first = (int)Math.Ceiling((spans[0].Left + iconWidth * .25 - origin) / pitch);
-        int last = (int)Math.Floor((spans[^1].Right - iconWidth * .25 - origin) / pitch);
+        int last = (int)Math.Floor((end.Right - iconWidth * .25 - origin) / pitch);
         var grid = Enumerable.Range(first, Math.Max(0, last - first + 1))
             .Select(i => origin + i * pitch).ToList();
         return grid.Count <= centers.Count + 2 ? grid : [];
@@ -373,8 +375,7 @@ public sealed class BanScreenPixels : IDisposable
 
         int total = 0;
         int green = 0;
-        // 16:10 诊断图的激活色偏青绿（例如 1,235,187），灰色禁用图标仍无绿色优势。
-        int blueRatio = (double)Width / Height < 1.7 ? 11 : 13;
+        // 激活色有时偏青绿（例如 1,235,187），与画面比例无关。灰色图标没有绿色优势。
         for (int y = y0; y < y1; y++)
         {
             int row = y * _data.Stride;
@@ -385,7 +386,7 @@ public sealed class BanScreenPixels : IDisposable
                 int g = _buffer[offset + 1];
                 int r = _buffer[offset + 2];
                 total++;
-                if (g > 90 && g * 10 > r * 13 && g * 10 > b * blueRatio)
+                if (g > 90 && g * 10 > r * 13 && g * 10 > b * 11)
                     green++;
             }
         }

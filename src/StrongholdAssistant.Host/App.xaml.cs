@@ -30,16 +30,34 @@ public partial class App : Application
     internal static readonly UpdateStartupNotification StartupResult = new(
         Environment.GetEnvironmentVariable(UpdateStartupNotification.ResultVariable));
 
+    internal static string? ReplayPath(string[] args)
+    {
+#if DEBUG
+        int index = Array.IndexOf(args, "--replay-state");
+        if (index >= 0 && index + 1 < args.Length && index == Array.LastIndexOf(args, "--replay-state")
+            && args.Contains("--no-game") && !args.Contains("--check-recognition")
+            && !args.Any(arg => arg.StartsWith("stronghold:", StringComparison.OrdinalIgnoreCase))
+            && !args[index + 1].StartsWith("--", StringComparison.Ordinal))
+            return args[index + 1];
+#endif
+        return null;
+    }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        var replay = ReplayPath(e.Args);
+        if (replay == null && e.Args.Contains("--replay-state")) { Shutdown(2); return; }
+        // Maa 默认先检查外部 MAAFW_BINARY_PATH。窗口跟踪和 OCR 首次用到 Maa 前，优先指定随包版本。
+        if (replay == null)
+            MaaFramework.Binding.NativeBindingContext.AppendNativeLibrarySearchPaths([RecognitionRuntime.NativeDirectory]);
         // 打包检查只读样图，不创建窗口、不激活已有实例，也不访问游戏。
         if (e.Args.FirstOrDefault() == "--check-recognition")
         {
             Shutdown(await PackageRecognitionCheck.RunAsync(e.Args));
             return;
         }
-        await ProcessElevation.WaitForPreviousAsync(e.Args);
+        if (replay == null) await ProcessElevation.WaitForPreviousAsync(e.Args);
         var noGame = e.Args.Contains("--no-game");
         var deepLink = e.Args.FirstOrDefault(DeepLinkChannel.IsValid);
         var profile = AssistantProfile.Current;
@@ -53,9 +71,11 @@ public partial class App : Application
         {
             var root = Environment.GetEnvironmentVariable(AssistantProfile.TestRootVariable)
                 ?? Path.Combine(Path.GetTempPath(), "StrongholdAssistant-StartupCheck", Guid.NewGuid().ToString("N"));
-            profile = profile with { Root = root };
+            profile = profile with { Root = replay == null ? root : Path.Combine(root, "replay-preview"), Replay = replay != null };
+            if (replay != null) Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", null);
         }
         _instance = new Mutex(true, profile.KernelName(""), out _ownsInstance);
+        if (!_ownsInstance && replay != null) { Shutdown(2); return; }
         if (!_ownsInstance && index < 0 && deepLink is null && !e.Args.Contains("--default-profile")
             && new HostSettingsStore(Path.Combine(profile.DirectoryPath, "settings.json")).LoadSettings().MultiInstance)
         {
@@ -100,7 +120,7 @@ public partial class App : Application
             Shutdown();
             return;
         }
-        if (profile.Name is not null)
+        if (profile.Name is not null && replay == null)
         {
             try { _profileLock = UpdateService.OpenProfileLock(FileShare.Read); }
             catch (IOException ex) when ((ex.HResult & 0xffff) == 32)
@@ -116,7 +136,7 @@ public partial class App : Application
             catch (ArgumentException) { /* 取消授权后继续普通运行，不重试。 */ }
         }
         // 无游戏模式供打包验收使用，不启动窗口跟踪或截图。
-        if (profile.Name is null) new UpdateService().CleanupStaleStagingDirs();
+        if (profile.Name is null && replay == null) new UpdateService().CleanupStaleStagingDirs();
         var userDirectory = profile.DirectoryPath;
         _logDirectory = Path.Combine(userDirectory, "logs");
         AppLogger.Initialize(_logDirectory);
@@ -142,9 +162,9 @@ public partial class App : Application
             ReportOutdatedWebView2();
             return;
         }
-        MainWindow = new MainWindow(!noGame, userDirectory);
+        MainWindow = new MainWindow(!noGame, userDirectory, replay);
         if (DeepLinkChannel.IsValid(deepLink)) ((MainWindow)MainWindow).ReceiveDeepLink(deepLink!);
-        if (profile.Name is null) _deepLinkListener = _deepLinks.ListenAsync(url => Dispatcher.BeginInvoke(() =>
+        if (profile.Name is null && replay == null) _deepLinkListener = _deepLinks.ListenAsync(url => Dispatcher.BeginInvoke(() =>
         {
             ActivateMainWindow();
             (MainWindow as MainWindow)?.ReceiveDeepLink(url);
@@ -164,7 +184,7 @@ public partial class App : Application
         {
             if (args.Button == System.Windows.Forms.MouseButtons.Left) ActivateMainWindow();
         };
-        if (profile.Name is not null)
+        if (profile.Name is not null && replay == null)
         {
             _updateClose = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceRecovery.UpdateCloseName(Environment.ProcessId));
             ProcessElevation.AllowSameUser(_updateClose.SafeWaitHandle);
@@ -222,7 +242,7 @@ public partial class App : Application
         }
         if (!UiReady)
             ShowFailureAndExit($"助手启动失败：{exception.Message.Split(['\r', '\n'])[0]}\n\n" +
-                "点「是」打开日志文件夹，把 host.log 发到 QQ 交流群 1091758736 或 GitHub Issues，方便我们排查。", _logDirectory);
+                "点「是」打开日志文件夹，把 host.log 发到 QQ 交流群 1137698636 或 GitHub Issues，方便我们排查。", _logDirectory);
     }
 
     private void ReportOutdatedWebView2()

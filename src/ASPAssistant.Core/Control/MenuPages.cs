@@ -25,6 +25,7 @@ public static class MenuPages
         var heading = string.Concat(lines.Where(l => Center(l).Y < .16).Select(l => l.Text));
         OcrTextResult? Button(string label) => lines.FirstOrDefault(l => l.Text.Contains(label) && Center(l) is { X: > .55, Y: > .76 });
         Reading Page(string name, OcrTextResult? button = null) => new(new(name, null), [], button == null ? null : Center(button), button?.Text);
+        if (lines.Any(l => l.Text.Contains("房间号") || l.Text.Contains("等待其他玩家"))) return Page("room");
         if (Button("独立模拟") is { } solo && Button("极速模拟") != null) return Page("lobby", solo);
         if (lines.Any(l => l.Text.Contains("物资调配处")) && lines.Any(l => l.Text.Contains("协议数据库")))
             return Page("lobby", lines.FirstOrDefault(l => l.Text == "个人模拟" && Center(l).Y > .7));

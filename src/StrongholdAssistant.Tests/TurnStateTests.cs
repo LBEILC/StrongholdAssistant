@@ -82,6 +82,7 @@ public class TurnStateTests(EnemyRecognitionFixture fixture, ITestOutputHelper o
             api.CreateShopReader(fixture.Engine);
             api.InitializeField(Data, fixture.Engine);
             api.InitializeBoardRoutes(Data);
+            api.ApplyRecognizedMatch(api.Match with { Mode = new("mode_single_12", "规程12"), Solo = true }, []);
             var frame = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "live398", "01.jpg"));
             await Scan(api, frame, 2);
             Assert.Null(api.Field);
@@ -97,11 +98,58 @@ public class TurnStateTests(EnemyRecognitionFixture fixture, ITestOutputHelper o
             Assert.False(turn.IsCompleted);
             await Scan(api, frame);
             Assert.Empty(Assert.IsType<FieldState>(await pending).Units);
-            var units = (await turn).GetProperty("state").GetProperty("units");
+            var observed = await turn;
+            var units = observed.GetProperty("state").GetProperty("units");
             Assert.Equal("read", units.GetProperty("source").GetString());
             Assert.Empty(units.GetProperty("value").EnumerateArray());
+            var options = observed.GetProperty("options");
+            Assert.False(options.GetProperty("benchFull").GetBoolean());
+            Assert.NotEmpty(options.GetProperty("ground").EnumerateArray());
         }
         finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task ReopenedBountyStaysOnTheObservedRound()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var api = await HostApi.CreateAsync(Data, directory.FullName);
+            api.SaveSettings(api.Settings with { GameTheme = "closure" });
+            api.InitializeMatchReading(Data, fixture.Engine);
+            var board = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "hammer457-after.jpg"));
+            await api.InitializeRecognitionAsync(Data, fixture.Engine, () => Task.FromResult<byte[]?>(board));
+            await Scan(api, board, 2);
+            api.ObserveEconomy(new(3, 3, 1, null, true));
+            api.ObserveEconomy(new(3, 3, 1, null, true));
+            var bounty = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "adapt457-game2-r3.jpg"));
+            Assert.True(await api.ObserveAdaptFrameAsync(bounty, 1920, 1080));
+            Assert.Equal(3, api.Match.AdaptAdvice!.Round);
+            Assert.StartsWith("r3-adapt-", (await Turn(api)).GetProperty("turnId").GetString());
+        }
+        finally { directory.Delete(true); }
+    }
+
+    [Fact]
+    public async Task SoldCardWithUnknownSlotDoesNotHideConfirmedRest()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var api = await HostApi.CreateAsync(Data, directory.FullName);
+            api.SaveSettings(api.Settings with { GameTheme = "closure" });
+            api.InitializeMatchReading(Data, fixture.Engine);
+            var frame = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "shop457-r1.jpg"));
+            await api.InitializeRecognitionAsync(Data, fixture.Engine, () => Task.FromResult<byte[]?>(frame));
+            await Scan(api, frame, 2);
+            var turn = await Turn(api);
+            Assert.Equal("rest", turn.GetProperty("phase").GetString());
+            Assert.Equal("mode_single_9", api.Match.Mode?.Id);
+            Assert.Equal(2, api.GetMatchState().Money.Value);
+            Assert.Null(api.GetMatchState().Shop[4].Card.Value);
+        }
+        finally { directory.Delete(true); }
     }
 
     [Fact]
@@ -121,6 +169,18 @@ public class TurnStateTests(EnemyRecognitionFixture fixture, ITestOutputHelper o
             Assert.Equal("rest", rest.GetProperty("phase").GetString());
             Assert.Equal(22, api.GetMatchState().Hp.Value);
             Assert.Equal(1, api.GetMatchState().RefreshCost.Value);
+            var options = rest.GetProperty("options");
+            Assert.Equal(1, options.GetProperty("refreshCost").GetInt32());
+            Assert.Equal(JsonValueKind.Null, options.GetProperty("ground").ValueKind);
+            Assert.Equal(JsonValueKind.Null, options.GetProperty("benchFull").ValueKind);
+            var state = rest.GetProperty("state");
+            int funds = state.GetProperty("money").GetProperty("value").GetInt32();
+            foreach (var card in options.GetProperty("shop").EnumerateArray().Where(c => c.GetProperty("name").ValueKind == JsonValueKind.String))
+            {
+                int i = card.GetProperty("slot").GetInt32() - 1;
+                int price = state.GetProperty("shop")[i].GetProperty("price").GetProperty("value").GetInt32();
+                Assert.Equal(Math.Max(0, price - funds), card.GetProperty("shortfall").GetInt32());
+            }
             Assert.Equal(rest.GetProperty("turnId").GetString(), (await waiting).GetProperty("turnId").GetString());
             var timed = Turn(api, "?wait=1&after=" + rest.GetProperty("turnId").GetString());
             Assert.False(timed.IsCompleted);
@@ -206,6 +266,11 @@ public class TurnStateTests(EnemyRecognitionFixture fixture, ITestOutputHelper o
             var problem = JsonSerializer.Deserialize<JsonElement>(stderr.ToString());
             Assert.Equal(error.Message, problem.GetProperty("error").GetString());
             Assert.Equal(1, problem.GetProperty("index").GetInt32());
+            Assert.Contains("差 2", error.Message);
+            var reading = problem.GetProperty("reading");
+            Assert.Equal(5, reading.GetProperty("money").GetInt32());
+            Assert.False(reading.GetProperty("shop")[1].GetProperty("sold").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, reading.GetProperty("benchFree").ValueKind);
 
             await api.ResetMatchAsync();
             api.CreateShopReader(fixture.Engine);

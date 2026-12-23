@@ -46,6 +46,8 @@ public sealed record MatchUnit
     public MatchFact<string?> Dir { get; init; } = MatchFact<string?>.Unknown;
 }
 
+public sealed record MatchBenchItem(MatchFact<int?> Col, MatchFact<string?> Name);
+
 public sealed record MatchCard
 {
     public MatchFact<string?> Kind { get; init; } = MatchFact<string?>.Unknown;
@@ -57,6 +59,8 @@ public sealed record MatchCard
 
 public sealed record MatchState
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MatchFact<string?>? Phase { get; init; }
     public MatchFact<string?> GameDataVersion { get; init; } = MatchFact<string?>.Unknown;
     public MatchFact<string?> ModeId { get; init; } = MatchFact<string?>.Unknown;
     public MatchFact<string?> Difficulty { get; init; } = MatchFact<string?>.Unknown;
@@ -76,6 +80,7 @@ public sealed record MatchState
     public MatchFact<int?> RefreshCost { get; init; } = MatchFact<int?>.Unknown;
     public MatchFact<bool?> Frozen { get; init; } = MatchFact<bool?>.Unknown;
     public MatchFact<MatchUnit[]?> Units { get; init; } = MatchFact<MatchUnit[]?>.Unknown;
+    public MatchFact<MatchBenchItem[]?> BenchItems { get; init; } = MatchFact<MatchBenchItem[]?>.Unknown;
     public MatchCard[] Shop { get; init; } = Enumerable.Range(0, 6).Select(_ => new MatchCard()).ToArray();
 }
 

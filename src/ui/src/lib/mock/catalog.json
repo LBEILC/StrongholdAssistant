@@ -4,6 +4,7 @@
    "id": "ursus",
    "name": "乌萨斯",
    "kind": "core",
+   "hasLayers": true,
    "thresholds": [
     3,
     6
@@ -23,6 +24,7 @@
    "id": "iberia",
    "name": "伊比利亚",
    "kind": "core",
+   "hasLayers": true,
    "thresholds": [
     3,
     6
@@ -42,6 +44,7 @@
    "id": "kazimierz",
    "name": "卡西米尔",
    "kind": "core",
+   "hasLayers": true,
    "thresholds": [
     3,
     6
@@ -61,6 +64,7 @@
    "id": "siracusa",
    "name": "叙拉古",
    "kind": "core",
+   "hasLayers": true,
    "thresholds": [
     3,
     6
@@ -80,6 +84,7 @@
    "id": "yan",
    "name": "炎",
    "kind": "core",
+   "hasLayers": true,
    "thresholds": [
     3,
     6
@@ -99,6 +104,7 @@
    "id": "victoria",
    "name": "维多利亚",
    "kind": "core",
+   "hasLayers": true,
    "thresholds": [
     3,
     6
@@ -122,6 +128,7 @@
    "id": "lethania",
    "name": "莱塔尼亚",
    "kind": "core",
+   "hasLayers": true,
    "thresholds": [
     3,
     6
@@ -141,6 +148,7 @@
    "id": "sargon",
    "name": "萨尔贡",
    "kind": "core",
+   "hasLayers": true,
    "thresholds": [
     3,
     6
@@ -160,6 +168,7 @@
    "id": "kjerag",
    "name": "谢拉格",
    "kind": "core",
+   "hasLayers": true,
    "thresholds": [
     3,
     6
@@ -183,6 +192,7 @@
    "id": "egir",
    "name": "阿戈尔",
    "kind": "core",
+   "hasLayers": true,
    "thresholds": [
     3,
     6
@@ -206,6 +216,7 @@
    "id": "indom",
    "name": "不屈",
    "kind": "extra",
+   "hasLayers": true,
    "thresholds": [
     2,
     3
@@ -225,6 +236,7 @@
    "id": "deput",
    "name": "助力",
    "kind": "extra",
+   "hasLayers": true,
    "thresholds": [
     2,
     3
@@ -248,6 +260,7 @@
    "id": "empty",
    "name": "协防干员",
    "kind": "extra",
+   "hasLayers": false,
    "thresholds": [
     2
    ],
@@ -262,6 +275,7 @@
    "id": "stead",
    "name": "坚守",
    "kind": "extra",
+   "hasLayers": true,
    "thresholds": [
     2,
     3
@@ -281,6 +295,7 @@
    "id": "mira",
    "name": "奇迹",
    "kind": "extra",
+   "hasLayers": true,
    "thresholds": [
     2
    ],
@@ -303,6 +318,7 @@
    "id": "arcane",
    "name": "奥术",
    "kind": "extra",
+   "hasLayers": true,
    "thresholds": [
     2,
     3
@@ -322,6 +338,7 @@
    "id": "invest",
    "name": "投资人",
    "kind": "extra",
+   "hasLayers": true,
    "thresholds": [
     3
    ],
@@ -344,6 +361,7 @@
    "id": "skillful",
    "name": "灵巧",
    "kind": "extra",
+   "hasLayers": true,
    "thresholds": [
     2
    ],
@@ -362,6 +380,7 @@
    "id": "solo",
    "name": "独行",
    "kind": "extra",
+   "hasLayers": false,
    "thresholds": [
     1
    ],
@@ -376,6 +395,7 @@
    "id": "raid",
    "name": "突袭",
    "kind": "extra",
+   "hasLayers": true,
    "thresholds": [
     2
    ],
@@ -394,6 +414,7 @@
    "id": "preci",
    "name": "精准",
    "kind": "extra",
+   "hasLayers": true,
    "thresholds": [
     2,
     3
@@ -413,6 +434,7 @@
    "id": "sunt",
    "name": "绝技",
    "kind": "extra",
+   "hasLayers": false,
    "thresholds": [
     2
    ],
@@ -435,6 +457,7 @@
    "id": "doc",
    "name": "聚合",
    "kind": "extra",
+   "hasLayers": true,
    "thresholds": [
     2,
     3
@@ -454,6 +477,7 @@
    "id": "mani",
    "name": "调和",
    "kind": "extra",
+   "hasLayers": false,
    "thresholds": [
     1
    ],
@@ -468,6 +492,7 @@
    "id": "swift",
    "name": "迅捷",
    "kind": "extra",
+   "hasLayers": true,
    "thresholds": [
     2
    ],
@@ -486,6 +511,7 @@
    "id": "visi",
    "name": "远见",
    "kind": "extra",
+   "hasLayers": true,
    "thresholds": [
     2
    ],

@@ -4,7 +4,7 @@
 
   // 商店建议（409，单人规程，设置「商店建议」打开才有）：模型来自 garrison-rl（作者 CarlosDJY）。
   // 一行：「建议 买第 2 格 摆渡人 · 把握 62%」；给不出时说一句为什么、怎么办。
-  const a = $derived(app.settings.shopAdvice ? app.shopAdvice : null)
+  const a = $derived(app.shopAdvice)
   const name = (charId: string | null) => (charId ? app.catalog.operators.find((o) => o.charId === charId)?.name : undefined)
 
   // 宿主给的暂停原因（英文代号）按先后挑第一个能说清的；其余是「用了默认值」，不打扰玩家
@@ -24,13 +24,19 @@
     ['onlyEndRound', '这一轮没什么可买的了'],
     ['unsupportedTopAction', '这一轮模型更想卖人或直接结束，先不给建议'],
   ]
-  const reason = $derived(a?.status === 'unavailable' ? (REASONS.find(([k]) => a.missingInputs.includes(k))?.[1] ?? null) : null)
+  const reason = $derived.by(() => {
+    if (a?.status !== 'unavailable') return null
+    const match = REASONS.find(([k]) => a.missingInputs.includes(k))
+    if (app.livePassive && match && ['unitIdentity', 'units'].includes(match[0])) return '场上或整备区的干员信息不全'
+    return match?.[1] ?? null
+  })
   const act = $derived(a?.status === 'ready' ? a.action : null)
   const label = $derived.by(() => {
     if (!act) return ''
     if (act.kind === 'refresh') return '刷新商店'
     if (act.kind === 'upgrade') return '升级调度中心'
     const n = name(act.targetId)
+    if (app.livePassive) return n ? `购买${n}` : '购买货架上标为「建议」的干员'
     return `买第 ${(act.shopSlot ?? 0) + 1} 格${n ? ' ' + n : ''}`
   })
   const share = $derived(a?.preference ? Math.round(a.preference.topShare * 100) : null)

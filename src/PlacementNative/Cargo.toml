@@ -1,0 +1,13 @@
+[package]
+name = "sa_placement"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+half = { version = "2.7.1", default-features = false }
+serde_json = { version = "1.0.150", features = ["float_roundtrip"] }

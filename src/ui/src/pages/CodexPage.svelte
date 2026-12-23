@@ -84,7 +84,7 @@
   const BTAGS = ['飞行', '频次', '损伤', '持续', '隐匿', '折射', '特异']
   const bGroupOf = (b: Bounty) => (b.rounds === null ? '每场都加' : b.tag ?? '知名敌人')
   const bGroupNames = [...BTAGS, '知名敌人', '每场都加']
-  const roundNames = $derived(new Set(app.match.roundEnemies?.round === app.match.economy?.round ? (app.match.roundEnemies?.enemies ?? []).map((e) => e.name) : []))
+  const roundNames = $derived(new Set(app.match.roundEnemies?.round === app.round ? (app.match.roundEnemies?.enemies ?? []).map((e) => e.name) : []))
   const bounties = $derived(
     (app.catalog.bounties ?? []).filter(
       (b) => (!q || b.enemyName.includes(q) || b.name.includes(q)) && (!bKind || b.kind === bKind) && (bCoin === null || (bCoin >= 4 ? b.coin >= 4 : b.coin === bCoin)),

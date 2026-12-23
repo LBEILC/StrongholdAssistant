@@ -25,14 +25,41 @@ public sealed class GameConnectionService : IDisposable
     private GameSourceSelection? _manualSelection;
     private bool _disposed;
     private GameConnectionState _state = new();
+    private readonly Action<EmulatorDevice, string[], CancellationToken> _sendInput;
+    private readonly Dictionary<(string Serial, int Display, string? Package), System.Drawing.Point> _pendingRelease = [];
+    public GameConnectionService() : this(SendInput) { }
+    internal GameConnectionService(Action<EmulatorDevice, string[], CancellationToken> sendInput) => _sendInput = sendInput;
     public GameConnectionState State => Volatile.Read(ref _state);
     public EmulatorDevice? ConnectedDevice => Volatile.Read(ref _device);
-    public Control.AdbGameInput CreateControlInput(EmulatorDevice device, GameConnectionState state) =>
-        new(device.Serial, device.DisplayId!.Value, state.Width, state.Height, arguments =>
+    private static void SendInput(EmulatorDevice device, string[] arguments, CancellationToken token)
+    {
+        (int ExitCode, byte[] Output, string Error) result;
+        try { result = EmulatorDisplay.RunAdb(device, arguments, token); }
+        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception)
+        { throw new Control.ControlLostException("模拟器输入失败：" + e.Message); }
+        if (result.ExitCode != 0) throw new Control.ControlLostException("模拟器输入失败：" + result.Error);
+    }
+
+    public Control.AdbGameInput CreateControlInput(EmulatorDevice device, GameConnectionState state)
+    {
+        lock (_gate) CancelPendingTouch(device);
+        int display = device.DisplayId!.Value;
+        return new(device.Serial, display, state.Width, state.Height,
+            (args, token) => _sendInput(device, args, token), point =>
         {
-            var result = EmulatorDisplay.RunAdb(device, arguments);
-            if (result.ExitCode != 0) throw new Control.ControlLostException("模拟器输入失败：" + result.Error);
+            lock (_gate) _pendingRelease[(device.Serial, display, device.GamePackage)] = point;
         });
+    }
+
+    // 断线时发不出 UP。原设备与画面恢复后撤销残留触摸，避免在旧坐标补一次落子。
+    private void CancelPendingTouch(EmulatorDevice device)
+    {
+        var key = (device.Serial, Display: device.DisplayId!.Value, device.GamePackage);
+        if (!_pendingRelease.TryGetValue(key, out var point)) return;
+        _sendInput(device, ["-s", device.Serial, "shell", "input", "-d", key.Display.ToString(),
+            "motionevent", "CANCEL", point.X.ToString(), point.Y.ToString()], CancellationToken.None);
+        _pendingRelease.Remove(key);
+    }
     public bool IsAdb => State.Source is "mumu" or "ldplayer";
     public event Action<GameConnectionState>? Changed;
 
@@ -106,6 +133,14 @@ public sealed class GameConnectionService : IDisposable
                         ? d with { Window = IntPtr.Zero, RenderWindow = IntPtr.Zero } : d).ToArray();
                 });
             var previous = State;
+            // 模拟器的桌面窗口只负责侧栏定位；它变化时保留同一 Android 屏幕的截图尺寸和连接。
+            if (_device != null && _device.SameInputTarget(selected.Device) && _device.Config == selected.Device!.Config
+                && previous.Source == selected.Source && selected.Problem == null)
+            {
+                _device = selected.Device;
+                if (previous.Window != selected.Window) SetState(previous with { Window = selected.Window });
+                return selected.Window;
+            }
             if (_device != selected.Device || previous.Source != selected.Source || previous.Window != selected.Window)
             {
                 WindowCapture.Dispose();
@@ -236,6 +271,7 @@ public sealed class GameConnectionService : IDisposable
                     image.TryResize(maxWidth, (int)Math.Round(height * (double)maxWidth / width));
                 if (!image.TryGetEncodedData(out byte[]? png) || png is null || png.Length == 0)
                     throw new IOException("Encoded image is empty");
+                CancelPendingTouch(_device);
                 SetState(State with { Width = width, Height = height, Problem = null });
                 return png;
             }

@@ -2,10 +2,10 @@
 
 <p align="center">
   <a href="https://github.com/LBEILC/StrongholdAssistant/releases/latest"><img src=".github/readme/button-release.png" alt="下载最新版" height="36"></a>
-  <a href="LICENSE"><img src=".github/readme/button-license.png" alt="许可：Apache-2.0" height="36"></a>
+  <a href="LICENSE"><strong>GPLv3</strong></a>
   <a href="#安装"><img src=".github/readme/button-platform.png" alt="平台：Windows x64" height="36"></a>
   <a href="https://github.com/LBEILC/StrongholdAssistant/issues"><img src=".github/readme/button-feedback.png" alt="问题反馈" height="36"></a>
-  <a href="https://qm.qq.com/q/aZ6o9JXlks"><img src=".github/readme/button-qq.png" alt="QQ 交流群 1091758736" height="36"></a>
+  <a href="https://qm.qq.com/q/bfkYN5kNGw"><img src=".github/readme/button-qq.png" alt="QQ 交流群 1137698636" height="36"></a>
   <br>
   <sub>GitHub 下不动？已有 Mirror酱 CDK 可以 <a href="https://mirrorchyan.com/zh/projects?rid=StrongholdAssistant">前往 Mirror酱 高速下载</a></sub>
 </p>
@@ -16,18 +16,27 @@
 </p>
 
 <p align="center">
-  贴在游戏窗口旁边的卫戍协议侧栏，陪你打完一整局：<br>
+  贴在游戏窗口旁边的卫戍协议侧栏。当前源码默认旁路监听，也可手动选择截图识别。<br>
+  截图模式支持以下流程。<br>
   <b>开局</b> 自动录入盟约、禁用和敌人 → <b>选阵容</b> 定好目标和回合阶段 → <b>商店</b> 里给要买的卡描框、算下回合的钱 → <b>休整期</b> 认出场上站着谁、推荐怎么摆 → <b>打完</b> 自动记进历史。
 </p>
 
 <p align="center">
-  QQ 交流群 <b>1091758736</b> · <a href="https://qm.qq.com/q/aZ6o9JXlks">点击链接加入群聊【高效雅雅·卫戍协议助手交流3群】</a>（一群 1132134217、二群 1131280375 已满）
+  QQ 交流群 <b>1137698636</b> · <a href="https://qm.qq.com/q/bfkYN5kNGw">点击链接加入群聊【高效雅雅·卫戍协议助手交流4群】</a>（一群 1132134217、二群 1131280375、三群 1091758736 已满）
 </p>
 
 <br>
 
 <a name="安装"></a>
 <img src=".github/readme/section-01-install.png" alt="//安装 INSTALLATION" width="100%">
+
+### 选择对局数据来源
+
+首次使用默认选择**旁路监听**。解析器已内置，只需打开本助手和明日方舟 PC 客户端。Windows 需要管理员权限和支持实时会话的系统数据包监视器。建议在开局前启动助手。本局页会按已收到的数据更新开局禁用、策略、敌情、盟约、资金和档位，并显示本席棋盘、整备区、装备、商店和阵容追踪。数据足够时可查看路线、站位、策略和机变推荐。多人机变按候选池显示，轮到你时请以游戏里还能选的卡为准。助手会记下已确认的本地战绩，中途加入时可能缺少开局信息和回合初资金。
+
+旁路会在游戏窗口上方提示商店目标和升档目标。单人规程的购买建议沿用原有模型。未收到刷新费用时，只显示不同费用下都一致的购买或升级建议。
+
+使用模拟器、系统不支持旁路或需要在游戏画面上逐卡描框、显示路线和移动箭头或执行操作时，请在 **设置 → 游戏 → 对局数据来源** 选择**截图识别**。助手按配置记住你的选择。断开、缺少权限或数据不全时都不会自动切换或截图补值。
 
 <img src=".github/readme/sub-download.png" alt="下载与安装：Windows 10 / 11 x64" width="100%">
 
@@ -126,7 +135,7 @@
 | 功能 | 说明 |
 | --- | --- |
 | **对局记录** | 每局自动记下开局信息、当时的目标和每回合资金；能从森空岛读回自己的战绩合成一条。 |
-| **战绩统计** | 按联机 / 单人、近 7 天 / 30 天看通关率、平均到达回合、平均花费，以及各策略和常用干员的表现。 |
+| **战绩统计** | 按联机 / 单人、近 7 天 / 30 天看总场次、完成率、首领击杀（含隐秘）和累计游戏时长，以及各策略、常用盟约、近 10 场叠层和常用干员的表现。 |
 | **工作台** | 标题栏 **展开为工作台** 变成宽窗口，左边导航、右边详情，编阵容、逛广场、翻战绩更方便；能最大化、拖边改大小，收回就回到游戏旁边。启动时打开侧栏还是工作台可以在设置里选。 |
 | **快捷键** | 默认 <kbd>Alt</kbd>+<kbd>S</kbd> 收起、展开侧栏，游戏在前台也能按。打开「以管理员身份运行」后也可以设成单个键（只在游戏或助手在前台时生效，按键照样传给游戏）。 |
 
@@ -167,7 +176,7 @@
 <table>
 <tr>
 <td width="120"><img src=".github/readme/chip-privacy.png" alt="隐私" width="112"></td>
-<td>只通过截屏识别游戏画面：不读游戏内存，不注入游戏。平时只看不动，<b>只有你点了「读取我的干员」时</b>才会操作游戏：在「物资调配」页横向滑动列表，开始时如果是「按盟约」排序就点一下切到「按等阶」，别的卡片和按钮都不点；你动鼠标、离开这一页或点停止就停。识别开局信息时如果侧栏挡住了画面，会短暂隐藏侧栏、把游戏切到前台再截图。</td>
+<td>助手不读游戏内存，不注入游戏。旁路模式仅在本机处理游戏窗口所属的对局连接，不保存网络原包。切到截图或退出助手会停止监听。截图模式通过图像识别读取对局，识别开局时可能短暂隐藏侧栏并把游戏切到前台。对局外的「读取我的干员」需要识别「物资调配」页，执行时会横向滑动列表，必要时切换到「按等阶」排序。</td>
 </tr>
 <tr>
 <td><img src=".github/readme/chip-data.png" alt="数据" width="112"></td>
@@ -186,21 +195,27 @@
 
 <img src=".github/readme/sub-build.png" alt="从源码构建：.NET 8 与 Node.js" width="100%">
 
-需要 .NET 8 SDK（或更新的 SDK）和 Node.js 20.19 / 22.12 以上。
+在 [GitHub Releases](https://github.com/LBEILC/StrongholdAssistant/releases) 选择与安装包、免安装版或更新目标相同的 `vX.Y.Z`，点击 **Source code (zip)** 免费获取对应源码、依赖清单、构建与安装脚本。正式包内的 `app/licenses/SOURCE.txt` 给出该版本的直达链接。旧版本请以其标签中的许可文件为准。
+
+需要 .NET 8 SDK（或更新的 SDK）和 Node.js 20.19 / 22.12 以上。以下命令从仓库构建。已解压源码的读者可直接在源码根目录从 `npm` 开始。
 
 ```powershell
 git clone https://github.com/LBEILC/StrongholdAssistant.git
 cd StrongholdAssistant
+# 构建已发布的版本时，先用 git switch --detach vX.Y.Z 切换到对应标签
 npm --prefix src/ui ci
 npm --prefix src/ui run build
 dotnet run --project src/StrongholdAssistant.Host
 ```
+
+在 Windows x64 上从对应标签的 Git 工作树打包，先按上面两条 `npm` 命令构建界面，再运行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1 X.Y.Z`（替换为实际版本号）。安装器定义在 `installer/`，运行库与第三方源代码见[发行清单](installer/licenses/README.md)。
 
 | 目录 | 内容 |
 | --- | --- |
 | `src/ui/` | 侧栏界面：Vite + TypeScript + Svelte 5。`npm --prefix src/ui run dev` 可以在浏览器里用假数据单独开发界面。 |
 | `src/StrongholdAssistant.Host/` | 宿主：WPF 窗口 + WebView2，消息桥，窗口跟踪与停靠，游戏覆盖层（商店标记、路线、推荐站位、待确认提示）。 |
 | `src/ASPAssistant.Core/` | 识别（开局、商店、场上认人、顶栏盟约、物资调配页）、数据、站位推荐的战斗模拟；识别和数据的底子来自上游项目。 |
+| `src/replay/vendor/arknights-live/` | [Arknights Live](https://github.com/c-x-b/arknights-live) 的状态解析模块，供内置旁路与离线回放使用，保留 GPL-3.0-or-later 许可。固定提交、原路径与 SHA-256 见[来源清单](src/replay/upstream.json)。 |
 | `data/` | 当期干员、装备、盟约等数据与识别资源。 |
 
 界面和宿主之间的接口定义在 `src/ui/src/lib/api/types.ts`，消息协议写在同目录的 `bridge.ts`。
@@ -220,11 +235,11 @@ dotnet run --project src/StrongholdAssistant.Host
 </tr>
 <tr>
 <td><img src=".github/readme/chip-community.png" alt="交流" width="112"></td>
-<td>QQ 交流群 <b>1091758736</b>：<a href="https://qm.qq.com/q/aZ6o9JXlks">点击链接加入群聊【高效雅雅·卫戍协议助手交流3群】</a>（一群 1132134217、二群 1131280375 已满）。使用问题和建议也可以在 <a href="https://github.com/LBEILC/StrongholdAssistant/issues">Issues</a> 提；识别不了的话，附上设置里导出的诊断包最好。</td>
+<td>QQ 交流群 <b>1137698636</b>：<a href="https://qm.qq.com/q/bfkYN5kNGw">点击链接加入群聊【高效雅雅·卫戍协议助手交流4群】</a>（一群 1132134217、二群 1131280375、三群 1091758736 已满）。使用问题和建议也可以在 <a href="https://github.com/LBEILC/StrongholdAssistant/issues">Issues</a> 提；识别不了的话，附上设置里导出的诊断包最好。</td>
 </tr>
 <tr>
 <td><img src=".github/readme/chip-license.png" alt="许可" width="112"></td>
-<td>代码以 <a href="LICENSE">Apache-2.0</a> 开源，上游的许可与声明保留在 <a href="LICENSE.upstream">LICENSE.upstream</a> 和 <a href="NOTICE">NOTICE</a>。</td>
+<td>本版本整体按 <a href="LICENSE">GNU GPL 第 3 版</a>（GPL-3.0-only）分发。此前按 Apache-2.0 发布的版本和原有贡献保留原许可。详见 <a href="NOTICE">NOTICE</a> 与 <a href="LICENSE.upstream">LICENSE.upstream</a>。</td>
 </tr>
 <tr>
 <td><img src=".github/readme/chip-art.png" alt="美术" width="112"></td>

@@ -122,10 +122,12 @@ public sealed class InformationScreenDetector(IOcrEngine ocr, IOcrStrategy strat
     public async Task<bool> HasSoloPromptAsync(byte[] screenshot, int width, int height)
     {
         var band = GameUiScale.InformationRegion(
-            new OcrRegionDefinition("SoloPrompt", .07, .225, .63, .035), GameUiScale.Information(screenshot), width, height);
+            // 标题条的左缘受纹理影响，缩放估计会有偏差，给提示行保留上下余量。
+            new OcrRegionDefinition("SoloPrompt", .07, .215, .63, .075), GameUiScale.Information(screenshot), width, height);
         var texts = await ocr.RecognizeRegionAsync(screenshot,
             (int)(width * band.XPercent), (int)(height * band.YPercent),
             (int)(width * band.WidthPercent), (int)(height * band.HeightPercent));
-        return texts.Any(t => Normalize(t.Text).Contains("请选择一组"));
+        return texts.Select(t => Normalize(t.Text)).Any(t =>
+            t.Contains("请选择一组") || t.Contains("组在本次模拟中激活的盟约"));
     }
 }

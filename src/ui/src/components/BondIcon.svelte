@@ -16,26 +16,19 @@
     name?: boolean
     /** 详情页的徽章：盟约名显示在图标右边。 */
     badge?: boolean
+    /** 嵌在别的按钮或可点击卡片里时传 false：只画图标，不再自己生成一个按钮 */
+    asButton?: boolean
     onclick?: () => void
     oncontext?: (e: MouseEvent) => void
   }
-  let { id, size = 44, on = false, incomplete = false, progress, name = false, badge = false, onclick, oncontext }: Props = $props()
+  let { id, size = 44, on = false, incomplete = false, progress, name = false, badge = false, asButton = true, onclick, oncontext }: Props = $props()
   const cov = $derived(app.cov(id))
   const focus = $derived(app.focusCovs.has(id))
   const R = 47
   const C = 2 * Math.PI * R
 </script>
 
-<button
-  class="bond"
-  class:on
-  class:focus
-  class:badge
-  class:clickable={!!onclick}
-  style:--s="{size}px"
-  style:--disc-on="url({asset.skin('bond_on')})"
-  style:--disc-off="url({asset.skin('bond_off')})"
-  {onclick} oncontextmenu={oncontext ?? ((e) => openMenu(e, covenantMenu(id)))} title={name ? undefined : cov.name}>
+{#snippet content()}
   <span class="disc">
     {#if progress !== undefined}
       <svg class="ring" viewBox="0 0 100 100">
@@ -50,7 +43,33 @@
     {/if}
   </span>
   {#if name || badge}<span class="name">{cov.name}</span>{/if}
-</button>
+{/snippet}
+
+{#if asButton}
+  <button
+    class="bond"
+    class:on
+    class:focus
+    class:badge
+    class:clickable={!!onclick}
+    style:--s="{size}px"
+    style:--disc-on="url({asset.skin('bond_on')})"
+    style:--disc-off="url({asset.skin('bond_off')})"
+    {onclick} oncontextmenu={oncontext ?? ((e) => openMenu(e, covenantMenu(id)))} title={name ? undefined : cov.name}>
+    {@render content()}
+  </button>
+{:else}
+  <span
+    class="bond static"
+    class:on
+    class:focus
+    class:badge
+    style:--s="{size}px"
+    style:--disc-on="url({asset.skin('bond_on')})"
+    style:--disc-off="url({asset.skin('bond_off')})">
+    {@render content()}
+  </span>
+{/if}
 
 <style>
   .bond {
@@ -63,6 +82,9 @@
   }
   .clickable {
     cursor: pointer;
+  }
+  .static {
+    cursor: inherit;
   }
   .badge {
     flex-direction: row;

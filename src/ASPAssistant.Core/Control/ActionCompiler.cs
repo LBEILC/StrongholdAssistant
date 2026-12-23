@@ -21,6 +21,9 @@ public sealed partial class ActionCompiler : IActionCompiler, IDisposable
     private readonly ASPAssistant.Core.Data.BoardRouteStore _routes;
     private readonly Dictionary<string, string> _strategies;
     private readonly bool _ownsEngine;
+    private readonly OpenCvSharp.Mat[] _untimedClocks;
+    private readonly OpenCvSharp.Mat _frozenCard;
+    private readonly OpenCvSharp.Mat _emptyCard;
 
     public ActionCompiler() : this(Path.Combine(PackageLayout.Root, "data")) { }
     private ActionCompiler(string data) : this(new MaaOcrEngine(data), data) => _ownsEngine = true;
@@ -48,9 +51,19 @@ public sealed partial class ActionCompiler : IActionCompiler, IDisposable
         _expandedCamera = Camera("expanded");
         _collapsedCamera = Camera("collapsed");
         _routes = new(_data);
+        _frozenCard = OpenCvSharp.Cv2.ImRead(Path.Combine(_data, "control", "shop-frozen-closure.png"), OpenCvSharp.ImreadModes.Grayscale);
+        _emptyCard = OpenCvSharp.Cv2.ImRead(Path.Combine(_data, "control", "shop-empty-closure.png"), OpenCvSharp.ImreadModes.Grayscale);
+        _untimedClocks = new[] { "closure", "terminal", "ursus" }.Select(theme => OpenCvSharp.Cv2.ImRead(
+            Path.Combine(_data, "control", $"rest-untimed-{theme}.png"), OpenCvSharp.ImreadModes.Grayscale)).ToArray();
     }
 
-    public void Dispose() { if (_ownsEngine) ((MaaOcrEngine)_ocr).Dispose(); }
+    public void Dispose()
+    {
+        foreach (var clock in _untimedClocks) clock.Dispose();
+        _frozenCard.Dispose();
+        _emptyCard.Dispose();
+        if (_ownsEngine) ((MaaOcrEngine)_ocr).Dispose();
+    }
 
     private sealed class View(ControlFrame frame)
     {
@@ -60,9 +73,12 @@ public sealed partial class ActionCompiler : IActionCompiler, IDisposable
         public double S => Math.Min(W / 1920d, H / 1080d);
         public double K = 1;
         public GameShopTheme Theme;
-        public bool Board, Shop;
+        public bool Board, Shop, Multiplayer;
+        public int? RestSeconds;
+        public bool ClockUnknown;
         public TapStep? ReadyConfirmation;
         public bool UpgradePending, Battle;
+        public bool BenchFullNotice, BlockedPurchaseDetail;
         public bool? Ready, Frozen;
         public string Heading = "";
         public EconomyReading? Economy;
@@ -102,6 +118,8 @@ public sealed partial class ActionCompiler : IActionCompiler, IDisposable
         byte[] image = frame.Image;
         using var stream = new MemoryStream(image);
         using var bmp = new Bitmap(stream);
+        // 多人 HUD 左侧有一列等距的玩家头像。用当前帧的边框复核已保存的单人模式。
+        if (HasPlayerList(bmp)) { v.Multiplayer = true; return v; }
         if (Opening(action))
         {
             v.Heading = Join(Region(v, 0, 0, v.W, (int)(125 * v.S)));
@@ -111,6 +129,13 @@ public sealed partial class ActionCompiler : IActionCompiler, IDisposable
         }
 
         var surface = FieldReader.InspectSurface(bmp);
+        if (action is BuyAction)
+        {
+            var notice = Join(Region(v, (int)(v.W * .28), (int)(v.H * .65),
+                (int)(v.W * .44), (int)(v.H * .09)));
+            v.BenchFullNotice = notice.Contains("整备区已达上限") || notice.Contains("整备区已满");
+            v.BlockedPurchaseDetail = surface.Detail && v.BenchFullNotice;
+        }
         if (action is ReadyAction)
         {
             var title = Join(Region(v, (int)(v.W * .32), (int)(v.H * .33), (int)(v.W * .36), (int)(v.H * .17)));
@@ -138,10 +163,15 @@ public sealed partial class ActionCompiler : IActionCompiler, IDisposable
         if (!v.Board && ready is "不足" or "资金不足")
             v.Board = new EconomyReader(_ocr).ReadFieldAsync(image, v.W, v.H, false).GetAwaiter().GetResult().IsRest;
         if (!v.Board) return v;
+        // 右上就绪牌上方是休整秒数，单人无限时画面显示图标。
+        v.K = GameUiScale.Shop(bmp);
+        var timer = Region(v, (int)(v.W - 230 * v.S * v.K), (int)(28 * v.S), (int)(150 * v.S), (int)(94 * v.S));
+        var digits = timer.Select(t => t.Text.Trim()).Where(t => Regex.IsMatch(t, @"^[0-9]{1,3}$")).ToArray();
+        if (digits.Length == 1) v.RestSeconds = int.Parse(digits[0]);
+        else v.ClockUnknown = digits.Length != 0 || !HasUntimedClock(v);
         if (action is ReadyAction or SellAction)
             v.UpgradePending = Join(Region(v, 0, (int)(v.H * .85), (int)(v.W * .65), (int)(v.H * .12))).Contains("确认升级");
         v.Theme = new GameThemeDetector(_ocr).ReadAsync(image, v.W, v.H).GetAwaiter().GetResult()?.Theme ?? GameShopTheme.Terminal;
-        v.K = GameUiScale.Shop(bmp);
         v.Shop = ShopLayout.HasCards(bmp, v.K, v.Theme);
         if (action is BuyAction or RefreshAction or UpgradeAction or SellAction or FreezeAction)
         {
@@ -154,19 +184,36 @@ public sealed partial class ActionCompiler : IActionCompiler, IDisposable
             v.Shop = Join(Region(v, (int)(v.W * .84), (int)(v.H * .88),
                 (int)(v.W * .16), (int)(v.H * .12))).Contains("收起");
         }
-        if (action is BuyAction or RefreshAction && v.Shop)
+        var feedbackShop = frame.PlayerFeedback ? new BatchCard?[6] : null;
+        int? frameMoney = v.Economy?.Money;
+        if (frame.PlayerFeedback && v.Economy == null)
+            frameMoney = new EconomyReader(_ocr, v.Theme).ReadFieldAsync(image, v.W, v.H, true).GetAwaiter().GetResult().Money;
+        if ((frame.PlayerFeedback || action is BuyAction or RefreshAction) && v.Shop)
         {
             var reader = new ShopReader(_ocr, _cards) { Theme = v.Theme, ReadUntracked = true };
             reader.ReadAsync(image, v.W, v.H, [], bmp).GetAwaiter().GetResult();
-            v.EmptySlots = reader.EmptySlots;
-            v.Cards = reader.AllItems.GroupBy(c => c.SlotIndex).Where(g => g.Count() == 1)
-                .ToDictionary(g => g.Key, g => g.Single().Name);
+            var cards = reader.AllItems.GroupBy(c => c.SlotIndex).Where(g => g.Count() == 1).Select(g => g.Single()).ToArray();
+            if (action is BuyAction or RefreshAction)
+            {
+                v.EmptySlots = reader.EmptySlots;
+                v.Cards = cards.ToDictionary(c => c.SlotIndex, c => c.Name);
+            }
+            if (feedbackShop != null)
+            {
+                foreach (int i in reader.EmptySlots) feedbackShop[i] = new(null, true, null);
+                foreach (var c in cards)
+                    feedbackShop[c.SlotIndex] = new(c.Name, false, c.Price > 0 && frameMoney is int money
+                        ? Math.Max(0, c.Price - money) : null);
+            }
         }
         if (action is FreezeAction or RefreshAction or MoveAction)
         {
             string buttons = Join(Region(v, (int)(v.W - 475 * v.S * v.K), (int)(v.H - 520 * v.S * v.K),
                 (int)(475 * v.S * v.K), (int)(230 * v.S * v.K)));
-            v.Frozen = buttons.Contains("解冻") ? true : buttons.Contains("冻结") ? false : frame.State?.Frozen.Value;
+            v.Frozen = buttons.Contains("解冻") ? true : buttons.Contains("冻结") ? false : v.Economy?.Frozen;
+            if (action is FreezeAction && v.Shop && HasCardMark(v, _frozenCard, Enumerable.Range(0, 6), .77, 1.07))
+                v.Frozen = v.Frozen == false ? null : true;
+            if (!v.Shop) v.Frozen ??= frame.State?.Frozen.Value;
             v.Remaining = Counter(buttons, @"剩余可放置角色[：:]?(\d+)");
             v.Free = Counter(buttons, @"免费[×xX]?(\d+)");
         }
@@ -181,9 +228,10 @@ public sealed partial class ActionCompiler : IActionCompiler, IDisposable
                 BossRound = round.HasValue && _routes.IsBossRound(round.Value, mode?.Contains("single") == true, mode)
             };
             v.Observation = field.ReadAsync(image, DateTimeOffset.UnixEpoch, new(round, null, null, null, true),
-                true, v.Shop, [], readShop: false).GetAwaiter().GetResult();
+                true, v.Shop, [], readShop: false, readBenchItems: false).GetAwaiter().GetResult();
             v.Geometry = field.OverlayGeometry;
         }
+        if (feedbackShop != null) frame.Reading = new(frameMoney, v.BenchFullNotice ? 0 : frame.BenchFree, feedbackShop);
         return v;
     }
 
@@ -207,9 +255,12 @@ public sealed partial class ActionCompiler : IActionCompiler, IDisposable
 
     public CompileResult Compile(GameAction action, ControlFrame now)
     {
+        if (action is not StartSoloAction && now.State?.ModeId.Value?.StartsWith("mode_multi_", StringComparison.Ordinal) == true)
+            return new(null, "screen", "多人模式禁止自动操作。");
         if (action is StartSoloAction or LeaveResultAction) return CompileMenu(action, now);
         if (action is FaceAction) return Mismatch("实机不能原地转身，挪位时用 move --facing 定朝向");
         var v = Read(action, now);
+        if (v.Multiplayer) return new(null, "screen", "画面显示多人玩家列表，禁止自动操作。");
         List<InputStep> steps = [];
         static bool Inside(double x, double y) => x is >= 0 and <= 1 && y is >= 0 and <= 1;
         CompileResult Plan(string text) => steps.Any(s => s switch
@@ -217,11 +268,13 @@ public sealed partial class ActionCompiler : IActionCompiler, IDisposable
             TapStep t => !Inside(t.X, t.Y),
             DragStep d => !Inside(d.X1, d.Y1) || !Inside(d.X2, d.Y2),
             _ => false
-        }) ? Mismatch("目标在画面外") : new(new(action, text, steps, steps.Count == 0 ? 0 : 650), null, null);
+        }) ? Mismatch("目标在画面外") : new(new(action, text, steps, steps.Count == 0 ? 0 : 650)
+            { RestEndsAt = v.RestSeconds is int seconds ? now.CapturedAt.AddSeconds(seconds) : null }, null, null);
         if (Opening(action)) return CompileOpening(action, v, steps, Plan);
         if (action is ReadyAction { On: true } && v.ReadyConfirmation is { } confirm)
             return new(new(action, "确认准备", [confirm], 2200), null, null);
         if (!v.Board || v.Ready == true && action is not ReadyAction) return WrongScreen();
+        if (v.ClockUnknown) return new(null, "timeout", "无法确认休整期剩余时间。");
         void Button(string key, TapStep point) => steps.Add(now.Keyboard ? new KeyStep(key) : point);
         void OpenShop()
         {
@@ -238,7 +291,7 @@ public sealed partial class ActionCompiler : IActionCompiler, IDisposable
             if (move.To.Zone != "board") return true;
             if (move.From.Zone == "bench" && v.Remaining == 0) return false;
             string? mapId = v.Observation?.MapId ?? now.Field?.MapId;
-            if (mapId is null || _maps.Find(mapId) is not { } map) return true;
+            if (mapId is null || _maps.Find(mapId, v.Observation?.BossRound == true) is not { } map) return true;
             bool melee = v.Unit(move.From)?.Operator is { } op && _melee.Contains(op);
             return GarrisonMap.CanDeploy(map.At(new(move.To.Col, move.To.Row)), melee);
         }
@@ -283,9 +336,22 @@ public sealed partial class ActionCompiler : IActionCompiler, IDisposable
                 steps.Add(new WaitStep(400)); steps.Add(confirmUpgrade);
                 return Plan("升级商店");
             case BuyAction a:
-                if (a.Slot is < 0 or > 5 || Card(v, a.Slot) is not { } name || a.Expect is not null && a.Expect != name)
+                if (a.Slot is < 0 or > 5) return Mismatch("卡位超出范围");
+                if (!v.Shop)
+                {
+                    OpenShop();
+                    var open = Plan($"展开商店核对第 {a.Slot + 1} 张卡");
+                    return open.Plan == null ? open : open with { Plan = open.Plan with { Continue = true } };
+                }
+                if (!v.Cards.TryGetValue(a.Slot, out var name) || a.Expect is not null && a.Expect != name)
                     return Mismatch("卡位为空或卡名不符");
-                OpenShop();
+                if (_operators.Contains(name))
+                {
+                    if (v.BenchFullNotice || now.BenchFree == 0 || now.Field?.Units.Count(u => u.Zone == "bench") == 10)
+                        return Mismatch("整备区 10/10，先卖或上场");
+                    if (now.BenchFree == null)
+                        return Mismatch("整备区空位未知，请重新识别或先腾出一格");
+                }
                 var rect = ShopLayout.Card(a.Slot, v.W, v.H, v.K, v.Theme);
                 var tap = new TapStep((rect.Left + rect.Width / 2) / v.W, (rect.Top + rect.Height * .64) / v.H);
                 steps.Add(tap); steps.Add(new WaitStep(350)); steps.Add(tap);
@@ -302,15 +368,23 @@ public sealed partial class ActionCompiler : IActionCompiler, IDisposable
                 if (!Source(a.From, a.Expect) || v.Position(a.To, false) is not { } target ||
                     a.Facing is not null && Direction(a.Facing) is null || !CanPlace(a))
                     return Mismatch("起点、目标格或可上场人数不符");
-                // 从展开的整备区上场，按住后镜头会放大；松手和选朝向都用切换后的落点。
-                if (a.From.Zone == "bench" && a.To.Zone == "board" &&
-                    v.Observation?.Geometry is { Camera: BoardCamera.Expanded, BossRound: false } &&
+                // 展开商店时从棋盘或整备区按住干员均会切换镜头；松手使用放大后的目标格。
+                if (v.Observation?.Geometry is { Camera: BoardCamera.Expanded, BossRound: false } geometry &&
                     v.W * 9 == v.H * 16)
                 {
-                    double col = a.To.Col + .5, row = a.To.Row + .5;
-                    var expanded = _expandedCamera.Project(col, row);
-                    var collapsed = _collapsedCamera.Project(col, row);
-                    target = new(target.X + collapsed.X - expanded.X, target.Y + collapsed.Y - expanded.Y);
+                    if (a.To.Zone == "bench")
+                    {
+                        var from = FieldReader.BenchBadge(a.To.Col, true, geometry.PlayerSide);
+                        var to = FieldReader.BenchBadge(a.To.Col, false, geometry.PlayerSide);
+                        target = new(target.X + (to.X - from.X) / 1920, target.Y + (to.Y - from.Y) / 1080);
+                    }
+                    else
+                    {
+                        double col = a.To.Col + .5, row = a.To.Row + .5;
+                        var expanded = _expandedCamera.Project(col, row);
+                        var collapsed = _collapsedCamera.Project(col, row);
+                        target = new(target.X + collapsed.X - expanded.X, target.Y + collapsed.Y - expanded.Y);
+                    }
                 }
                 steps.Add(Drag(v.Position(a.From, true)!, target));
                 if (a.To.Zone == "board") Aim(target, a.To, a.Facing ?? "right");

@@ -1,0 +1,2 @@
+# 按上游原始字节检出和导出，便于直接核对 upstream.json 中的 SHA-256。
+src/replay/vendor/arknights-live/*.ts text eol=lf

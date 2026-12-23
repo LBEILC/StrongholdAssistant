@@ -45,6 +45,8 @@ public sealed record PlacementOptions
     /// unless set by hand, and only stacking per layer counts.
     /// </summary>
     public IReadOnlyDictionary<string, int> CovenantLayers { get; init; } = new Dictionary<string, int>();
+    // 当前阶段显式指定的叠层目标。没有目标时，所有可叠层盟约都参与。
+    public IReadOnlySet<string>? LayerTargets { get; init; }
     /// <summary>
     /// Potential assumed for every operator (0 = 1 潜 … 5 = 满潜): its attribute bonuses and the talents it unlocks
     /// or raises. The pieces' data carry no potential, so this is the player's call.
@@ -149,6 +151,42 @@ public sealed class PlacementPlanner
             best = job.Solve(cancel, simulate: true, start: best);
         }
         return job.Explain(best);
+    }
+
+    // 从本席摆法或模型建议出发，锁定已上场人员，沿用原搜索的敌人强度。
+    internal PlacementPlan CompareProposal(GarrisonMap map, IReadOnlyList<PlacementCandidate> pool,
+        PlacementOptions options, PlacementPlan original,
+        IReadOnlyDictionary<string, (BoardCell Cell, Facing Facing)> proposal, CancellationToken cancel)
+    {
+        if (original.StreamFactor is null || original.StreamResults.Count == 0 || proposal.Count != options.FieldCount)
+            return original;
+        cancel.ThrowIfCancellationRequested();
+        var job = new Job(this, map, pool, options with
+        {
+            StreamFactor = original.StreamFactor,
+            FieldPins = proposal.Keys.ToHashSet(),
+            Iterations = 480, SimulationIterations = 128
+        });
+        // 模拟器还掌握地形以外的禁区，例如本回合炮击落点。
+        if (proposal.Any(p => !job.Board.Legal(job.Info[p.Key], p.Value.Cell))) return original;
+        var start = job.Normalise(proposal);
+        job.Calibrate(start);
+        var aligned = job.Solve(cancel, start: start);
+        var candidate = job.Solve(cancel, simulate: true, start: aligned);
+        job.OptimiseFacing(candidate, cancel);
+        var alternative = job.Explain(candidate);
+        return PreferProposal(original, alternative) ? alternative : original;
+    }
+
+    internal static bool PreferProposal(PlacementPlan original, PlacementPlan alternative)
+    {
+        if (!(alternative.Objective > original.Objective) ||
+            alternative.Placed.Count != original.Placed.Count ||
+            alternative.StreamResults.Count != original.StreamResults.Count ||
+            alternative.StreamResults.Count == 0 || alternative.StreamFactor != original.StreamFactor) return false;
+        // 用原强度各怪组的结果，避免显示到一位小数后掩盖漏怪差异。
+        static double Leaks(PlacementPlan plan) => plan.StreamResults.Sum(s => s.Weight * s.Result.Leaked);
+        return Leaks(alternative) <= Leaks(original);
     }
 
     /// <summary>Scores a given arrangement (e.g. after the player dragged someone), without moving anyone.</summary>
@@ -1503,23 +1541,22 @@ public sealed class PlacementPlanner
             return new CovenantContext
             {
                 Active = ctx.Active, Counts = ctx.Counts, LayerBuffs = ctx.LayerBuffs,
-                LayerValue = ctx.Active.ToDictionary(c => c, c => over.GetValueOrDefault(c)),
+                LayerValue = over,
             };
         }
 
         /// <summary>
-        /// Layers each active covenant gains in a round with this placement: the stacking score re-counted with that
-        /// covenant's layer worth 1 and every other one worth 0 (minus what is stacked regardless of worth).
+        /// 对参与叠层的盟约逐个赋值 1，其余取 0，扣除与层数无关的固定分后得到本回合增量。
         /// </summary>
         public Dictionary<string, double> LayerGains(Dictionary<string, (BoardCell Cell, Facing Facing)> pl)
         {
-            var active = Covenants(pl.Keys).Active.OrderBy(c => c, StringComparer.Ordinal).ToList();
+            var targets = CovenantsCore(pl.Keys).LayerValue.Keys.Order(StringComparer.Ordinal);
             var gains = new Dictionary<string, double>();
             try
             {
                 _layerValueOverride = [];
                 double baseline = Evaluate(pl, null).Stack;
-                foreach (var c in active)
+                foreach (var c in targets)
                 {
                     _layerValueOverride = new() { [c] = 1 };
                     double layers = Evaluate(pl, null).Stack - baseline;
@@ -1549,6 +1586,8 @@ public sealed class PlacementPlanner
             var lv = new Dictionary<string, double>();
             foreach (var c in active)
             {
+                // 激活效果和已有层数照常生效。搜索和增量统计共用同一批可获益盟约。
+                if (!_owner._covenants[c].HasLayers || _options.LayerTargets?.Contains(c) == false) continue;
                 if (!CovenantLayers.TryGetValue(c, out var effect)) { lv[c] = 0; continue; }
                 var members = effect.Scope switch
                 {
@@ -1838,7 +1877,7 @@ public sealed class PlacementPlanner
                 }
 
             // Positional traits.
-            IEnumerable<string> Act(string n) => info[n].Covenants.Where(cov.Active.Contains);
+            IEnumerable<string> Act(string n) => info[n].Covenants.Where(cov.LayerValue.ContainsKey);
             foreach (var (n, v) in boardPl)
             {
                 var I = info[n];
@@ -1951,7 +1990,8 @@ public sealed class PlacementPlanner
                     else stk += layers * cov.Lv(I.StackCovenants.Length > 0 ? I.StackCovenants.Where(cov.Active.Contains) : Act(n));
                     Note(n, $"模拟范围内击倒 {kills:0.#} 个，叠层 {layers:0.#}");
                 }
-                else if (I.KillRange)
+                // 没有击倒事件时，覆盖范围只是搜索启发值，不是实际增加的层数。
+                else if (I.KillRange && _layerValueOverride is null && I.StackCovenants.Any(cov.LayerValue.ContainsKey))
                 {
                     double c = 0;
                     foreach (var (dx, dy) in I.Offsets[(int)v.Facing])
@@ -2397,7 +2437,8 @@ public sealed class PlacementPlanner
             }
             if (Board.Tile is { Kind: TileKind.Slow } s)
                 checks.Add(new PlacementCheck(bd.OnSlowTile ? $"有人站在{s.Name}上" : $"没人站在{s.Name}上", !bd.OnSlowTile));
-            foreach (var c in bd.Cov.Active.Where(c => _options.CovenantLayers.GetValueOrDefault(c) > 0).OrderBy(c => c, StringComparer.Ordinal))
+            foreach (var c in bd.Cov.Active.Where(c => _owner._covenants[c].HasLayers
+                && _options.CovenantLayers.GetValueOrDefault(c) > 0).OrderBy(c => c, StringComparer.Ordinal))
             {
                 int layers = _options.CovenantLayers[c];
                 string what = CovenantLayers.TryGetValue(c, out var e) && e.Parts.Length > 0

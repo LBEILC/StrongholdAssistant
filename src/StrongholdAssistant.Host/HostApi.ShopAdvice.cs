@@ -155,11 +155,24 @@ public sealed partial class HostApi
     {
         lock (_fieldGate)
         {
-            if (_shopClosed || !AdviceMode || _priorAdviceMode != Match.Mode?.Id || !_shopEconomyStable || _phase != "rest" || _matchRest?.Economy.Round == null)
+            var live = LiveMatchSource ? Match.Replay : null;
+            bool available = live != null ? live is { Round: > 0, Shop: ReplayStockedShop { State: "open" } }
+                : _priorAdviceMode == Match.Mode?.Id && _shopEconomyStable && _matchRest?.Economy.Round != null;
+            if (_shopClosed || !AdviceMode || !available || _phase != "rest")
             { ClearShopAdvice(); return Task.CompletedTask; }
             var state = GetMatchState();
+            Dictionary<int, int>? slots = null;
+            if (live?.Shop is ReplayStockedShop shelf)
+            {
+                // 缺报、溢出和地形冲突都不能算作空位。
+                if (live.Board == null || live.Bench == null || state.Units.Value?.Length != live.Board.Length + live.Bench.Units.Length)
+                { ClearShopAdvice(); return Task.CompletedTask; }
+                var mapped = ModelShelf(state, shelf, out slots);
+                if (mapped == null) { ClearShopAdvice(); return Task.CompletedTask; }
+                state = mapped;
+            }
             var context = ShopInputs(state);
-            var key = JsonSerializer.Serialize(new { state, context }, JsonOptions);
+            var key = JsonSerializer.Serialize(new { state, context, live?.MatchId, live?.Sequence }, JsonOptions);
             if (_shopAdviceKey == key) return Task.CompletedTask;
             ClearShopAdvice();
             _shopAdviceKey = key;
@@ -170,10 +183,15 @@ public sealed partial class HostApi
                 lock (_shopModelGate)
                 {
                     lock (_fieldGate) if (revision != _shopRevision || _shopClosed) return;
-                    try { advice = _shopPolicy.Value.Predict(revision, state, context); }
+                    try
+                    {
+                        advice = slots == null ? _shopPolicy.Value.Predict(revision, state, context)
+                            : _shopPolicy.Value.PredictLive(revision, state, context, slots);
+                    }
                     catch (Exception ex) when (ex is IOException or JsonException or OnnxRuntimeException)
                     { advice = new(revision, ShopPolicy.ModelId, "unavailable", ["model"], null, null); }
                 }
+                if (live != null) advice = advice with { LiveMatchId = live.MatchId, LiveSequence = live.Sequence };
                 lock (_fieldGate)
                     if (revision == _shopRevision && !_shopClosed) Changed?.Invoke("shopAdvice", advice);
             });

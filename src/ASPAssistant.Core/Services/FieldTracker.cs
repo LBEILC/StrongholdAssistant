@@ -25,6 +25,7 @@ public sealed partial class FieldTracker
     private Dictionary<FieldCell, FieldUnit>? _beforeDrag;
     private int? _money, _dragMoney;
     private bool _battle;
+    private FieldBenchItem[]? _benchItems;
 
     public void Reset()
     {
@@ -35,6 +36,7 @@ public sealed partial class FieldTracker
         _money = _dragMoney = null; _battle = false;
         _manualOnly.Clear();
         _summons.Clear();
+        _benchItems = null;
         _lastRecognitionLog = null;
     }
 
@@ -67,12 +69,12 @@ public sealed partial class FieldTracker
         return changed;
     }
 
-    public bool SetOperator(FieldCell cell, string? name, DateTimeOffset at)
+    public bool SetOperator(FieldCell cell, string? name, DateTimeOffset at, bool bossRound = false)
     {
         if (!(cell.Zone == "bench" && cell.Col is >= 1 and <= 10 && cell.Row == 0
             || cell.Zone == "board" && cell.Col is >= 0 and <= 6 && cell.Row is >= 0 and <= 4))
             throw new ArgumentException("格坐标无效。");
-        if (cell.Zone == "board" && _maps?.Find(_knownMap ?? State?.MapId ?? "") is { } map
+        if (cell.Zone == "board" && _maps?.Find(_knownMap ?? State?.MapId ?? "", bossRound) is { } map
             && !GarrisonMap.CanDeploy(map.At(new(cell.Col, cell.Row)), false))
             throw new ArgumentException("这格不能放置干员。");
         if (name is null && _manualOnly.Remove(cell))
@@ -95,10 +97,16 @@ public sealed partial class FieldTracker
 
     public bool Observe(FieldObservation o, bool recognize = true, bool force = false)
     {
-        if (!o.IsRest) { _battle = true; _drag = null; _dragEquipment = null; _beforeDrag = null; ResetTriggers(); _gains.Clear(); return false; }
+        bool itemsHidden = _benchItems != null && (!o.IsRest || !o.MainScreen || o.DragOperator != null);
+        if (itemsHidden)
+        {
+            _benchItems = null;
+            Publish(State?.MapId, State?.Round, o.At);
+        }
+        if (!o.IsRest) { _battle = true; _drag = null; _dragEquipment = null; _beforeDrag = null; ResetTriggers(); _gains.Clear(); return itemsHidden; }
         _knownMap = o.MapId ?? _knownMap;
         bool pruned = false;
-        if (_knownMap is { } mapId && _maps?.Find(mapId) is { } map)
+        if (_knownMap is { } mapId && _maps?.Find(mapId, o.BossRound) is { } map)
         {
             bool Blocked(FieldCell c) => c.Zone == "board" && !GarrisonMap.CanDeploy(map.At(new(c.Col, c.Row)), false);
             // 禁放格是确定的空格，不能按“本帧不可见”保留或恢复旧人。
@@ -120,7 +128,7 @@ public sealed partial class FieldTracker
         if (!recognize)
         {
             ObserveOccupancy(o, triggered);
-            return pruned;
+            return pruned || itemsHidden;
         }
         if (o.DragOperator is { } drag)
         {
@@ -142,14 +150,15 @@ public sealed partial class FieldTracker
             }
             _drag = drag;
             if (o.Equipment is not null) _dragEquipment = o.Equipment;
-            return pruned;
+            return pruned || itemsHidden;
         }
         if (!o.MainScreen)
         {
             CaptureEquipmentGain(o, _units.Values);
 
-            return (ApplyEquipment(o) && Publish(State?.MapId, o.Round, o.At)) || pruned;
+            return (ApplyEquipment(o) && Publish(State?.MapId, o.Round, o.At)) || pruned || itemsHidden;
         }
+        _benchItems = o.BenchItems;
         if (o.Summons is not null)
         {
             foreach (var cell in o.Cells.Keys) _summons.Remove(cell);
@@ -158,7 +167,7 @@ public sealed partial class FieldTracker
         }
         if (!triggered)
         {
-            return o.Summons is not null && Publish(o.MapId ?? State?.MapId, o.Round, o.At);
+            return (o.Summons is not null || o.BenchItems is not null || State?.BenchItems != null) && Publish(o.MapId ?? State?.MapId, o.Round, o.At);
         }
         RestoreMissing(o);
         var before = _beforeDrag ?? new(_units);
@@ -382,8 +391,9 @@ public sealed partial class FieldTracker
                 return s with { Owner = owners.Length == 1 ? owners[0] : null };
             }).OrderBy(s => s.Zone).ThenBy(s => s.Row).ThenBy(s => s.Col).ToArray();
         if (State is { } old && old.MapId == map && old.Round == round && SameUnits(old.Units, units) && old.Log.SequenceEqual(_log) && old.Roster.SequenceEqual(_roster.Values)
+            && (old.BenchItems is null ? _benchItems is null : _benchItems != null && old.BenchItems.SequenceEqual(_benchItems))
             && (old.Summons ?? []).SequenceEqual(summons)) return false;
-        State = new(map, round, at.ToString("O"), units, _log.ToArray()) { Roster = _roster.Values.ToArray(), Summons = summons };
+        State = new(map, round, at.ToString("O"), units, _log.ToArray()) { Roster = _roster.Values.ToArray(), Summons = summons, BenchItems = _benchItems };
         return true;
     }
 }

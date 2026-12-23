@@ -236,10 +236,57 @@ public sealed class SklandParserTests
         Assert.Equal(95, records[0].CoinSpent);
         Assert.Equal(92, records[0].Kills);
         Assert.Equal(new SklandCovenant("skillful", 32), Assert.Single(records[0].Covenants));
-        Assert.Equal([new SklandBoss("enemy_9017_achunt", true), new SklandBoss("enemy_9017_achunt", false),
-            new SklandBoss("boss_5", false), new SklandBoss("unknown", true)], records[0].Bosses);
+        Assert.Equal([new SklandBoss("enemy_9017_achunt", true, false), new SklandBoss("enemy_9017_achunt", false, true),
+            new SklandBoss("boss_5", false, false), new SklandBoss("unknown", true)], records[0].Bosses);
         Assert.Equal("MULTI", records[0].Mode);
         Assert.Equal("ABYSS", records[0].Difficulty);
         Assert.Equal(15, records[0].PassRound);
+    }
+
+    [Fact]
+    public void HistoryPreservesEmptySlotsDuplicatesAndPartialResults()
+    {
+        var records = SklandParser.ParseHistory("""
+            {"code":0,"data":{"records":[
+              {"id":"slots","modeType":"MULTI","gameStartTs":"1794448806","gameEndTs":1794450109,
+               "completeState":0,"chessSquad":[
+                 {"charId":"one","equips":[null,{"equipId":"item"}]},
+                 {"charId":"two","equips":[{"equipId":"item"},{"equipId":""},{},null]},
+                 {"charId":"three","equips":[]},{"charId":"four"}],
+               "acBossInfo":[{"bossId":"boss_2","isHidden":true},{"bossId":"future","isKilled":false}]},
+              {"id":"partial","modeType":"SINGLE","gameEndTs":"60","gameStartTs":"bad","bondInfo":[{"bondId":"docShip"}]},
+              {"id":"empty","modeType":"SINGLE","gameEndTs":"30","acBossInfo":[]}
+            ]}}
+            """)!;
+        var record = records[0];
+        Assert.Equal(1303, (DateTimeOffset.Parse(record.Time!) - DateTimeOffset.Parse(record.StartTime!)).TotalSeconds);
+        Assert.Equal<string?[]>([null, "item"], record.Operators[0].Equipment!);
+        Assert.Equal<string?[]>(["item", null, null, null], record.Operators[1].Equipment!);
+        Assert.Empty(record.Operators[2].Equipment!);
+        Assert.Null(record.Operators[3].Equipment);
+        Assert.Equal(["item", "item"], record.Equipment);
+        Assert.Equal(new SklandBoss("enemy_9017_achunt", null, true), record.Bosses[0]);
+        Assert.Equal(new SklandBoss("future", false, null), record.Bosses[1]);
+        Assert.Null(records[1].StartTime);
+        Assert.Null(records[1].Success);
+        Assert.Null(records[1].Covenants[0].Layer);
+        Assert.False(records[1].BossesRecorded);
+        Assert.True(records[2].BossesRecorded);
+    }
+
+    [Theory]
+    [InlineData(8, "enemy_9013_acstmk")]
+    [InlineData(9, "enemy_9017_achunt")]
+    [InlineData(10, "enemy_9021_acduml")]
+    [InlineData(14, "enemy_9029_acfnc")]
+    [InlineData(15, "enemy_9035_acspider")]
+    [InlineData(16, "enemy_9037_aceel")]
+    public void HiddenVariantIsIdentifiedBeforeMappingToCatalog(int id, string enemy)
+    {
+        var json = """
+            {"code":0,"data":{"records":[{"id":"hidden","modeType":"MULTI","gameEndTs":"60",
+             "acBossInfo":[{"bossId":"boss_NUMBER","isKilled":true}]}]}}
+            """.Replace("NUMBER", id.ToString());
+        Assert.Equal(new SklandBoss(enemy, true, true), Assert.Single(SklandParser.ParseHistory(json)![0].Bosses));
     }
 }

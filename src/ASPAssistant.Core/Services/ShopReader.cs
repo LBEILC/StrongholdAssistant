@@ -296,11 +296,7 @@ public sealed class ShopReader(IOcrEngine engine, IReadOnlyList<string> catalogN
                 int center = (int)((box.X + box.Width / 2) * source.Width);
                 if (theme == GameShopTheme.Closure)
                 {
-                    double screenScale = Math.Min(source.Width / 1920d, source.Height / 1080d);
-                    var region = Rectangle.Intersect(new(0, 0, source.Width, source.Height),
-                        new(center - (int)(45 * priceScale), source.Height - (int)(313 * screenScale),
-                            (int)(150 * priceScale), (int)(92 * screenScale)));
-                    card.Price = await ShopBadge.ReadAsync(engine, source, region, money: false) ?? 0;
+                    card.Price = await ReadClosurePriceAsync(engine, source, center, k) ?? 0;
                     continue;
                 }
                 var price = await engine.RecognizeLineAsync(screenshot, center - (int)(13 * priceScale),
@@ -310,6 +306,15 @@ public sealed class ShopReader(IOcrEngine engine, IReadOnlyList<string> catalogN
             }
         }
         return AllItems.Where(i => trackedNames.Contains(i.Name)).ToArray();
+    }
+
+    internal static Task<int?> ReadClosurePriceAsync(IOcrEngine engine, Bitmap image, int center, double k)
+    {
+        double scale = Math.Min(image.Width / 1920d, image.Height / 1080d);
+        var region = Rectangle.Intersect(new(0, 0, image.Width, image.Height),
+            new(center - (int)(45 * scale * k), image.Height - (int)(313 * scale),
+                (int)(150 * scale * k), (int)(92 * scale)));
+        return ShopBadge.ReadAsync(engine, image, region, money: false);
     }
 
     private static string OcrSummary(IReadOnlyList<OcrTextResult> texts)

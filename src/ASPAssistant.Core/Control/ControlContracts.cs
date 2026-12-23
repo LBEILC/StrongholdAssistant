@@ -36,15 +36,27 @@ public sealed record TapStep(double X, double Y) : InputStep;
 public sealed record DragStep(double X1, double Y1, double X2, double Y2, int HoldMs, int MoveMs, int ReleaseMs) : InputStep;
 public sealed record KeyStep(string Key) : InputStep;
 public sealed record WaitStep(int Ms) : InputStep;
-public sealed record ControlFrame(byte[] Image, int Width, int Height, FieldState? Field, MatchState? State, bool Keyboard);
+public sealed record BatchCard(string? Name, bool? Sold, int? Shortfall);
+public sealed record BatchReading(int? Money, int? BenchFree, BatchCard?[] Shop);
+public sealed record ControlFrame(byte[] Image, int Width, int Height, FieldState? Field, MatchState? State, bool Keyboard)
+{
+    public bool PlayerFeedback { get; init; }
+    public int? BenchFree { get; init; }
+    internal BatchReading? Reading { get; set; }
+    public string? MatchId { get; init; }
+    public bool ConfirmedOpening { get; init; }
+    public DateTimeOffset CapturedAt { get; init; } = DateTimeOffset.UtcNow;
+}
 public sealed record CompiledAction(GameAction Action, string Text, IReadOnlyList<InputStep> Steps, int SettleMs)
 {
     public bool Continue { get; init; }
+    public DateTimeOffset? RestEndsAt { get; init; }
 }
 public sealed record CompileResult(CompiledAction? Plan, string? Reason, string? Problem);
 public sealed record VerifyResult(bool? Ok, string? Problem)
 {
     public bool Complete { get; init; }
+    public TapStep? Dismiss { get; init; }
 }
 public interface IActionCompiler
 {

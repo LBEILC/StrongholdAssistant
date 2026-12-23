@@ -398,6 +398,36 @@ public class BanCovenantReaderTests
     }
 
     [Fact]
+    public void CursorInEmptySpaceAfterShortRowDoesNotAddColumnsOrHideRow()
+    {
+        using var bitmap = new System.Drawing.Bitmap(SamplePath("ban-sample-1920x1080.png"));
+        using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+            graphics.FillRectangle(System.Drawing.Brushes.White, 1195, 771, 65, 60);
+        using var buffer = new MemoryStream();
+        bitmap.Save(buffer, System.Drawing.Imaging.ImageFormat.Png);
+        var slots = BanIconGrid.Detect(buffer.ToArray(), Width, Height, .43, .85);
+        slots.Where(s => s.Row == 0).Should().HaveCount(10);
+        slots.Where(s => s.Row == 1).Should().HaveCount(6);
+    }
+
+    [Fact]
+    public void CyanAndGreyIconsRemainDistinctOnWidescreenWithoutAGrid()
+    {
+        using var bitmap = new System.Drawing.Bitmap(Width, Height);
+        using var cyan = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(1, 235, 187));
+        using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+        {
+            graphics.FillEllipse(cyan, 135, 280, 80, 80);
+            graphics.FillEllipse(System.Drawing.Brushes.Gray, 251, 280, 80, 80);
+        }
+        using var buffer = new MemoryStream();
+        bitmap.Save(buffer, System.Drawing.Imaging.ImageFormat.Png);
+        var fractions = BanIconBrightness.MeasureGreenFractions(buffer.ToArray(), Width, Height, Sample1Core());
+        fractions[0].Should().BeGreaterThan(BanIconBrightness.BannedThreshold);
+        fractions[1].Should().Be(0);
+    }
+
+    [Fact]
     public void IconBrightnessSeparatesAvailableFromBannedIcons()
     {
         var sample = LoadSample("ban-sample-1920x1080.png");

@@ -13,6 +13,8 @@ export interface Covenant {
   id: CovenantId
   name: string
   kind: 'core' | 'extra' // 核心盟约（国家）/ 附加盟约
+  /** 这个盟约在游戏里有没有层数（由游戏表 noStack 生成）。false 时 layer 恒为 0，不要显示层数或算进叠层。 */
+  hasLayers: boolean
   thresholds: number[] // 各档激活所需人数，升序
   effects: CovenantEffect[]
 }
@@ -296,8 +298,39 @@ export interface ScanStatus {
   ok?: boolean
 }
 
+/** 当前配置保存的选择与接收状态。独立于通用设置和云同步。 */
+export interface MatchSource {
+  mode: 'passive' | 'screenshot'
+  /** 内置旁路缺少管理员权限时返回 denied，已选来源不变。 */
+  status: 'waiting' | 'ready' | 'disconnected' | 'invalid' | 'incompatible' | 'denied'
+}
+
+/** 旁路就绪时的本席快照。棋子编号不代表实际干员，未知位置不占整备区的格子。 */
+export type ReplayPiece = { chessId: string; elite: boolean }
+export type ReplayOperator = ReplayPiece & { charId: string | null; tier: number | null }
+type ReplayUnit = ReplayOperator & { equipment: ReplayPiece[] }
+type ReplayOffer = ({ kind: 'char' } & ReplayOperator | { kind: 'item' } & ReplayPiece) & {
+  slot: number; price: number; locked: boolean
+}
+export interface ReplayTable {
+  matchId: number
+  sequence: number
+  round: number | null
+  board: (ReplayUnit & { zone: 'board'; col: number; row: number; facing: 'up' | 'right' | 'down' | 'left' | null })[] | null
+  bench: {
+    units: (ReplayUnit & { zone: 'bench'; col: number | null; row: 0 })[]
+    items: (ReplayPiece & { col: number | null })[]
+  } | null
+  shop: { state: 'closed' } | {
+    state: 'open' | 'choice'; money: number; level: number; upgradeCost: number | null; offers: ReplayOffer[]
+  } | null
+}
+
 /** 本局开局信息：识别或手动录入 */
 export interface MatchInfo {
+  replayTable?: ReplayTable | null
+  /** 正式旁路按原始货架槽号给出的本局追踪结果，含装备和分组。 */
+  liveShopMarks?: { slot: number; tracked: boolean; secondary: boolean; key: boolean }[]
   source: 'none' | 'recognized' | 'manual' // 识别后又手动改过也算 manual
   recognizedAt?: string // ISO 时间
   strategyId: string | null
@@ -789,6 +822,9 @@ export type ResizeEdge = 'n' | 's' | 'w' | 'e' | 'nw' | 'ne' | 'sw' | 'se'
 
 /** 单人规程普通商店的建议。stateRevision 单调递增，unavailable 清除上一条。 */
 export interface ShopAdvice {
+  /** 正式旁路建议只适用于同局同帧的普通货架。 */
+  liveMatchId?: number | null
+  liveSequence?: number | null
   stateRevision: number
   modelId: string
   status: 'ready' | 'unavailable'
@@ -831,7 +867,7 @@ export interface Settings {
   uiFont: string
   /** 界面字重（v0.9.5）：'normal' 标准（默认）、'medium' 稍粗、'bold' 加粗。宿主只存 */
   uiFontWeight: 'normal' | 'medium' | 'bold'
-  shopMarkers: boolean // 是否在游戏商店里给追踪的干员打标记
+  shopMarkers: boolean // 商店追踪标记，旁路在侧栏货架标记并在游戏窗口上方提示名称
   shopAdvice: boolean // 单人规程商店建议，默认关闭
   /** 三种商店标记各自的开关和颜色、框上的文字标签（v0.9.5）。shopMarkers 是总开关 */
   markerStyles: MarkerStyles
@@ -1108,6 +1144,9 @@ export interface CloudSyncState {
 }
 
 export interface AppInfo {
+  /** 正式双模式和离线预览互斥。普通无游戏入口和旧宿主均不启用。 */
+  matchSourceLive?: boolean
+  matchSourcePreview?: boolean
   version: string // 如 "0.1.0"；开发构建为 "0.0.0"
   /** 数据文件夹的完整路径（%AppData%\StrongholdAssistant 展开后），只用来显示 */
   dataDir: string
@@ -1363,33 +1402,35 @@ export interface SklandRecord {
   id: string
   /** bandId；空串为 null */
   strategyId: string | null
-  /** chessSquad[].charId，按顺序；elite = chessId 等于 chessInfo.goldenChessId（编号以 _b 结尾）；skill / module 来自 skillId / moduleId（空串不写） */
-  operators: { id: string; elite: boolean; skill?: string; module?: string }[]
+  /** chessSquad[].charId，按顺序；elite = chessId 等于 chessInfo.goldenChessId（编号以 _b 结尾）；equipment 按槽位排列，null 为空槽，旧记录或未返回装备时省略字段 */
+  operators: { id: string; elite: boolean; skill?: string; module?: string; equipment?: (string | null)[] }[]
   /** chessSquad[].equips[].equipId 按干员顺序摊平（森空岛的装备是装在干员身上的） */
   equipment: string[]
-  /** completeState === 1 */
-  success: boolean
+  /** completeState === 1，缺少结果不计入统计 */
+  success: boolean | null
   /** gameEndTs（秒）→ ISO 时间 */
-  time: string
+  time: string | null
   /** gameStartTs（秒）→ ISO 时间 */
-  startTime: string
+  startTime: string | null
   /** coinCost：这局一共花掉的资金 */
-  coinSpent: number
+  coinSpent: number | null
   /** killCnt：击倒敌人数 */
-  kills: number
+  kills: number | null
   /** bondInfo[]：结束时的盟约（bondId 去掉 Ship 后缀）和层数 */
-  covenants: { id: string; layer: number }[]
+  covenants: { id: string; layer: number | null }[]
   /**
    * acBossInfo[]：这局遇到的首领。bossId 是森空岛的 'boss_2' 这种编号，宿主能对上数据表就换成 Boss.id，对不上原样给；
-   * killed = isKilled
+   * killed = isKilled，缺失时为 null。hidden 由原始编号和 isHidden 判断，旧记录可能没有此项
    */
-  bosses: { id: string; killed: boolean }[]
+  bosses: { id: string; killed: boolean | null; hidden?: boolean | null }[]
+  /** 明确返回了首领列表，空列表才可视为零击杀。旧记录的空列表无法判断 */
+  bossesRecorded?: boolean
   /** modeType：'MULTI' 联机 / 'SINGLE' 单人 */
   mode: string
   /** 'NORMAL' / 'HARD' / 'ABYSS' / 'FUNNY' 等，原样给 */
   difficulty: string
   /** 打到第几回合 */
-  passRound: number
+  passRound: number | null
   versionId: string
 }
 
@@ -1431,7 +1472,7 @@ export interface FieldSummon extends FieldCell {
 export interface FieldRosterEntry {
   operator: string
   /** purchase 商店买的；strategy 策略送的；equipment 装备给的（简易通讯机等）；dispatch 零费调度挑的；ethan 卖伊桑给的；custom 自选编队选的；manual 玩家确认格子时补进来的 */
-  source: 'purchase' | 'strategy' | 'equipment' | 'dispatch' | 'ethan' | 'custom' | 'manual'
+  source: 'purchase' | 'strategy' | 'equipment' | 'dispatch' | 'ethan' | 'custom' | 'manual' | 'passive' | null
   at: string
   sold: boolean
 }
@@ -1453,7 +1494,7 @@ export interface FieldUnit extends FieldCell {
    * v1.0.0 起另有：carry 从别的格子挪过来跟着走的、merge 三合一后沿用、only 这一阶本局只有这一个人、sprite 小人比对。
    * operator 为 null 时也为 null
    */
-  source: 'purchase' | 'drag' | 'manual' | 'carry' | 'merge' | 'only' | 'sprite' | null
+  source: 'purchase' | 'drag' | 'manual' | 'carry' | 'merge' | 'only' | 'sprite' | 'passive' | null
   /**
    * 确定程度（v1.0.0，设计见 docs/design.md「场上认人：什么时候让玩家 3 选 1」）：
    * sure = 商店卡、拖动面板、挪格、三合一、唯一、手动这些确定来源；auto = 小人比对把握大、自动填的（玩家可改）；
@@ -1511,9 +1552,9 @@ export interface BoardView {
   walkable: boolean[][]
   /**
    * 自己棋盘每格能不能放人（v1.0.0），5 个字符串 × 12 个字符：cells[row][col + 2]，col −2～9、row 0～4，
-   * 原样取 data/garrison_maps.json 这张图的 cells（任务 170 带进来，来自 CarlosDJY）：
+   * 取 data/garrison_maps.json 的 cells，首领回合优先使用该地图的 bossCells：
    * 'X' 不能放；'G' 地面（近战、远程都能放）；'H' 高台（只能放远程）；'T' 特殊地面（能放，地图有特殊效果）；
-   * 'D' 防守点；'S' 出生点。这张图没有数据时为 null（界面按列 0～6、行 0～3 都能放处理）。首领回合也用这一份
+   * 'D' 防守点；'S' 出生点。这张图没有数据时为 null（界面按列 0～6、行 0～3 都能放处理）。
    */
   cells: string[] | null
   /**
@@ -1667,6 +1708,9 @@ export interface Api {
   catalog(): Promise<Catalog>
   connection(): Promise<Connection>
   match(): Promise<MatchInfo>
+  matchSource(): Promise<MatchSource>
+  selectMatchSource(mode: MatchSource['mode']): Promise<MatchSource>
+  onMatchSource(cb: (source: MatchSource) => void): () => void
   /** 当前场上与整备区（任务 137）；还没识别过为 null */
   field(): Promise<FieldState | null>
   /**
@@ -1935,10 +1979,10 @@ export interface Api {
   /** 后端推送：识别开始、结束 */
   onScan(cb: (s: ScanStatus) => void): () => void
   /** 后端推送：场上与整备区有变化（任务 137）；同样的状态不重复推 */
-  onField(cb: (f: FieldState) => void): () => void
+  onField(cb: (f: FieldState | null) => void): () => void
   /** 后端推送：小棋盘的地图或本回合路线变了（认出新地图、换回合、首领、单人联机、自己在哪一侧变了）；同样的不重复推 */
   onBoard(cb: (b: BoardView | null) => void): () => void
-  /** 后端推送：站位推荐变了（任务 169 只定接口，还没接，现在不推） */
+  /** 后端推送：站位推荐变更或清退。 */
   onPlacement(cb: (p: PlacementPlan | null) => void): () => void
   /** 我的干员（任务 163）；没读过是 { readAt: null, operators: [], customSquad: [] } */
   roster(): Promise<Roster>

@@ -94,6 +94,15 @@ public sealed class RouteLayer : Canvas
         else if (newRound || settingsChanged || reappeared) ApplyDisplay(newRound);
     }
 
+    internal void ClearMatch()
+    {
+        _lastRound = null;
+        _hiddenByKey = _hotkeyDown = false;
+        _cycle = 0;
+        _peekTimer.Stop();
+        Update(null, _settings, _size.Width, _size.Height);
+    }
+
     public void Resize(double width, double height)
     {
         _size = (width, height);

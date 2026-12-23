@@ -33,6 +33,24 @@ public class InformationRecordingTests(EnemyRecognitionFixture fixture, ITestOut
     }
 
     [Fact]
+    public async Task SoloPromptNearBottomOfBandCanLoseOneStroke()
+    {
+        // 1600×900，标题纹理使测出的缩放偏小，提示行在 y=254..274。OCR 漏掉「一」。
+        using var bitmap = new System.Drawing.Bitmap(1600, 900);
+        using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+        using (var bar = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(55, 55, 55)))
+            graphics.FillRectangle(bar, 39, 186, 1050, 50);
+        using var png = new MemoryStream();
+        bitmap.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+        var ocr = new Mock<IOcrEngine>();
+        ocr.Setup(e => e.RecognizeRegionAsync(It.IsAny<byte[]>(), It.IsAny<int>(), It.IsAny<int>(),
+            It.IsAny<int>(), It.IsAny<int>())).ReturnsAsync((byte[] _, int x, int y, int w, int h) =>
+                y <= 254 && y + h >= 274 ? [new("请选择组在本次模拟中激活的盟约", (175, 254, 500, 20))] : []);
+        var detector = new InformationScreenDetector(ocr.Object, new GarrisonOcrStrategy());
+        Assert.True(await detector.HasSoloPromptAsync(png.ToArray(), 1600, 900));
+    }
+
+    [Fact]
     public async Task ATitleInOtherContentIsNotAnOpeningPage()
     {
         var ocr = new Mock<IOcrEngine>();

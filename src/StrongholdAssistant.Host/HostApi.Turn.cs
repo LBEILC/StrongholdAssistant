@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using ASPAssistant.Core.Models;
+using ASPAssistant.Core.Placement;
 using ASPAssistant.Core.Services;
 
 namespace StrongholdAssistant.Host;
@@ -13,20 +14,21 @@ public sealed partial class HostApi
     private object? _options;
     private CollectedResult? _settlement;
 
+    private static bool HasScheduledAdapt(string mode, int round) => mode switch
+    {
+        "mode_single_funny" => false,
+        "mode_multi_funny" => round is 3 or 9,
+        "mode_multi_normal" => round is 6 or 9,
+        _ when mode.StartsWith("mode_single_") && int.TryParse(mode.AsSpan(12), out int n) && n <= 8 => round is 6 or 9,
+        _ => round is 3 or 9 or 11
+    };
+
     private object GetSchedule()
     {
         var match = Match;
         if (match.Mode?.Id is not { } mode) return Array.Empty<object>();
-        bool Adapt(int round) => mode switch
-        {
-            "mode_single_funny" => false,
-            "mode_multi_funny" => round is 3 or 9,
-            "mode_multi_normal" => round is 6 or 9,
-            _ when mode.StartsWith("mode_single_") && int.TryParse(mode.AsSpan(12), out int n) && n <= 8 => round is 6 or 9,
-            _ => round is 3 or 9 or 11
-        };
         return _boardRouteStore.Schedule(mode).Select(r => new { round = r.Round, boss = r.Bosses.Length > 0,
-            adapt = Adapt(r.Round), enemies = _placementAdapter.PossibleEnemies(r.SpawnRound, mode, match.EnemyTypes,
+            adapt = HasScheduledAdapt(mode, r.Round), enemies = _placementAdapter.PossibleEnemies(r.SpawnRound, mode, match.EnemyTypes,
                 r.Bosses, match.BossId) }).ToArray();
     }
 
@@ -37,11 +39,78 @@ public sealed partial class HostApi
     private int? _battleRound;
     private TaskCompletionSource _turnChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    // 仅保留最近主画面的格子读数；未看到的格子不能作为空位。
+    private sealed record RestCells(DateTimeOffset At, int? Round, string? MapId, IReadOnlyDictionary<FieldCell, int> Cells);
+    private RestCells? _restCells;
+
+    private static int? BenchFree(IReadOnlyDictionary<FieldCell, int>? cells, HashSet<FieldCell> occupied)
+    {
+        if (occupied.Count(c => c.Zone == "bench") == 10) return 0;
+        if (cells == null) return null;
+        int free = 0;
+        for (int i = 1; i <= 10; i++)
+        {
+            var cell = new FieldCell("bench", i, 0);
+            if (occupied.Contains(cell)) continue;
+            if (!cells.TryGetValue(cell, out int tier) || tier < 0) return null;
+            if (tier == 0) free++;
+        }
+        return free;
+    }
+
+    private object RestOptions(MatchState state, bool batchOnly = false)
+    {
+        var units = state.Units.Value;
+        var mapId = state.MapId.Value;
+        var round = state.Round.Value;
+        var field = Field?.Round == round ? Field : null;
+        var occupied = field?.Units.Select(u => u.Cell).ToHashSet() ?? [];
+        foreach (var s in field?.Summons ?? []) occupied.Add(new(s.Zone, s.Col, s.Row));
+        var cells = !LiveMatchSource && round.HasValue && _restCells?.Round == round && _restCells.At >= _actionsAppliedAt
+            && field?.Round == round ? _restCells.Cells : null;
+        var shop = state.Shop.Select((c, i) => new { slot = i + 1, name = c.Card.Value?.Name.Value, sold = c.Bought.Value,
+            shortfall = c.Bought.Value == false && c.Price.Value is int price && state.Money.Value is int money
+                ? Math.Max(0, price - money) : (int?)null }).ToArray();
+        if (batchOnly) return new { money = state.Money.Value, benchFree = BenchFree(cells, occupied), shop };
+        bool Empty(FieldCell c) => cells != null && cells.TryGetValue(c, out int tier) && tier == 0 && !occupied.Contains(c);
+        string Code(FieldCell c) => c.Zone == "bench" ? $"bench:{c.Col}" : PlacementCells.Code(new(c.Col, c.Row));
+        var map = cells != null && mapId != null && _restCells!.MapId == mapId && state.ModeId.Value != null
+            && !_boardRouteStore.IsBossRound(round!.Value, Match.Solo, state.ModeId.Value) ? _placementAdapter.FindMap(mapId) : null;
+        var terrain = map?.AllCells().Where(t => t.Cell.Col is >= 0 and <= 6 && t.Cell.Row < 4 && GarrisonMap.CanDeploy(t.Type, false))
+            .Select(t => (Cell: new FieldCell("board", t.Cell.Col, t.Cell.Row), High: t.Type == BoardCellType.High)).ToArray();
+        string[]? Free(bool high)
+        {
+            if (terrain == null) return null;
+            var group = terrain.Where(t => t.High == high).Select(t => t.Cell).ToArray();
+            var empty = group.Where(Empty).Select(Code).ToArray();
+            return empty.Length > 0 || group.All(c => cells!.ContainsKey(c) || occupied.Contains(c)) ? empty : null;
+        }
+        var benchCells = Enumerable.Range(1, 10).Select(i => new FieldCell("bench", i, 0)).ToArray();
+        bool? benchFull = benchCells.All(occupied.Contains) ? true : cells == null ? null : benchCells.Any(Empty) ? false :
+            benchCells.All(c => occupied.Contains(c) || cells.GetValueOrDefault(c) > 0) ? true : null;
+        var positions = units?.Select(u => (Zone: u.Zone.Value, Unit: new {
+            cell = Code(new(u.Zone.Value!, u.Col.Value!.Value, u.Row.Value!.Value)), name = u.Operator.Value?.Name.Value })).ToArray();
+        var board = positions?.Where(p => p.Zone == "board").Select(p => p.Unit).ToArray();
+        var bench = positions?.Where(p => p.Zone == "bench").Select(p => p.Unit).ToArray();
+        // 视野不全仍列出已知干员，但不能从名单长度推断真实人数和上限。
+        int? deployed = terrain != null && terrain.All(t => occupied.Contains(t.Cell) || cells!.ContainsKey(t.Cell))
+            ? board?.Length : null;
+        if (LiveMatchSource && Match.Replay is { } live)
+        {
+            deployed = live.Board?.Length;
+            benchFull = live.Bench == null ? null : live.Bench.Units.Length >= 10;
+        }
+        return new { mapId, terrainSource = map == null ? "unknown" : "inferred",
+            money = state.Money.Value, refreshCost = state.RefreshCost.Value, upgradeCost = state.UpgradeCost.Value,
+            board, bench, deployed, deployLimit = LiveMatchSource ? null : deployed + _matchRest?.Economy.RemainingDeploy,
+            ground = Free(false), high = Free(true), benchFull, shop };
+    }
+
     private void SetPhase(string phase, int? round = null, object? options = null, CollectedResult? result = null, bool shopTransition = false)
     {
         lock (_fieldGate)
         {
-            if (phase != "rest") _previousShop = null;
+            if (phase != "rest") { _previousShop = null; _restCells = null; }
             if (phase != "unknown" && phase != "rest") _turnShop.Reset();
             if (phase == "battle") _battleRound = round;
             if (_turnId != null && phase is "adapt" or "over" && (_battleRound ?? _matchHp?.Round) is int completed)
@@ -76,6 +145,8 @@ public sealed partial class HostApi
 
     private async Task<object> ReadTurnAsync(Uri uri, CancellationToken token)
     {
+        var session = ScreenshotSession;
+        var live = LiveMatchSource ? Match.Replay?.MatchId : null;
         var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
         if (!int.TryParse(query["wait"] ?? "0", out int seconds) || seconds < 0)
             throw new LocalApiError(400, "等待秒数无效");
@@ -93,10 +164,10 @@ public sealed partial class HostApi
                 if (left <= TimeSpan.Zero || decision && _turnId != query["after"])
                 {
                     var state = GetMatchState();
-                    if (_phase != "rest" || state.Units.Value != null || waitedForField)
+                    if (live != null || _phase != "rest" || state.Units.Value != null || waitedForField)
                         return new { turnId = decision ? _turnId : null, phase = _phase, state,
-                            fieldReason = _phase == "rest" && state.Units.Value == null ? FieldTimeout : null,
-                            lastRound = _lastRound, options = _options,
+                            fieldReason = _phase == "rest" && state.Units.Value == null ? live != null ? "等待本席棋盘数据" : FieldTimeout : null,
+                            lastRound = _lastRound, options = _phase == "rest" ? RestOptions(state) : _options,
                             result = _phase != "over" || _settlement is null ? null : new { _settlement.Cleared, _settlement.ReachedRound, hp = _settlement.FinalHp } };
                     waitedForField = true;
                     var budget = seconds == 0 || left > FirstFieldWait ? FirstFieldWait : TimeSpan.FromTicks(Math.Max(0, left.Ticks));
@@ -106,6 +177,8 @@ public sealed partial class HostApi
             }
             try { await changed; }
             catch (TimeoutException) { }
+            if (session != ScreenshotSession || live != null && live != Match.Replay?.MatchId)
+                throw new LocalApiError(409, "对局或来源已切换。");
         }
     }
 
@@ -136,7 +209,8 @@ public sealed partial class HostApi
             var previous = _previousShop;
             stable = visible && stabilized.Count == cards.Length && rest.Economy.Money != null
                 && previous?.Economy.Round == round && previous.Economy.Money == rest.Economy.Money
-                && previous.Cards.SequenceEqual(cards) && cards.Length + rest.Empty.Length == 6;
+                && previous.Cards.SequenceEqual(cards) && previous.Empty.SequenceEqual(rest.Empty)
+                && (cards.Length > 0 || rest.Empty.Length == 6);
             bool completeFrame = visible && rest.Cards.Length + rest.Empty.Length == 6 && rest.Economy.Money.HasValue
                 && rest.Economy.Level.HasValue && rest.Economy.Frozen.HasValue && rest.Economy.RefreshCost.HasValue;
             if (completeFrame && AdviceMode && _phase == "battle" && _battleRound == round - 1)

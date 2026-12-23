@@ -26,7 +26,8 @@ public sealed class FieldRestTimingTests : IDisposable
     {
         var api = await HostApi.CreateAsync(Data, _directory);
         api.SaveSettings(api.Settings with { Collect = true });
-        typeof(HostApi).GetMethod("BeginHistory", Private)!.Invoke(api, null);
+        // 第 9 回合中途接入，未观测到开局。
+        typeof(HostApi).GetMethod("BeginHistory", Private)!.Invoke(api, [false]);
         var at = DateTimeOffset.UtcNow;
         var frame = Frame();
         var state = new FieldState("m01", 9, at.ToString("O"), [new("board", 1, 3, 4, "黑键", "sprite")], []);

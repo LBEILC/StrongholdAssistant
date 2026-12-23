@@ -2,6 +2,7 @@
   import { sheet } from '../lib/sheet'
   import { fade } from 'svelte/transition'
   import { app, type SettingsTab } from '../lib/state.svelte'
+  import { sourceNames } from '../lib/matchSource'
   import Seg from './Seg.svelte'
   import { fontStack } from '../lib/fonts'
   import { ACCENTS } from '../lib/accent'
@@ -51,7 +52,7 @@
     { v: 2, label: '200%' },
   ]
   const REPO = 'https://github.com/LBEILC/StrongholdAssistant'
-  const QQ = 'https://qm.qq.com/q/aZ6o9JXlks' // 一群 1132134217、二群 1131280375 已满，2026-12-03 起指向三群
+  const QQ = 'https://qm.qq.com/q/bfkYN5kNGw' // 一群 1132134217、二群 1131280375、三群 1091758736 已满，2026-12-12 起指向四群
   const close = () => (app.settingsOpen = false)
   const set = <K extends keyof typeof app.settings>(k: K, v: (typeof app.settings)[K]) => {
     app.settings[k] = v
@@ -226,6 +227,26 @@
     return { date: d.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }).replaceAll('/', '-'), soon: days <= 7, days }
   })
 
+  const matchModes = ['passive', 'screenshot'] as const
+  const sourceView = app.sourceView
+  async function selectSource(button: HTMLButtonElement, mode: typeof matchModes[number]) {
+    if (sourceView.switching) return
+    await app.matchSource!.select(mode)
+    if (sourceView.error && document.activeElement === button) {
+      button.parentElement?.querySelector<HTMLButtonElement>('[aria-checked=true]')?.focus()
+    }
+  }
+  function sourceKey(e: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return
+    e.preventDefault()
+    if (sourceView.switching || e.repeat) return
+    const group = e.currentTarget.parentElement!
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? 1 : sourceView.source?.mode === 'passive' ? 1 : 0
+    const button = group.children[next] as HTMLButtonElement
+    button.focus()
+    button.click()
+  }
+
   // 游戏来源：多开模拟器时才列出实例让用户选（v0.9.4 加雷电，MuMu 和雷电共用一个实例列表）
   const sources: { v: Settings['gameSource']; label: string; note: string }[] = [
     { v: 'auto', label: '自动', note: '先找 PC 客户端，没开再找 MuMu、雷电模拟器里正在运行的明日方舟。' },
@@ -314,7 +335,7 @@
     { id: 'window', label: '界面' },
     { id: 'keys', label: '按键' },
     // 自动操作没实机测过（393），正式版先不显示这一页（2026-11-19 用户定），开发预览里照常显示
-    ...(import.meta.env.DEV ? [{ id: 'control' as const, label: '自动' }] : []),
+    ...(import.meta.env.DEV && app.canRecognize ? [{ id: 'control' as const, label: '自动' }] : []),
     { id: 'account', label: '账号' },
     { id: 'about', label: '关于', dot: app.update.state === 'available' },
   ])
@@ -507,8 +528,33 @@
     <div class="scroll" bind:this={scroller}>
 
     {#if tab === 'game'}
+    {#if app.sourceKind}
+      <section class="match-source">
+        <h4><span id="match-source">对局数据来源</span>{#if app.preview} <small>离线预览</small>{/if}</h4>
+        {#if sourceView.source}
+          <div class="scales two" role="radiogroup" aria-labelledby="match-source" aria-busy={sourceView.switching}>
+            {#each matchModes as mode}
+              {@const checked = sourceView.source.mode === mode}
+              <button class:on={checked} role="radio" aria-checked={checked} tabindex={checked ? 0 : -1}
+                aria-disabled={sourceView.switching} onkeydown={sourceKey}
+                onclick={(e) => selectSource(e.currentTarget, mode)}>{sourceNames[mode]}</button>
+            {/each}
+          </div>
+        {/if}
+        <p class="note" class:bad={!!sourceView.error || (app.livePassive && sourceView.source?.status === 'denied' && !sourceView.switching)} role="status">
+          {#if sourceView.error === 'read'}无法读取对局数据
+          {:else if !sourceView.source}正在读取数据来源…
+          {:else if sourceView.error === 'switch'}切换失败，仍使用{sourceNames[sourceView.source.mode]}
+          {:else if sourceView.switching}正在切换…
+          {:else if app.livePassive && sourceView.source.status === 'denied'}内置旁路需要管理员权限。请以管理员身份重启助手，或手动选择「截图识别」。
+          {:else if app.sourceKind === 'live'}内置旁路需要管理员权限。选择保存在当前配置中，不会自动切换或从其他来源补充。{#if app.livePassive}在「本局」的本席实况中查看商店标记、敌人路线和站位推荐。{/if}
+          {:else}选择保存在当前配置中。缺少数据时不会自动切换或从其他来源补充
+          {/if}
+        </p>
+      </section>
+    {/if}
     <section>
-      <h4>游戏来源 <small>PC 客户端或安卓模拟器</small></h4>
+      <h4>游戏来源 <small>{app.livePassive ? '用于定位窗口和手动读取物资调配页' : 'PC 客户端或安卓模拟器'}</small></h4>
       <div class="scales four">
         {#each sources as s (s.v)}
           <button class:on={app.settings.gameSource === s.v} onclick={() => setSource(s.v)}>{s.label}</button>
@@ -553,7 +599,7 @@
           </p>
         {/if}
       {/if}
-      {#if app.settings.gameSource === 'pc' || app.settings.gameSource === 'auto'}
+      {#if !app.livePassive && (app.settings.gameSource === 'pc' || app.settings.gameSource === 'auto')}
         <label class="row">
           <span class="lbl"><b>去掉黄框</b><small>Windows 10 上游戏窗口外有一圈黄框时打开</small></span>
           <input type="checkbox" class="sw" checked={app.settings.hideCaptureBorder} onchange={(e) => set('hideCaptureBorder', e.currentTarget.checked)} />
@@ -592,6 +638,7 @@
       {/if}
     </section>
 
+    {#if !app.livePassive}
     <section>
       <h4>游戏主题 <small>游戏里正在用的主题，商店识别要靠它</small></h4>
       <!-- 自动识别（v0.9.2，默认）：宿主从游戏画面认；手动选了某个就固定住 -->
@@ -611,6 +658,7 @@
       </div>
     </section>
 
+    {/if}
     <section>
       <label class="row">
         <span class="lbl"><b>商店建议 <span class="beta">测试</span></b><small>单人规程里，本局页告诉你这一步该买谁、刷新还是升级</small></span>
@@ -623,9 +671,15 @@
 
     <section>
       <label class="row">
-        <span class="lbl"><b>商店标记</b><small>在游戏商店里给追踪的干员打标记</small></span>
+        <span class="lbl"><b>商店标记</b><small>{app.livePassive ? '在本席货架上标出目标干员和装备，在游戏窗口上方提示名称' : '在游戏商店里给追踪的干员打标记'}</small></span>
         <input type="checkbox" class="sw" checked={app.settings.shopMarkers} onchange={(e) => set('shopMarkers', e.currentTarget.checked)} />
       </label>
+      {#if app.livePassive}
+        <label class="row">
+          <span class="lbl"><b>升本提醒</b><small>到了目标阵容计划升级的回合，在游戏窗口上方提示目标等级</small></span>
+          <input type="checkbox" class="sw" checked={ol.upgrade} onchange={(e) => set('overlayLayers', { ...ol, upgrade: e.currentTarget.checked })} />
+        </label>
+      {:else}
       <div class="hk">
         <span class="hkl">识别速度</span>
         <div class="scales two grow">
@@ -634,6 +688,7 @@
         </div>
       </div>
       <p class="note">{app.settings.shopScanSpeed === 'fast' ? '识别得更勤，换商店后标记跟得更快，会多占一些 CPU；电脑吃力时换回标准。' : '占用低，换商店后标记稍慢一点跟上。'}</p>
+      {/if}
       <!-- 标记样式（v0.9.5）：三种标记各自开关、换颜色；左边小卡是缩小的标记预览，跟着设置变 -->
       {#if app.settings.shopMarkers}
         <div class="mks">
@@ -660,7 +715,7 @@
             {/if}
           {/each}
           <label class="row">
-            <span class="lbl"><b>文字标签</b><small>框上方的「★ 追踪」这类字；嫌挡就关掉</small></span>
+            <span class="lbl"><b>文字标签</b><small>{app.livePassive ? '在货架商品下方显示标记名称' : '框上方的「★ 追踪」这类字；嫌挡就关掉'}</small></span>
             <input type="checkbox" class="sw" checked={ms.labels} onchange={(e) => set('markerStyles', { ...ms, labels: e.currentTarget.checked })} />
           </label>
         </div>
@@ -669,6 +724,9 @@
 
     <!-- 敌人路线（v0.9.0）：休整期在棋盘上画本回合路线；本局页「敌方情报」里的快速开关就是这里的总开关 -->
     <section>
+      {#if app.livePassive}
+        <h4>敌人路线 <small>在本席实况的小棋盘上点「路线」切换显示</small></h4>
+      {:else}
       <label class="row">
         <span class="lbl"><b>敌人路线</b><small>休整期在游戏棋盘上画本回合敌人会走的路线；本局页「敌方情报」也能快速开关</small></span>
         <input type="checkbox" class="sw" checked={rt.enabled} onchange={(e) => setRoutes({ enabled: e.currentTarget.checked })} />
@@ -728,6 +786,7 @@
           <span class="rngv">{rt.cycleSeconds.toFixed(1)} 秒</span>
         </div>
       {/if}
+      {/if}
       <div class="hk">
         <span class="hkl">飞行路线</span>
         <div class="scales three grow">
@@ -747,6 +806,7 @@
       <p class="note">联机的首领回合，会移动的首领左右各一只、路线不一样，只画你这一侧；自动认不出时两边都画。</p>
     </section>
 
+    {#if !app.livePassive}
     <!-- 场上自动识别（v1.0.1）的开关 v1.2.4 起暂时去掉（用户 2026-11-16）：一拖人就重认、推荐位一直变；
          现在只在本局页「场上」点「识别」或按快捷键时认一次、算一次推荐 -->
 
@@ -762,6 +822,7 @@
       </label>
       <p class="note">这两项和上面的商店标记、敌人路线都画在游戏画面上，各自开关；只在休整期、没有面板盖住棋盘时画。</p>
     </section>
+    {/if}
     {/if}
     {#if tab === 'window'}
     <section>
@@ -942,6 +1003,7 @@
       {:else}
         <p class="note">游戏在前台时也能按：侧栏里收起、展开；工作台里最小化、恢复。</p>
       {/if}
+      {#if !app.livePassive}
       <!-- 商店刷新键：游戏里刷新商店时先把旧标记藏起来 -->
       <div class="hk">
         <span class="hkl">商店刷新键</span>
@@ -974,20 +1036,29 @@
       {:else}
         <p class="note">休整期在棋盘画面按一下：认一次场上和整备区的人，算一次推荐站位，游戏画面上的推荐跟着更新。</p>
       {/if}
+      {/if}
     </section>
 
-    <p class="note keysnote">敌人路线的快捷键在「游戏」页的敌人路线里设。</p>
+    <p class="note keysnote">{app.livePassive ? '旁路监听时，商店刷新、识别场上和敌人路线的快捷键不生效。' : '敌人路线的快捷键在「游戏」页的敌人路线里设。'}</p>
 
     <!-- 以管理员身份运行（v0.9.1）：游戏是管理员身份时，单独按的键要助手也是管理员才收得到 -->
     <section>
       <label class="row">
-        <span class="lbl"><b>以管理员身份运行</b><small>游戏是以管理员身份运行的，助手也是管理员才收得到单独按的键：路线的 Alt、「按住才显示」、商店刷新键 D。默认打开，每次启动助手会弹一次系统确认，点「否」就按普通身份运行；游戏不是管理员身份的可以关掉</small></span>
+        <span class="lbl"><b>以管理员身份运行</b><small>{#if app.sourceKind === 'live'}内置旁路需要管理员权限。游戏以管理员身份运行时，助手也需要管理员权限才能接收单键快捷键和读取物资调配页。{:else}游戏是以管理员身份运行的，助手也是管理员才收得到单独按的键：路线的 Alt、「按住才显示」、商店刷新键 D。默认打开，每次启动助手会弹一次系统确认，点「否」就按普通身份运行；游戏不是管理员身份的可以关掉{/if}</small></span>
         <input type="checkbox" class="sw" checked={app.settings.runAsAdmin} disabled={adminBusy} onchange={(e) => setAdmin(e.currentTarget.checked)} />
       </label>
       {#if adminMsg}
         <p class="note bad">{adminMsg}</p>
       {:else if adminBusy}
         <p class="note">{app.settings.runAsAdmin ? '正在关闭…' : '正在以管理员身份重启，请在系统弹出的确认框里点「是」。'}</p>
+      {:else if app.sourceKind === 'live'}
+        {#if app.appInfo.elevated}
+          <p class="note">助手当前以管理员身份运行。{app.settings.runAsAdmin ? '' : '下次启动时若以普通身份运行，旁路监听将不可用。'}</p>
+        {:else if app.livePassive}
+          <p class="note bad">请以管理员身份重启助手，或在「游戏」页手动选择「截图识别」。</p>
+        {:else}
+          <p class="note">助手当前以普通身份运行。要使用旁路监听，请以管理员身份重启助手。</p>
+        {/if}
       {:else if app.settings.runAsAdmin && !app.appInfo.elevated}
         <p class="note bad">已经打开，但这次启动没有同意系统确认，助手还是普通身份。重启助手再试一次。</p>
       {:else if app.appInfo.elevated}
@@ -999,7 +1070,7 @@
       {/if}
     </section>
     {/if}
-    {#if tab === 'control'}
+    {#if tab === 'control' && app.canRecognize}
     <!-- 自动操作（任务 390～393，docs/自动操作.md）：总开关先过风险说明页；其余项只在开着时显示 -->
     <section>
       <label class="row">
@@ -1331,10 +1402,10 @@
 
     <section>
       <label class="row">
-        <span class="lbl"><b>帮助改进识别</b><small>打开后，打对局时助手会存下认人用的游戏截图和识别记录，最近 3 局，每局约 40 MB，只存在这台电脑上。打完一局在下面导出，发到 QQ 群，我们拿来提高认人的准确率</small></span>
-        <input type="checkbox" class="sw" checked={app.settings.collect} onchange={(e) => set('collect', e.currentTarget.checked)} />
+        <span class="lbl"><b>帮助改进识别</b><small>{#if app.livePassive}旁路监听期间不采集对局截图。切换到截图识别后可设置。{:else}打开后，打对局时助手会存下认人用的游戏截图和识别记录，最近 3 局，每局约 40 MB，只存在这台电脑上。打完一局在下面导出，发到 QQ 群，我们拿来提高认人的准确率{/if}</small></span>
+        <input type="checkbox" class="sw" checked={app.canRecognize && app.settings.collect} disabled={!app.canRecognize} onchange={(e) => set('collect', e.currentTarget.checked)} />
       </label>
-      {#if app.settings.collect}
+      {#if app.canRecognize && app.settings.collect}
         <p class="note">认错的格子在本局页「场上」点开改对，再点「都对了」，这一刻整盘的名字就成了答案，比改几格更有用。截图是游戏画面，联机时可能带着队友昵称；不含账号和登录信息。</p>
       {/if}
       {#if colls.length}
@@ -1358,7 +1429,7 @@
 
     <section class="about">
       <button class="link" onclick={() => api.openUrl(REPO)}>GitHub 开源地址</button>
-      <button class="link" onclick={() => api.openUrl(QQ)}>QQ 交流群 1091758736</button>
+      <button class="link" onclick={() => api.openUrl(QQ)}>QQ 交流群 1137698636（一群、二群、三群已满）</button>
       <p>非官方玩家自制工具，与鹰角网络无关。游戏美术与数据归上海鹰角网络所有。</p>
     </section>
     {/if}
@@ -1635,6 +1706,12 @@
     color: var(--mint-ink);
     font-weight: var(--fw-bold);
     background: var(--mint);
+  }
+  .scales button[aria-disabled='true'] {
+    cursor: progress;
+  }
+  .match-source :is(small, .note:not(.bad)) {
+    color: var(--fg-2);
   }
   /* 用不了的选项（如收不到单键时的「按住才显示」）：字压暗、划掉 */
   .scales button:disabled {

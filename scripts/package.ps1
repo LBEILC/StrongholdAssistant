@@ -75,9 +75,7 @@ $sdk = (dotnet --list-sdks | Select-Object -Last 1) -replace '^([^ ]+) \[(.+)\]$
 $framework = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319'
 Run { dotnet "$sdk/Roslyn/bincore/csc.dll" /nologo /noconfig /nostdlib /target:winexe /platform:x64 /optimize+ /deterministic+ "/reference:$framework/mscorlib.dll" "/reference:$framework/System.dll" "/reference:$framework/System.Windows.Forms.dll" /win32icon:branding/icon.ico "/out:$publish/StrongholdAssistant.exe" src/Launcher/Launcher.cs }
 
-foreach ($name in @('LICENSE','LICENSE.upstream','NOTICE','ASSETS.md')) {
-    Copy-Item -LiteralPath (Join-Path $root $name) -Destination $publish
-}
+& (Join-Path $root 'installer/CopyLicenses.ps1') -Publish $publish -Version $Version
 # 与上游独立运行包一致，随包携带本机已安装的 x64 VC++ 运行库。
 foreach ($name in @('msvcp140.dll','msvcp140_1.dll','msvcp140_2.dll','msvcp140_atomic_wait.dll','msvcp140_codecvt_ids.dll','vcruntime140.dll','vcruntime140_1.dll','concrt140.dll')) {
     Copy-Item -LiteralPath (Join-Path ([Environment]::SystemDirectory) $name) -Destination (Join-Path $publish 'app/runtimes/win-x64/native')

@@ -32,6 +32,16 @@ public sealed class MatchStrategyReader(IOcrEngine ocr, string dataDirectory, IR
         }).OrderByDescending(m => m.Id != null).ThenByDescending(m => m.Score).First();
     }
 
+    // 单人自选编队页左侧名片保留已选策略头像。使用和棋盘头像相同的分数与领先幅度。
+    public string? ReadCustomPortrait(byte[] frame)
+    {
+        using var stream = new MemoryStream(frame);
+        using var image = new Bitmap(stream);
+        float scale = Math.Min(image.Width / 1920f, image.Height / 1080f);
+        return Portrait(image, new RectangleF(319 * scale, image.Height / 2f + 3 * scale,
+            110 * scale, 110 * scale)).Id;
+    }
+
     private (string? Id, double Score, double Margin) Portrait(Bitmap image, RectangleF bounds, bool grid = false, string? expected = null)
     {
         using var small = new Bitmap(32, 32);

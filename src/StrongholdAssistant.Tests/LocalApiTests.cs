@@ -45,8 +45,10 @@ public class LocalApiTests
             Task<HttpResponseMessage> Submit() => client.PostAsync("/v1/actions",
                 new StringContent(JsonSerializer.Serialize(request), System.Text.Encoding.UTF8, "application/json"));
             Assert.Equal(HttpStatusCode.Forbidden, (await Submit()).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync("/v1/resume", null)).StatusCode);
             Assert.Null(submitted);
             api.SaveSettings(api.Settings with { Control = api.Settings.Control with { External = true } });
+            Assert.Equal(0, await Program.RunAsync(["resume"], directory.FullName, TextWriter.Null, TextWriter.Null));
             var result = await Submit();
             result.EnsureSuccessStatusCode();
             Assert.Equal("api", submitted!.Source);

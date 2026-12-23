@@ -15,19 +15,37 @@ public partial class MainWindow : Window
     private bool _uiReady;
     private readonly Queue<string> _pendingDeepLinks = new();
     private readonly bool _connectGame;
+    private readonly string? _replayState = null;
     private readonly string? _userDirectory;
     private Task _initialization = Task.CompletedTask;
+    private Task _gameInitialization = Task.CompletedTask;
+    private Task? _ocrInitialization;
+    private bool _liveCheck = false;
+    private bool Isolated => _replayState != null || _liveCheck;
+
+#if DEBUG
+    // 仅供离屏验收。必须在临时资料窗口加载前调用，没有命令行或消息桥入口。
+    internal void EnableLiveCheck()
+    {
+        if (_connectGame || _userDirectory == null || _replayState != null || IsLoaded)
+            throw new InvalidOperationException("需要未加载的独立无游戏窗口。");
+        _liveCheck = true;
+    }
+#endif
     private bool _hiddenByMinimize;
     private readonly Queue<long> _rendererReloads = new();
 
     public MainWindow() : this(true) { }
 
-    // 供无游戏启动验收工具使用，产品入口始终启用游戏服务。
-    public MainWindow(bool connectGame, string? userDirectory = null)
+    // 开发构建的离线快照仅在无游戏且显式传入隔离资料时生效。
+    public MainWindow(bool connectGame, string? userDirectory = null, string? replayState = null)
     {
         _connectGame = connectGame;
+#if DEBUG
+        if (!connectGame && userDirectory != null) _replayState = replayState;
+#endif
         _userDirectory = userDirectory;
-        _tracker = new(findWindow: _capture.Connection.FindGameWindow, getViewport: _capture.Connection.GetViewport);
+        _tracker = new(findWindow: FindTrackedWindow, getViewport: window => _capture.Connection.GetViewport(window));
         InitializeComponent();
         var directory = _userDirectory ?? AssistantProfile.Current.DirectoryPath;
         var settings = new HostSettingsStore(Path.Combine(directory, "settings.json")).LoadSettings();
@@ -93,13 +111,15 @@ public partial class MainWindow : Window
         var dataDirectory = Path.Combine(ASPAssistant.Core.PackageLayout.Root, "data");
         await HostApi.CheckStartupDataAsync(dataDirectory, App.StartupResult.IsPending
             || Environment.GetCommandLineArgs().Contains("--keep-identity"));
-        _api = await HostApi.CreateAsync(dataDirectory, userDirectory);
-        _ = _api.DownloadIncomeTableAsync();
+        _api = await HostApi.CreateAsync(dataDirectory, userDirectory, _replayState);
+        if (!Isolated) _ = _api.DownloadIncomeTableAsync();
         _api.DialogOwner = this;
         _api.UpdateReady += () => Dispatcher.BeginInvoke(LaunchPreparedUpdate);
         InitializeWindow();
+        var arguments = ASPAssistant.Core.Services.CrashGuard.GpuDisabled ? "--disable-gpu" : "";
+        if (Isolated) arguments += " --disable-background-networking --no-proxy-server --host-resolver-rules=\"MAP * ~NOTFOUND\"";
         var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(userDirectory, "WebView2"),
-            options: ASPAssistant.Core.Services.CrashGuard.GpuDisabled ? new CoreWebView2EnvironmentOptions("--disable-gpu") : null);
+            options: arguments.Length == 0 ? null : new CoreWebView2EnvironmentOptions(arguments));
         environment.BrowserProcessExited += (_, args) => ASPAssistant.Core.AppLogger.Info("WebView2",
             $"BrowserProcessExited: BrowserProcessExitKind={args.BrowserProcessExitKind}; BrowserProcessId={args.BrowserProcessId}");
         // 默认底色已在构造窗口时按启动设置应用。
@@ -123,7 +143,7 @@ public partial class MainWindow : Window
         // 缩放只走设置里的"界面大小"：关掉 Ctrl+滚轮 / Ctrl+加减号，否则页面放大而窗口不变，侧栏会挤坏
         web.Settings.IsZoomControlEnabled = false;
         Trace.WriteLine($"WebView2 runtime={environment.BrowserVersionString}; IsNonClientRegionSupportEnabled={web.Settings.IsNonClientRegionSupportEnabled}");
-        var dev = Environment.GetEnvironmentVariable("STRONGHOLD_UI_DEV") == "1";
+        var dev = !Isolated && Environment.GetEnvironmentVariable("STRONGHOLD_UI_DEV") == "1";
         var origin = dev ? "http://localhost:5178" : "https://app.local";
         if (!dev)
         {
@@ -158,16 +178,23 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(_api.ControlDirectory);
         web.SetVirtualHostNameToFolderMapping("control.local", _api.ControlDirectory, CoreWebView2HostResourceAccessKind.DenyCors);
         web.Navigate(dev ? origin + "/" : origin + "/index.html");
-        InitializeGameTracking();
-        if (_connectGame && !_closing) _tracker.Start();
-        await InitializeGameAsync();
-        if (!_closing) _api.ConfigureLocalApi();
-        if (_connectGame && !_closing)
+        if (_replayState != null || _closing) return;
+#if DEBUG
+        if (_liveCheck)
         {
-            // 初始化完成后再按已连接窗口定位，避免停留在启动尺寸与位置。
-            RefreshScale();
-            _scanner?.Start();
+            _api.EnableLiveCheck(SubscribeFixture);
+            return;
         }
+#endif
+        InitializeGameTracking();
+        if (_connectGame)
+        {
+            _api.EnableLive(StartScreenshots, StopScreenshotsAsync, SubscribeBattle);
+            _tracker.Start();
+        }
+        else _gameInitialization = InitializeGameAsync();
+        await _gameInitialization;
+        if (!_closing) _api.ConfigureLocalApi();
     }
 
     private async void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -187,6 +214,8 @@ public partial class MainWindow : Window
                 locked = true;
             }
             object? result;
+            if (Isolated && request.Method is ("setRunAsAdmin" or "setHotkey"))
+                throw new ArgumentException("离线预览中无法使用此功能。");
             bool followedBefore = _api.Settings.FollowGame;
             if (request.Method == "windowCommand")
             {
@@ -227,11 +256,17 @@ public partial class MainWindow : Window
             }
             else
             {
-                // 界面先于 OCR 加载；预热完成前点"重新识别"会等初始化结束
-                if (request.Method is "rescan" or "startRosterScan") await _initialization;
+                if (request.Method is "rescan" or "recognizeField" or "startRosterScan")
+                {
+                    var session = _api.ScreenshotSession;
+                    if (request.Method == "startRosterScan" && !Isolated)
+                        await PrepareRosterAsync();
+                    else if (_api.ScreenshotsAllowed) await _gameInitialization;
+                    if (_closing || _api.StoppingSource || session != _api.ScreenshotSession) throw new RecognitionException("对局来源已切换。");
+                }
                 result = await _api.InvokeAsync(request.Method, request.Params);
             }
-            if (request.Method is "saveSettings" or "importData") await RefreshSettingsAsync(followedBefore);
+            if (!Isolated && request.Method is ("saveSettings" or "importData")) await RefreshSettingsAsync(followedBefore);
             if (request.Method == "connection")
                 Trace.WriteLine($"connection()={JsonSerializer.Serialize(result, HostApi.JsonOptions)}");
             Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, result }, HostApi.JsonOptions));
@@ -251,6 +286,8 @@ public partial class MainWindow : Window
             var error = ex is RecognitionException or SklandException || ex is ArgumentException && ex.Message.EndsWith('。')
                 || ex is IOException && ex.Message.Any(c => c is >= '一' and <= '鿿')
                 ? ex.Message : "操作失败，请重试。反复出现时请在设置 → 关于中导出诊断包反馈。";
+            // 枚举模拟器走 MaaToolkit，可能在 OCR 初始化之前单独加载失败。
+            error = RecognitionRuntime.Describe(ex, RecognitionRuntime.NativeDirectory) ?? error;
             // 记下原因：之前只回给界面一句通用提示，诊断包里查不到是什么错
             Trace.WriteLine($"消息桥请求失败：{ex}");
             Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, error }, HostApi.JsonOptions));
@@ -266,6 +303,7 @@ public partial class MainWindow : Window
         {
             ShowUi();
             ReportStartupReady(windowCommand, App.StartupResult);
+            if (Isolated) return;
             await _requests.WaitAsync();
             try { await _api.RecoverUpdateOnStartupAsync(); }
             finally { _requests.Release(); }

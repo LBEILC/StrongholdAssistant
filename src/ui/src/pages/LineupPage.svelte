@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { matchLineups } from '../lib/matchLineups.svelte'
+  import MatchStarters from '../components/MatchStarters.svelte'
   import { fitPenalty } from '../lib/conditions'
   import { asset } from '../lib/assets'
   import { app, type LineupView, lineupEquipment, otherBonds } from '../lib/state.svelte'
@@ -50,20 +52,23 @@
   const a = $derived(app.active)
   const stages = $derived(t ? allStages(t) : [])
   const own = $derived(new Set(stages[app.stageIx]?.members.map((m) => m.name) ?? []))
-  const round = $derived(app.match.economy?.round ?? null)
+  const round = $derived(app.round)
   // 「还能抓」默认只露两行，多了点展开
   let allPicks = $state(false)
-  const picks = $derived(allPicks ? app.pickable : app.pickable.slice(0, 10))
+  const candidates = $derived(matchLineups.plan.ready ? matchLineups.plan.sortOps(app.pickable.filter(matchLineups.plan.available), a?.goals) : app.pickable)
+  const picks = $derived(allPicks ? candidates : candidates.slice(0, 10))
   const targetEqs = $derived(a ? lineupEquipment(a) : [])
   const others = $derived(a ? otherBonds(a.goals, a.members) : [])
 
-  // 我的阵容排序：置顶的最前（按置顶先后），工作台左栏目标阵容其次，再按本局适不适合用（含适用条件，SA-36）
+  // 本局适配优先。未识别或管理时保留原有排序。
   const pinRank = (l: Lineup) => {
     const i = app.settings.pinnedLineups.indexOf(l.id)
     return i < 0 ? 1e6 : i
   }
-  const sortedMine = (compact: boolean) =>
-    [...app.lineups].sort((a, b) => pinRank(a) - pinRank(b) || (compact ? +(app.session.targetLineupId === b.id) - +(app.session.targetLineupId === a.id) : 0) || fitPenalty(a) - fitPenalty(b))
+  const sortedMine = (compact: boolean) => {
+    if (matchLineups.plan.ready && !managing) return matchLineups.ranked.map((row) => row.l)
+    return [...app.lineups].sort((a, b) => pinRank(a) - pinRank(b) || (compact ? +(app.session.targetLineupId === b.id) - +(app.session.targetLineupId === a.id) : 0) || fitPenalty(a) - fitPenalty(b))
+  }
 
   // 名单里（含回合阶段、「一组」）已出商店卡池的干员
   const RETIRED = '已出商店卡池'
@@ -100,8 +105,9 @@
 
 <!-- 目标：目标盟约进度、想抓的干员、还能抓的干员 -->
 {#snippet targetView()}
+  <MatchStarters />
   {#if t}
-    <section>
+    <section id="current-target" tabindex="-1" aria-label={t.name}>
       <SectionHeader title={t.name} en="CURRENT TARGET">
         {#snippet icon()}
           <Icon name="focus" size={18} />
@@ -211,8 +217,8 @@
             <p class="none">没有了。</p>
           {/each}
         </div>
-        {#if app.pickable.length > 10}
-          <button class="more" onclick={() => (allPicks = !allPicks)}>{allPicks ? '收起' : `展开全部 ${app.pickable.length} 名`}</button>
+        {#if candidates.length > 10}
+          <button class="more" onclick={() => (allPicks = !allPicks)}>{allPicks ? '收起' : `展开全部 ${candidates.length} 名`}</button>
         {/if}
       {/if}
     </section>
@@ -231,6 +237,7 @@
 
 <!-- 我的阵容；compact：工作台左边的常驻列表，卡片只留标题和盟约 -->
 {#snippet mineView(compact: boolean)}
+  {#if !compact && !managing}<MatchStarters />{/if}
   <section>
     <SectionHeader title="我的阵容" tag="{app.lineups.length} 套" en="SAVED LINEUPS">
       {#snippet icon()}
@@ -261,7 +268,7 @@
           <button class="mbtn danger" class:armed={confirmDel} disabled={!sel.size} onclick={del}><Icon name="trash" size={14} />{confirmDel ? `再点一次删除 ${sel.size} 套` : '删除'}</button>
         </div>
       </div>
-    {:else if !compact}<p class="hint">点「导入」可以粘贴分享码、森空岛攻略链接，或者从森空岛历史战绩里挑一局。右键阵容卡也能编辑、复制分享码、设为目标、置顶、删除；点「管理」可以批量删除、置顶。置顶的排在最前，其余的目标盟约本局阵容不完整、名单里被禁的多的排在后面。</p>{/if}
+    {:else if !compact}<p class="hint">点「导入」可以粘贴分享码、森空岛攻略链接，或者从森空岛历史战绩里挑一局。右键阵容卡也能编辑、复制分享码、设为目标、置顶、删除；点「管理」可以批量删除、置顶。已识别时优先显示适配阵容，同等条件按置顶顺序。管理时保留置顶顺序。</p>{/if}
     {#if !app.lineups.length}
       <div class="empty">
         <p>还没有阵容。</p>
@@ -278,12 +285,12 @@
         {@const pinned = app.pinned.has(l.id)}
         {@const ret = retiredIn(l)}
         <LineupCard lineup={l} target={isT} headOnly={compact} ontitle={() => app.edit(l)} selected={sel.has(l.id)} onselect={managing ? () => toggle(l.id) : undefined}>
-          {#snippet sub()}{#if ret.length}<span class="ret" title="已出商店卡池：{ret.join('、')}">{ret.length} 名已出池</span>{/if}{#if l.note}<span class="note">{l.note}</span>{/if}{/snippet}
+          {#snippet sub()}{#if matchLineups.plan.ready && !managing}<span class="note">{matchLineups.reasons.get(l.id)}</span>{/if}{#if ret.length}<span class="ret" title="已出商店卡池：{ret.join('、')}">{ret.length} 名已出池</span>{/if}{#if l.note}<span class="note">{l.note}</span>{/if}{/snippet}
           {#snippet actions()}
             {#if managing}
               {#if pinned}<span class="pin on static" title="已置顶"><Icon name="pinFill" size={14} /></span>{/if}
             {:else}
-              <button class="act quiet pin" class:on={pinned} onclick={() => app.setPinned([l.id], !pinned)} title={pinned ? '取消置顶' : '置顶：排在我的阵容最前'}><Icon name={pinned ? 'pinFill' : 'pin'} size={14} /></button>
+              <button class="act quiet pin" class:on={pinned} onclick={() => app.setPinned([l.id], !pinned)} title={pinned ? '取消置顶' : '置顶：本局适配相同时优先'}><Icon name={pinned ? 'pinFill' : 'pin'} size={14} /></button>
               {#if !compact}<button class="act quiet" onclick={() => app.edit(l)}><span class="ei"><Icon name="pencil" size={13} /></span>编辑</button>{/if}
               {#if !isT}<button class="act" onclick={() => app.setTarget(l.id)}>设为目标</button>{/if}
             {/if}
@@ -337,6 +344,7 @@
   .mylist {
     min-height: 0;
     overflow-y: auto;
+    container-type: inline-size;
     padding: 10px;
     border-right: 1px solid var(--line);
   }
@@ -394,6 +402,22 @@
   }
   .hacts {
     display: flex;
+  }
+  #current-target :global(.sh h2) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  @container (max-width: 360px) {
+    .hacts .ghost {
+      padding-inline: 4px;
+    }
+    .hacts .ghost :global(.ri) {
+      display: none;
+    }
+    .empty .row button {
+      padding-inline: 8px;
+      font-size: var(--fs-base);
+    }
   }
   .ghost {
     display: flex;
@@ -633,12 +657,14 @@
   }
   .empty .row {
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
     gap: 8px;
   }
   .primary,
   .secondary {
     display: inline-flex;
+    white-space: nowrap;
     align-items: center;
     justify-content: center;
     gap: 5px;

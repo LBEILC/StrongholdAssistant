@@ -12,7 +12,8 @@
   // 站位推荐靠这份名单筛怪组，所以让玩家补：候选先给本回合怪组表里的敌人（按还对得上的怪组排），再能搜全部敌人
   const sl = { duration: 200, easing: cubicOut }
   const m = $derived(app.match)
-  const round = $derived(m.economy?.round ?? null)
+  const round = $derived(app.round ?? (app.screenshot ? null : m.roundEnemies?.round ?? null))
+  const canEdit = $derived(app.liveReady ? app.round !== null : app.canRecognize && !!m.economy)
   // 只认和当前回合对得上的那份；读到的是上一回合的就当这回合还没看
   const cur = $derived(m.roundEnemies && m.roundEnemies.round === round ? m.roundEnemies : null)
   const list = $derived(cur?.enemies ?? [])
@@ -27,7 +28,12 @@
   $effect(() => {
     const r = round
     options = null
-    if (r !== null) api.roundEnemyOptions().then((o) => r === round && (options = o))
+    if (r === null || !canEdit) return
+    let current = true
+    api.roundEnemyOptions().then((o) => {
+      if (current && o?.round === r) options = o
+    })
+    return () => { current = false }
   })
   const groups = $derived(options?.groups ?? [])
   const inGroups = $derived(new Set(groups.flatMap((g) => g.enemies.map((e) => e.name))))
@@ -103,10 +109,12 @@
 {#if round !== null && (cur || editing)}
   <div class="rnd" class:editing>
     <div class="head">
-      <span class="vlabel">第 {round} 回合敌人<small>{list.length} 种{#if nManual} · 读到 {nRead} · 补上 {nManual}{:else if list.length} · 游戏里敌人列表读到的{/if}</small></span>
-      <button class="edit" class:on={editing} onclick={() => (editing ? done() : (editing = true))} title="游戏里列表没读全（要往下滚、悬赏怪把别的挤下去）时，在这里补上或去掉">
-        <Icon name={editing ? 'check' : 'add'} size={13} />{editing ? '完成' : '补选'}
-      </button>
+      <span class="vlabel">第 {round} 回合敌人<small>{list.length} 种{#if nManual} · 读到 {nRead} · 补上 {nManual}{:else if list.length && app.screenshot && !app.preview} · 游戏里敌人列表读到的{/if}</small></span>
+      {#if canEdit}
+        <button class="edit" class:on={editing} onclick={() => (editing ? done() : (editing = true))} title="补上或去掉本回合的敌人，帮助判断出怪路线">
+          <Icon name={editing ? 'check' : 'add'} size={13} />{editing ? '完成' : '补选'}
+        </button>
+      {/if}
     </div>
     {#if list.length}
       <div class="vgrid">
@@ -133,7 +141,7 @@
         {/each}
       </div>
     {:else}
-      <p class="empty">还没有敌人，从下面点选这回合会出的</p>
+      <p class="empty">{editing ? '从下面点选这回合会出的敌人' : '暂无本回合敌人'}</p>
     {/if}
 
     <!-- 名单和怪组表对一下：站位推荐按对得上的怪组算 -->
@@ -204,7 +212,12 @@
       </div>
     {/if}
   </div>
-{:else if round !== null}
+{:else if round !== null && app.liveReady && canEdit}
+  <div class="rhint">
+    <Icon name="add" size={14} />
+    <span>第 {round} 回合暂无敌人名单，可<button class="link" onclick={() => (editing = true)}>手动补选</button></span>
+  </div>
+{:else if round !== null && app.screenshot && !app.preview}
   <!-- 这回合还没读到：提醒玩家在游戏里点一下（用户 2026-11-15：每回合提醒点「看怪物」） -->
   <div class="rhint">
     <Icon name="search" size={14} />

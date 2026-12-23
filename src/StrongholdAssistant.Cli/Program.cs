@@ -73,7 +73,7 @@ internal static class Program
                 if (job.ValueKind == JsonValueKind.Object && job.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.String &&
                     job.TryGetProperty("steps", out _))
                 {
-                    if (state.GetString() is "failed" or "stopped")
+                    if (command.Path != "stop" && state.GetString() is ("failed" or "stopped"))
                     {
                         await error.WriteLineAsync(json);
                         return 1;

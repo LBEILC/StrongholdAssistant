@@ -76,7 +76,10 @@ public sealed partial class HostApi
             throw new InvalidDataException($"安装文件不完整（缺 data\\{missing}）。如果刚更新或刚解压，等几秒再打开；还不行请重新下载安装包。");
     }
 
-    public static async Task<HostApi> CreateAsync(string dataDirectory, string userDirectory)
+    public static Task<HostApi> CreateAsync(string dataDirectory, string userDirectory) =>
+        CreateAsync(dataDirectory, userDirectory, null);
+
+    internal static async Task<HostApi> CreateAsync(string dataDirectory, string userDirectory, string? replayState)
     {
         var store = new JsonDataStore(dataDirectory);
         var operators = await store.LoadOperatorsAsync();
@@ -103,6 +106,7 @@ public sealed partial class HostApi
             covenants = covenants.Select(c => new
             {
                 id = ids[c.Name], name = c.Name, kind = c.BondType == "SEASON" ? "core" : "extra",
+                hasLayers = c.HasLayers,
                 thresholds = LineupPlanner.HasSecondLevel(c) && !LineupPlanner.IsSecondLevelManual(c)
                     ? new[] { LineupPlanner.CreateGoal(c, 1).Count, LineupPlanner.CreateGoal(c, 2).Count }
                     : new[] { LineupPlanner.CreateGoal(c, 1).Count },
@@ -144,6 +148,8 @@ public sealed partial class HostApi
         api._gameDataVersion = store.StrategySeason?.Replace('/', '@');
         api._openingStrategies = strategies;
         api._adaptModel = new(() => LoadAdaptModel(dataDirectory));
+        api._liveTactics = new(() => JsonSerializer.Deserialize<AdaptChoice[]>(
+            File.ReadAllText(Path.Combine(dataDirectory, "adapt_tactics.json")), JsonOptions)!);
         api._shopPolicy = new(() => new ShopPolicy(Path.Combine(dataDirectory, "models", "garrison-sp3"), api.Catalog, strategies));
         api._strategyModel = new(() => LoadStrategyModel(Path.Combine(dataDirectory, "decision", "strategy.json")));
         api._multiStrategyModel = new(() => LoadStrategyModel(Path.Combine(dataDirectory, "decision", "strategy-multi.json")));
@@ -153,6 +159,7 @@ public sealed partial class HostApi
         api._modes = extra["modes"]!.Deserialize<GameModeInfo[]>(JsonOptions)!;
         api.SettingsStore = new HostSettingsStore(Path.Combine(userDirectory, "settings.json"));
         api.Settings = api.SettingsStore.LoadSettings();
+        if (replayState != null) api.Settings = OfflineSettings(api.Settings);
         api.InitializeCollections(dataDirectory);
         api._boardRouteStore = boardRoutes;
         api.Changed += (name, _) => { if (name is "field" or "match") api.PublishBoardView(); };
@@ -161,6 +168,7 @@ public sealed partial class HostApi
         api.StartupWorkbench = api.SettingsStore.StartInWorkbench();
         await api.RefreshTrackingAsync();
         await api.InitializePlacementAsync(dataDirectory);
+        if (replayState != null) api.EnablePreview(publish => publish(api.ReadReplay(replayState)), _ => { });
         return api;
     }
 
@@ -199,6 +207,13 @@ public sealed partial class HostApi
 
     private MatchInfo RecomputeBans()
     {
+        if (ProjectingFrames)
+        {
+            Match = Match with { Source = "manual", BannedOperators = LiveMatchSource ? LiveBans(Match.Replay)
+                : _manualBans.Where(p => p.Value).Select(p => p.Key).ToArray() };
+            RecomputeTracking();
+            return Match;
+        }
         var incomplete = Match.Covenants.Where(c => c.Incomplete).Select(c => CovenantName(c.Id)).ToHashSet();
         var core = _covenants.Where(c => c.BondType == "SEASON" && incomplete.Contains(c.Name)).Select(c => c.Name).ToHashSet();
         var extra = incomplete.Except(core).ToHashSet();
@@ -418,29 +433,38 @@ public sealed partial class HostApi
         return Task.CompletedTask;
     }
 
-    public Task<MatchInfo> ResetMatchAsync() => ResetMatchAsync(false);
+    public Task<MatchInfo> ResetMatchAsync()
+    {
+        if (!ProjectingFrames) return ResetMatchAsync(false);
+        _sources!.Clear();
+        return Task.FromResult(Match);
+    }
+
+    private void ClearMatchData()
+    {
+        ResetMatchReading();
+        ResetField();
+        lock (_historyGate)
+        {
+            _collections?.End(_activeRecord);
+            _activeRecord = _confirmedOpeningRecord = null;
+            ClearEconomy();
+        }
+        ClearRecordedBans();
+        ResetStrategyAdvice();
+    }
 
     private async Task<MatchInfo> ResetMatchAsync(bool solo)
     {
         await _scanGate.WaitAsync();
         try
         {
-            ResetMatchReading();
-            ResetField();
-            lock (_historyGate)
-            {
-                _collections?.End(_activeRecord);
-                _activeRecord = null;
-                ClearEconomy();
-            }
-            _manualBans.Clear();
-            _avatarBans.Clear();
-            _banGroups.Clear();
+            ClearMatchData();
             Match = new("none", null, _covenants.Select(c => new CovenantState(_ids[c.Name], false) { SelectionSource = null }).ToArray(), [], null, [])
                 { Solo = solo, AwaitingDetail = solo };
-            ResetStrategyAdvice();
             RecomputeTracking();
             Changed?.Invoke("match", Match);
+            SetScreenshotStatus("waiting");
             return Match;
         }
         finally { _scanGate.Release(); }
@@ -470,6 +494,20 @@ public sealed partial class HostApi
 
     public async Task<object?> InvokeAsync(string method, JsonElement[] args)
     {
+        if (LiveCheck && method == "emulatorInstances") return Array.Empty<EmulatorInstance>();
+        if (LiveCheck && method == "listProfiles") return Array.Empty<string>();
+        if (LiveCheck && method is ("openDataFolder" or "exportData" or "exportDiagnostics" or "pickBackup"
+            or "exportCollection" or "copyText"))
+            throw new ArgumentException("离线预览中无法使用此功能。");
+        if (Isolated && method is ("runActions" or "runPlacement" or "startRosterScan" or "recognizeField"
+            or "rescan" or "emulatorInstances" or "launchProfile" or "importData" or "plazaLogin" or "sklandLogin"
+            or "sklandGuide" or "sklandGuides" or "sklandHistory" or "saveSklandRecords" or "deleteRecord" or "checkUpdate"
+            or "plazaLogout" or "sklandLogout" or "createProfile"
+            or "validateGithubToken" or "downloadUpdate" or "applyUpdate" or "openUrl"))
+            throw new ArgumentException("离线预览中无法使用此功能。");
+        if (!ScreenshotsAllowed && method is ("rescan" or "recognizeField" or "runActions" or "runPlacement" or "confirmStep"
+            or "setFieldOperator" or "confirmField"))
+            throw new ArgumentException(ScreenshotRequired);
         if (RecognitionError is { } error && method is ("rescan" or "startRosterScan" or "recognizeField" or "runActions" or "runPlacement"))
             throw new RecognitionException(error);
         T Read<T>(int index) => args[index].Deserialize<T>(JsonOptions)!;
@@ -486,12 +524,12 @@ public sealed partial class HostApi
             case "plazaLogin": return await PlazaLoginAsync();
             case "sklandGuide": return await SklandGuideAsync(args[0].GetString()!);
             case "sklandGuides": return await SklandGuidesAsync(Read<SklandGuideQuery>(0));
-            case "sklandAccount": return ReadSklandAccount();
+            case "sklandAccount": return !Isolated ? ReadSklandAccount() : null;
             case "sklandLogin": return await SklandLoginAsync();
             case "sklandLogout": await SklandLogoutAsync(); return null;
             case "sklandHistory": return await SklandHistoryAsync(args.Length > 0 && args[0].ValueKind == JsonValueKind.Object
                 && args[0].TryGetProperty("silent", out var silent) && silent.GetBoolean());
-            case "plazaToken": return new PlazaTokenStore(DataDirectory).Read();
+            case "plazaToken": return !Isolated ? new PlazaTokenStore(DataDirectory).Read() : null;
             case "plazaLogout": await PlazaLogoutAsync(); return null;
             case "roster": return ReadRoster();
             case "startRosterScan": await StartRosterScanAsync(); return null;
@@ -502,6 +540,8 @@ public sealed partial class HostApi
             case "listFonts": return ListFonts();
             case "saveSettings": SaveSettings(Read<SettingsDto>(0)); return null;
             case "appInfo": return AppInfo();
+            case "matchSource" when _sources != null && args.Length == 0: return _sources.State;
+            case "selectMatchSource" when _sources != null && args.Length == 1: return await _sources.SelectAsync(Read<string>(0));
             case "openDataFolder": OpenDataFolder(); return null;
             case "exportData": return await ExportDataAsync();
             case "exportDiagnostics": return await ExportDiagnosticsAsync();

@@ -21,6 +21,7 @@ public sealed partial class HostApi
     private EnemyResult? _scanEnemy;
     private string? _scanFailure;
     private bool _scanOpening;
+    private bool _pendingOpening;
     private DiagnosticOcrEngine? _scanOcr;
     private double? _scanScale;
     private string _scanStep = "截取游戏画面";
@@ -58,13 +59,15 @@ public sealed partial class HostApi
 
     public void UpdateConnection(Connection connection)
     {
-        if (connection.State != "connected") StopControl("lost");
+        if (connection.State != "connected" || Connection.State == "connected" && Connection.Resolution != connection.Resolution) StopControl("lost");
         connection = connection with
         {
             Theme = connection.State == "connected" ? _detectedTheme : null,
             Capture = connection is { State: "connected", Source: "pc" } ? connection.Capture : null
         };
         if (Connection == connection) return;
+        if (Connection.State == "connected" && connection.State != "connected") SetScreenshotStatus("disconnected");
+        if (Connection.State != "connected" && connection.State == "connected") SetScreenshotStatus("waiting");
         Connection = connection;
         if (connection.State != "connected")
         {
@@ -86,6 +89,8 @@ public sealed partial class HostApi
 
     public async Task<MatchInfo> RecordInformationAsync(bool opening = false)
     {
+        if (!ScreenshotsAllowed) throw new RecognitionException(ScreenshotRequired);
+        var session = ScreenshotSession;
         if (!_scanGate.Wait(0)) throw new RecognitionException("正在识别，请稍候。");
         try
         {
@@ -97,18 +102,22 @@ public sealed partial class HostApi
             _scanOcr?.Clear();
             ScanStep("截取游戏画面");
             var (next, avatars) = await ReadInformation();
+            if (session != ScreenshotSession) return Match;
+            // 手动补读开局时，上局可能只读到详情或第 1 回合。同一开局重复识别要保留手动禁用。
             int added = ApplyRecognizedMatch(next, avatars, _scanAvatars,
-                opening || (_scanOpening && _observedRound > 1));
+                opening || _pendingOpening || (_scanOpening && (!_openingObserved || _observedRound is not null)));
             CollectOpening(_scanShot, "ban");
             _openingObserved |= _scanOpening;
             Changed?.Invoke("match", Match);
             Changed?.Invoke("scan", new ScanStatus(false, added > 0
                 ? $"新识别到 {added} 名禁用干员，共 {Match.BannedOperators.Length} 名。"
                 : $"没有新识别到禁用干员，共 {Match.BannedOperators.Length} 名。", true));
+            SetScreenshotStatus("ready");
             return Match;
         }
         catch (Exception ex)
         {
+            if (session != ScreenshotSession) return Match;
             var message = ReportRecognitionFailure(_scanShot, ex.Message, _scanScale,
                 ["失败步骤: " + _scanStep, .. _scanOcr?.Steps ?? []]);
             Changed?.Invoke("scan", new ScanStatus(false, message, false));
@@ -176,7 +185,9 @@ public sealed partial class HostApi
     internal int ApplyRecognizedMatch(MatchInfo next, IEnumerable<string> avatars, BanAvatarResult? grid = null, bool opening = false)
     {
         // 未读到的区域不参与换局比较；敌人类型按集合比较，忽略 OCR 顺序。
-        bool enemyChanged = (next.BossId is not null && next.BossId != Match.BossId)
+        // 已经建局后第一次补到首领，不应再开一局并丢掉刚刚手动修正的禁用。
+        bool enemyChanged = (next.BossId is not null && next.BossId != Match.BossId
+                && (Match.BossId is not null || _activeRecord is null))
             || (next.EnemyTypes.Length > 0 && Match.EnemyTypes.Length > 0
                 && !next.EnemyTypes.ToHashSet().SetEquals(Match.EnemyTypes));
         var currentCovenants = Match.Covenants.ToDictionary(c => c.Id);
@@ -189,9 +200,7 @@ public sealed partial class HostApi
         {
             lock (_fieldGate) ResetShopHistory();
             lock (_historyGate) CompleteHistory();
-            _avatarBans.Clear();
-            _manualBans.Clear();
-            _banGroups.Clear();
+            ClearRecordedBans();
         }
         if (grid is null) _avatarBans.UnionWith(avatars);
         else MergeBanGroups(grid);
@@ -220,6 +229,13 @@ public sealed partial class HostApi
         return Match.BannedOperators.Except(previous).Count();
     }
 
+    private void ClearRecordedBans()
+    {
+        _avatarBans.Clear();
+        _manualBans.Clear();
+        _banGroups.Clear();
+    }
+
     public async Task WaitForRecordingAsync()
     {
         await _scanGate.WaitAsync();
@@ -228,17 +244,23 @@ public sealed partial class HostApi
 
     public async Task HandleOpeningAsync(bool solo)
     {
+        if (!ScreenshotsAllowed) return;
+        var session = ScreenshotSession;
         if (solo)
         {
             lock (_historyGate) CompleteHistory();
             await ResetMatchAsync(true);
+            if (session != ScreenshotSession) return;
             var mode = await ReadOpeningMode();
+            if (session != ScreenshotSession) return;
             Match = Match with { Mode = mode };
             ScheduleStrategyAdvice();
             Changed?.Invoke("match", Match);
             return;
         }
         ResetStrategyAdvice();
+        // 自动识别失败时保留旧结果，但下次成功补读（可能已进入详情）仍应从新局开始。
+        _pendingOpening = true;
         Match = Match with { Solo = false, AwaitingDetail = false, Mode = null };
         Changed?.Invoke("match", Match);
         await RecordInformationAsync(opening: true);
@@ -246,7 +268,7 @@ public sealed partial class HostApi
 
     public Task HandleDetailAsync()
     {
-        if (!Match.AwaitingDetail) return Task.CompletedTask;
+        if (!ScreenshotsAllowed || !Match.AwaitingDetail) return Task.CompletedTask;
         Match = Match with { AwaitingDetail = false };
         Changed?.Invoke("match", Match);
         return RecordInformationAsync(false);

@@ -12,17 +12,19 @@ public sealed class SklandException(string message) : ArgumentException(message)
 // 与界面 types.ts 一致；解析只处理响应正文，不接触登录凭据。
 public sealed record SklandOperator(string Id, bool Elite,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Skill = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Module = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Module = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string?[]? Equipment = null);
 public sealed record SklandStage(string Type, int StartRound, int EndRound,
     SklandOperator[] Operators, string[] Equipment, string[] Covenants, string Notes);
 public sealed record SklandGuide(string Url, string Title, string Author, string[] Strategies,
     string VersionId, SklandStage[] Stages);
-public sealed record SklandCovenant(string Id, int Layer);
+public sealed record SklandCovenant(string Id, int? Layer);
 public sealed record SklandAccount(string Nickname);
-public sealed record SklandBoss(string Id, bool Killed);
+public sealed record SklandBoss(string Id, bool? Killed, bool? Hidden = null);
 public sealed record SklandRecord(string Id, string? StrategyId, SklandOperator[] Operators,
-    string[] Equipment, bool Success, string Time, string StartTime, int CoinSpent, int Kills,
-    SklandCovenant[] Covenants, SklandBoss[] Bosses, string Mode, string Difficulty, int PassRound, string VersionId);
+    string[] Equipment, bool? Success, string? Time, string? StartTime, int? CoinSpent, int? Kills,
+    SklandCovenant[] Covenants, SklandBoss[] Bosses, string Mode, string Difficulty, int? PassRound, string VersionId,
+    bool BossesRecorded = false);
 
 public static partial class SklandParser
 {
@@ -124,30 +126,51 @@ public static partial class SklandParser
         var data = document.RootElement.GetProperty("data");
         return data.GetProperty("records").EnumerateArray().Select(record =>
         {
-            var squad = Elements(record, "chessSquad").ToArray();
-            var strategy = Text(record, "bandId");
-            return new SklandRecord(Text(record, "id"), strategy.Length == 0 ? null : strategy,
-                squad.Select(o => new SklandOperator(OperatorId(Text(o, "charId")),
-                    Text(o, "chessId") == Text(o.GetProperty("chessInfo"), "goldenChessId"),
-                    Option(o, "skillId"), Option(o, "moduleId"))).ToArray(),
-                squad.SelectMany(o => Elements(o, "equips"))
-                    .Select(e => Text(e, "equipId")).ToArray(),
-                record.GetProperty("completeState").GetInt32() == 1,
+            var squad = Elements(record, "chessSquad").Select(o => new SklandOperator(
+                OperatorId(Text(o, "charId")),
+                Option(o, "chessId") is { } chess && chess == Option(Optional(o, "chessInfo"), "goldenChessId"),
+                Option(o, "skillId"), Option(o, "moduleId"),
+                Optional(o, "equips") is { ValueKind: JsonValueKind.Array } slots
+                    ? slots.EnumerateArray().Select(e => Option(e, "equipId")).ToArray() : null)).ToArray();
+            return new SklandRecord(Text(record, "id"), Option(record, "bandId"), squad,
+                squad.SelectMany(o => o.Equipment ?? []).OfType<string>().ToArray(),
+                OptionalInt(record, "completeState") switch { 1 => true, 0 => false, _ => null },
                 Timestamp(record, "gameEndTs"), Timestamp(record, "gameStartTs"),
-                record.GetProperty("coinCost").GetInt32(), record.GetProperty("killCnt").GetInt32(),
+                OptionalInt(record, "coinCost"), OptionalInt(record, "killCnt"),
                 Elements(record, "bondInfo").Select(b =>
-                    new SklandCovenant(BondId(Text(b, "bondId")), b.GetProperty("layer").GetInt32())).ToArray(),
-                Elements(record, "acBossInfo").Select(b =>
-                    new SklandBoss(BossIds.GetValueOrDefault(Text(b, "bossId"), Text(b, "bossId")),
-                        b.GetProperty("isKilled").GetBoolean())).ToArray(),
-                Text(record, "modeType"), Text(record, "modeDifficulty"), record.GetProperty("passRound").GetInt32(),
-                Text(record, "versionId"));
-        }).OrderByDescending(r => r.Time, StringComparer.Ordinal).ToArray();
+                    new SklandCovenant(BondId(Text(b, "bondId")), OptionalInt(b, "layer"))).ToArray(),
+                Elements(record, "acBossInfo").Select(ParseBoss).ToArray(),
+                Text(record, "modeType"), Option(record, "modeDifficulty") ?? "", OptionalInt(record, "passRound"),
+                Option(record, "versionId") ?? "", Optional(record, "acBossInfo").ValueKind == JsonValueKind.Array);
+        }).OrderByDescending(r => r.Time ?? r.StartTime, StringComparer.Ordinal).ToArray();
     }
 
-    private static string Timestamp(JsonElement record, string name) => DateTimeOffset
-        .FromUnixTimeSeconds(long.Parse(Text(record, name), CultureInfo.InvariantCulture))
-        .UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+    private static int? OptionalInt(JsonElement value, string name) =>
+        Optional(value, name) is { ValueKind: JsonValueKind.Number } n ? n.GetInt32() : null;
+
+    // 原始字段是 Unix 秒；缺失或超范围的时间不参与时长计算。
+    private static string? Timestamp(JsonElement record, string name) =>
+        long.TryParse(Optional(record, name).ToString(), CultureInfo.InvariantCulture, out var seconds)
+            && seconds is >= 0 and <= 253402300799
+            ? DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime.ToString("O", CultureInfo.InvariantCulture)
+            : null;
+
+    private static bool? Flag(JsonElement value, string name) => Optional(value, name).ValueKind switch
+    {
+        JsonValueKind.True => true, JsonValueKind.False => false, _ => null
+    };
+
+    private static SklandBoss ParseBoss(JsonElement boss)
+    {
+        var id = Text(boss, "bossId");
+        // 先认出隐秘核心，再归并图鉴编号。旧战绩只有归并后的编号，不能据此推断普通或隐秘。
+        bool? hidden = id switch
+        {
+            "boss_8" or "boss_9" or "boss_10" or "boss_14" or "boss_15" or "boss_16" => true,
+            _ => Flag(boss, "isHidden") ?? (BossIds.ContainsKey(id) || id == "boss_5" ? false : null)
+        };
+        return new(BossIds.GetValueOrDefault(id, id), Flag(boss, "isKilled"), hidden);
+    }
     private static string BondId(string id) => id.EndsWith("Ship", StringComparison.Ordinal) ? id[..^4] : id;
 
     // char_patch_table.json 中阿米娅的两个升变形态共用本地目录条目。

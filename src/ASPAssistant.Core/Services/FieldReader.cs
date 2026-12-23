@@ -14,6 +14,13 @@ public sealed record FieldOverlayGeometry(BoardProjection Projection,
 /// <summary>按格读取角标与身体证据；低矮干员通过既有小人模板补证占用。</summary>
 public sealed partial class FieldReader : IDisposable
 {
+    // 标定坐标统一为 1920×1080；拖动中镜头切换时也使用这套整备区坐标。
+    internal static (double X, double Y) BenchBadge(int col, bool expanded, string? playerSide)
+    {
+        if (!expanded) return (170 + (col - 1) * 149.5, 798);
+        int offset = playerSide switch { "left" => 59, "right" => 11, _ => 0 };
+        return (254 + (col - 1) * 121.2 + offset, 609);
+    }
     // 阶数角标随界面缩放，37 像素位于原有两档中间；细边的 I 阶在此尺寸无法跨档匹配。
     private static readonly int[] BadgeSizes = [34, 37, 40, 44];
     private readonly IOcrEngine _ocr;
@@ -44,6 +51,7 @@ public sealed partial class FieldReader : IDisposable
             _operatorTiers = catalog.RootElement.GetProperty("operators").EnumerateArray()
                 .Select(o => (o.GetProperty("name").GetString()!, o.GetProperty("tier").GetInt32())).ToArray();
         _equipment = new(directory, ocr);
+        _itemTemplates = new(() => LoadItemTemplates(_equipment.Catalog));
         _ocr = ocr; _names = names.OrderByDescending(n => n.Length).ToArray();
         _board = new(directory);
         using var maps = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "garrison_maps.json")));
@@ -72,6 +80,7 @@ public sealed partial class FieldReader : IDisposable
                 using var scaled = new Bitmap(size, size);
                 using (var g = Graphics.FromImage(scaled)) { g.Clear(Color.Black); g.DrawImage(image, new Rectangle(0, 0, size, size), new Rectangle(0, 0, image.Width, image.Height), GraphicsUnit.Pixel); }
                 var px = new Pixels(scaled);
+                AddItemBadge(px, size, tier);
                 var values = Sample(px, 0, 0, size);
                 Normalize(values);
                 var fine = Sample(px, 0, 0, size, 20); Normalize(fine);
@@ -86,6 +95,9 @@ public sealed partial class FieldReader : IDisposable
     public void Dispose()
     {
         if (_occupancyModel.IsValueCreated) _occupancyModel.Value.Dispose();
+        foreach (var badge in _itemBadges) badge.Glyph.Dispose();
+        if (_itemTemplates.IsValueCreated)
+            foreach (var t in _itemTemplates.Value) { t.Color.Dispose(); t.Mask.Dispose(); }
         _summonMatcher?.Dispose();
         _summonOperatorMatcher?.Dispose();
     }
@@ -131,7 +143,7 @@ public sealed partial class FieldReader : IDisposable
     }
 
     public async Task<FieldObservation> ReadAsync(byte[] frame, DateTimeOffset at, EconomyReading? economy,
-        bool mainScreen, bool shopVisible, IReadOnlyList<ShopItem> shop, RectangleF? cursorRegion = null, bool readShop = true)
+        bool mainScreen, bool shopVisible, IReadOnlyList<ShopItem> shop, RectangleF? cursorRegion = null, bool readShop = true, bool readBenchItems = true)
     {
         using var timing = FieldRecognitionTiming.Measure("reader");
         OverlayGeometry = null;
@@ -168,7 +180,7 @@ public sealed partial class FieldReader : IDisposable
         // 选中干员或装备时就绪按钮仍可见，出售、销毁和范围预览会遮住棋盘中间的格子。
         if (panel || !mainScreen)
             return new(at, true, null, economy.Round, new Dictionary<FieldCell, int>(), Money: economy.Money, DragOperator: dragging ? drag : null, MainScreen: false)
-                { PanelOperator = drag, Equipment = equipment };
+                { BossRound = BossRound, PanelOperator = drag, Equipment = equipment };
         // 棋盘按短边等比、居中显示；只转换棋盘，详情和商店控件仍在原画面读取。
         var (boardFrame, viewport) = NormalizeBoardViewport(frame, bitmap.Width, bitmap.Height);
         using var boardStream = ReferenceEquals(boardFrame, frame) ? null : new MemoryStream(boardFrame);
@@ -202,7 +214,7 @@ public sealed partial class FieldReader : IDisposable
         if (viewport.Width != 1 || viewport.Height != 1)
             hidden = hidden.Select(r => new RectangleF((r.X - viewport.X) / viewport.Width,
                 (r.Y - viewport.Y) / viewport.Height, r.Width / viewport.Width, r.Height / viewport.Height)).ToList();
-        var cells = ReadCells(boardBitmap, board, shopVisible, hidden, cameraOnly);
+        var cells = ReadCells(boardBitmap, board, shopVisible, hidden, cameraOnly, readBenchItems);
         if ((viewport.Width != 1 || viewport.Height != 1) && OverlayGeometry is { } overlay)
             OverlayGeometry = RestoreBoardViewport(overlay, viewport);
         Dictionary<int, string>? cards = null;
@@ -217,7 +229,7 @@ public sealed partial class FieldReader : IDisposable
         else if (readShop) _shopCards.Clear();
         return new(at, true, _lastMap, economy.Round, cells,
             cards, economy.Money) { PanelOperator = drag, Equipment = equipment,
-                Sprites = ReadSprites(boardFrame, cells), Geometry = _frameGeometry, Summons = Summons };
+                BossRound = BossRound, Sprites = ReadSprites(boardFrame, cells), Geometry = _frameGeometry, Summons = Summons, BenchItems = _benchItems };
     }
 
     private static bool HasDetailPanel(Bitmap bitmap, double scale)
@@ -280,10 +292,10 @@ public sealed partial class FieldReader : IDisposable
     }
 
     public Dictionary<FieldCell, int> ReadCells(Bitmap bitmap, BoardMatch? board, bool shopVisible,
-        IReadOnlyList<RectangleF>? hidden = null) => ReadCells(bitmap, board, shopVisible, hidden, null);
+        IReadOnlyList<RectangleF>? hidden = null) => ReadCells(bitmap, board, shopVisible, hidden, null, false);
 
     private Dictionary<FieldCell, int> ReadCells(Bitmap bitmap, BoardMatch? board, bool shopVisible,
-        IReadOnlyList<RectangleF>? hidden, BoardMatch? cameraOnly)
+        IReadOnlyList<RectangleF>? hidden, BoardMatch? cameraOnly, bool readBenchItems)
     {
         var px = new Pixels(bitmap);
         _spriteFeet.Clear();
@@ -297,7 +309,7 @@ public sealed partial class FieldReader : IDisposable
         var projection = camera?.Projection ?? _projections[expanded];
         var anchors = new Dictionary<FieldCell, (double X, double Y)>();
         var mapId = board?.MapId ?? _lastMap ?? KnownMap;
-        var map = mapId is null ? null : _maps.Find(mapId);
+        var map = mapId is null ? null : _maps.Find(mapId, BossRound);
         double width = bitmap.Width, height = bitmap.Height;
         // 最下面的第 4 行只放装备，不生成干员观测或身份裁块。
         for (int row = 0; row < 4; row++)
@@ -332,9 +344,7 @@ public sealed partial class FieldReader : IDisposable
         double zoom = Math.Abs((end.X - origin.X) / (baselineEnd.X - baseline.X));
         for (int col = 1; col <= 10; col++)
         {
-            double x = expanded ? 254 + (col - 1) * 121.2 : 170 + (col - 1) * 149.5;
-            if (expanded) x += camera?.PlayerSide switch { "left" => 59, "right" => 11, _ => 0 };
-            double y = expanded ? 609 : 798;
+            var (x, y) = BenchBadge(col, expanded, camera?.PlayerSide);
             anchors[new("bench", col, 0)] = (origin.X * width + (x / 1920 - baseline.X) * width * zoom,
                 origin.Y * height + (y / 1080 - baseline.Y) * height * zoom);
             var anchor = anchors[new("bench", col, 0)];
@@ -393,7 +403,7 @@ public sealed partial class FieldReader : IDisposable
             var badge = ReadBadge(px, bitmap.Width, bitmap.Height, p.X, p.Y, cell.Zone == "board");
             // 首排被盟约栏遮住时，用可见的身体缩小阶数候选，再回到原图验证角标。
             if (badge is null && cell is { Zone: "board", Row: 0 } && p.Y < 180 * width / 1920)
-                badge = ReadCovenantBadge(px, spriteImage, bitmap.Width, bitmap.Height, p.X, p.Y, badgeScale);
+                badge = ReadCovenantBadge(px, spriteImage, bitmap.Width, bitmap.Height, p.X, p.Y, badgeScale, cell);
             if (badge is null) continue;
             double badgeX = badge.X * 1920 / width, badgeY = badge.Y * 1080 / height;
             // 大角标相对人物向左上延伸；整备区多出的 20 像素来自落脚点标定。
@@ -417,6 +427,7 @@ public sealed partial class FieldReader : IDisposable
             if (hidden?.Any(r => r.IntersectsWith(area)) == true) cells.Remove(cell);
         }
         OverlayGeometry = new(projection, anchors.ToDictionary(p => p.Key, p => (p.Value.X / width, p.Value.Y / height)), matchedBadges);
+        _benchItems = readBenchItems && camera != null ? ReadBenchItems(spriteImage, projection, expanded) : null;
         ReadSummons(spriteImage, cells);
         foreach (var summon in Summons) matchedBadges.Remove(new(summon.Zone, summon.Col, summon.Row));
         return cells;
@@ -429,6 +440,7 @@ public sealed partial class FieldReader : IDisposable
         // 展开商店时第一排角标与盟约栏重叠，只比较角标下半部。
         bool lower = board && cy < 180 * scale;
         FieldBadge? best = null;
+        FieldBadge? inset = null;
         foreach (int size in BadgeSizes)
         {
             var templates = _templates.Where(t => t.Size == size && (supportedTier is null || t.Tier == supportedTier)).ToArray();
@@ -451,7 +463,11 @@ public sealed partial class FieldReader : IDisposable
                         if (px.Gray(x + outer, y + mid) < px.Gray(x + inner, y + mid) + 6
                             && px.Gray(x + actualSize - outer - 1, y + mid) < px.Gray(x + actualSize - inner - 1, y + mid) + 6) continue;
                         var values = Sample(px, x, y, actualSize, 10, lower ? 5 : 0); Normalize(values);
-                        if (templates.Max(t => Dot(lower ? t.Lower : t.Values, values)) < (supportedTier is null ? .60 : .40)) continue;
+                        bool coarse = templates.Max(t => Dot(lower ? t.Lower : t.Values, values)) >= (supportedTier is null ? .60 : .40);
+                        // 小画幅中青色细框会和明亮的地板混在一起。两边都能看到青色才单独核对框内字形。
+                        bool cyan = scale < 1 && !lower && px.CyanEdge(x, y + mid, 1)
+                            && px.CyanEdge(x + actualSize - 1, y + mid, -1);
+                        if (!coarse && !cyan) continue;
                         for (int yy = y; yy <= Math.Min(y + 1, height - actualSize - 1); yy++)
                             for (int xx = x; xx <= Math.Min(x + 1, width - actualSize - 1); xx++)
                             {
@@ -460,6 +476,13 @@ public sealed partial class FieldReader : IDisposable
                                 {
                                     double score = Dot(lower ? t.LowerFine : t.Fine, fine);
                                     if (best is not null && score <= best.Score) continue;
+                                    if (cyan && t.Tier is 3 or 4 && score >= .60 && best is null)
+                                    {
+                                        var value = InsetScore(t.Fine, fine);
+                                        if (value >= .73 && (inset is null || value > inset.Score))
+                                            inset = new(xx + mid, yy + mid, t.Tier, value, actualSize);
+                                    }
+                                    if (!coarse) continue;
                                     if (supportedTier is not null)
                                     {
                                         // 盟约文字可能盖住数字；只在身体模型支持该阶且下框仍清晰时采纳。
@@ -481,7 +504,19 @@ public sealed partial class FieldReader : IDisposable
                     }
             }
         }
-        return best;
+        return best ?? inset;
+    }
+
+    private static double InsetScore(double[] template, double[] values)
+    {
+        static double[] Inside(double[] source)
+        {
+            var result = new double[18 * 18];
+            for (int row = 0; row < 18; row++) Array.Copy(source, row * 20 + 21, result, row * 18, 18);
+            Normalize(result);
+            return result;
+        }
+        return Dot(Inside(template), Inside(values));
     }
 
     // 整备区召唤物的数量标签：角标右侧为暗色胶囊，内部有亮色 X 与数字。
@@ -650,6 +685,15 @@ public sealed partial class FieldReader : IDisposable
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
         public int Gray(int x, int y)
         { int i = y * _stride + x * 3; return (_bytes[i] * 29 + _bytes[i + 1] * 150 + _bytes[i + 2] * 77) >> 8; }
+        public bool CyanEdge(int x, int y, int direction)
+        {
+            for (int d = 0; d <= 2; d++)
+            {
+                int i = y * _stride + (x + d * direction) * 3;
+                if (Math.Min(_bytes[i], _bytes[i + 1]) > _bytes[i + 2] + 60) return true;
+            }
+            return false;
+        }
         public bool IsBlue(int x, int y)
         { int i = y * _stride + x * 3; return _bytes[i] > 90 && _bytes[i] > _bytes[i + 2] * 1.4 && _bytes[i + 1] > _bytes[i + 2] * 1.2; }
     }

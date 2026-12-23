@@ -6,14 +6,22 @@
   import { app } from '../lib/state.svelte'
   import { field, cellKey, sameCell, placeable, terrainOf } from '../lib/field.svelte'
   import { asset, ROMAN } from '../lib/assets'
-  import { api, type FieldCell, type FieldUnit, type PlacementGoal, type PlacementMove } from '../lib/api'
+  import { api, type FieldCell, type FieldUnit, type PlacementGoal, type PlacementMove, type ReplayTable } from '../lib/api'
+  import ReplayTile from './ReplayTile.svelte'
+  import ReplayInventory from './ReplayInventory.svelte'
   import SectionHeader from './SectionHeader.svelte'
   import Icon from './Icon.svelte'
 
   // 本局页小棋盘（任务 169，设计见 docs/design.md「本局页小棋盘」「场上认人」）：
   // 排布同游戏（棋盘 + 下面的整备区），显示认出的人、待确认的格子、本回合敌人路线；
   // 可以自己拖人推演（只在这里，不动游戏），一键回到识别结果；站位推荐接上后叠在上面
-  const b = $derived(field.board)
+  let { replay }: { replay?: ReplayTable } = $props()
+  const epoch = app.matchEpoch
+  function fieldToast(text: string, bad = false) {
+    app.showToast(text, bad, epoch)
+  }
+  const live = $derived(!!replay && app.liveReady)
+  const b = $derived(replay && !live ? app.sourceView.terrain : field.board)
   const st = $derived(field.state)
 
   // ── 视图：只看自己的棋盘（列 −1～7），或联机首领回合两边连起来（17 列）
@@ -28,11 +36,12 @@
   let showRoutes = $state(saved.routes ?? true)
   let wantBoth = $state(saved.both ?? true)
   $effect(() => {
+    if (replay && !live) return
     try {
       localStorage.setItem(LS, JSON.stringify({ routes: showRoutes, both: wantBoth }))
     } catch {}
   })
-  const canBoth = $derived(!!b?.bossRound && !b.solo)
+  const canBoth = $derived(!replay && !!b?.bossRound && !b.solo)
   const both = $derived(canBoth && wantBoth)
   /** 两边视图里自己在右侧：整块左右翻过来 */
   const flip = $derived(both && b?.side === 'right')
@@ -54,11 +63,8 @@
     return b.walkable[row]?.[d + 1] ?? false
   }
 
-  // ── 尺寸：按宽度算格子大小，整备区 10 格占自己这边 9 列的宽度
-  let w = $state(0)
-  const cell = $derived(Math.max(16, Math.min(46, Math.floor((w || 320) / nCols))))
+  // 整备区 10 格占自己这边 9 列的宽度
   const benchX0 = $derived(both && flip ? 8 : 0)
-  const benchW = $derived((cell * 9) / 10)
 
   // ── 路线：格坐标 → 画面像素（SVG 用格单位，viewBox 跟着列数）
   const px = (p: { col: number; row: number }) => [(both ? (flip ? 16 - p.col : p.col + 1) : p.col + 1), p.row] as const
@@ -132,9 +138,20 @@
   const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
   const moveN = $derived(field.plan ? field.plan.moves.filter((m) => !sameCell(m.from, m.to)).length : 0)
   const ghostAt = (c: FieldCell) => ghosts.find((g) => sameCell(g, c))
+  // 只对照本次推荐，不写入本席布局。下一份推荐到达时回到实况。
+  let comparing = $state<string | null>(null)
+  const compare = $derived(live && !!field.plan && field.plan.goal === goal && comparing === field.plan.computedAt)
+  const pieces = $derived([...(replay?.board ?? []), ...(replay?.bench?.units ?? [])].flatMap(piece => {
+    if (piece.col === null) return []
+    const from = { zone: piece.zone, col: piece.col, row: piece.row }
+    const move = compare ? field.plan?.moves.find(m => sameCell(m.from, from)) : null
+    const dir = move ? move.facing : piece.zone === 'board' ? piece.facing : null
+    return [{ at: move?.to ?? from, piece, dir }]
+  }))
 
   // ── 拖动推演：按下后移动超过 4px 才算拖，否则是点（打开确认面板）
-  let drag = $state<{ unit: FieldUnit; x: number; y: number; moved: boolean; over: FieldCell | null } | null>(null)
+  let grid = $state<HTMLDivElement>()
+  let drag = $state<{ unit: FieldUnit; cell: number; x: number; y: number; moved: boolean; over: FieldCell | null } | null>(null)
   let downAt = { x: 0, y: 0 }
   const cellUnder = (x: number, y: number): FieldCell | null => {
     const el = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-cell]')
@@ -146,7 +163,8 @@
     if (e.button !== 0) return
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
     downAt = { x: e.clientX, y: e.clientY }
-    drag = { unit, x: e.clientX, y: e.clientY, moved: false, over: null }
+    // 拖动浮层挂在 body，离开棋盘容器时取一次格宽。
+    drag = { unit, cell: grid!.clientWidth / nCols, x: e.clientX, y: e.clientY, moved: false, over: null }
   }
   function moveP(e: PointerEvent) {
     if (!drag) return
@@ -208,7 +226,7 @@
       await field.confirm(c, name)
       addCell = null
     } catch (e) {
-      app.showToast((e as Error).message, true)
+      fieldToast((e as Error).message, true)
     }
   }
   const pickNext = () => {
@@ -233,9 +251,9 @@
     try {
       await field.confirm(u, name)
       sel = null
-      if (name && field.pending.length) app.showToast(`已确认：${name}。还有 ${field.pending.length} 格待确认`)
+      if (name && field.pending.length) fieldToast(`已确认：${name}。还有 ${field.pending.length} 格待确认`)
     } catch (e) {
-      app.showToast((e as Error).message, true)
+      fieldToast((e as Error).message, true)
     }
   }
   const FACE = { up: '上', down: '下', left: '左', right: '右' }
@@ -258,7 +276,7 @@
           ? '本局有的人里没对上，点下面的人或「都不是」'
           : (SRC[u.source ?? ''] ?? '已确认')
 
-  const open = $derived(!app.folded['match.field'])
+  const open = $derived(!app.folded[replay ? 'match.replay' : 'match.field'])
   const sl = { duration: 200, easing: cubicOut }
 
   // 帮助改进识别（v1.0.5，任务 235）：开着采集时，先把认错的格子改对，再点「都对了」，这一刻整盘名单记成答案
@@ -267,9 +285,9 @@
     confirming = true
     try {
       await api.confirmField()
-      app.showToast('记下了，谢谢帮忙')
+      fieldToast('记下了，谢谢帮忙')
     } catch (e) {
-      app.showToast((e as Error).message, true)
+      fieldToast((e as Error).message, true)
     } finally {
       confirming = false
     }
@@ -286,6 +304,19 @@
 {/snippet}
 
 {#snippet slotBody(c: FieldCell)}
+  {#if replay}
+    {@const u = pieces.find(x => sameCell(x.at, c))}
+    {#if u}
+      {@const dir = u.dir}
+      <ReplayTile piece={u.piece} label={(compare ? '推荐 · ' : '') + where(c) + (dir ? ` · 朝${FACE[dir]}` : '')} />
+      {#if dir}<i class="dir {dir}"></i>{/if}
+    {/if}
+  {:else}
+    {@render interactiveSlot(c)}
+  {/if}
+{/snippet}
+
+{#snippet interactiveSlot(c: FieldCell)}
   {@const x = atCell(c)}
   {@const s = !x ? summonAt(c) : undefined}
   {@const g = !x && !s ? ghostAt(c) : undefined}
@@ -327,14 +358,17 @@
   {/if}
 {/snippet}
 
-<section>
+<section class:replay>
+  {#if replay}
+    <SectionHeader title={app.preview ? '本席回放' : '本席实况'} en="FIELD" tag="只读" ontoggle={() => app.toggleFold('match.replay')} folded={!open} />
+  {:else}
   <SectionHeader title="场上" en="FIELD" ontoggle={() => app.toggleFold('match.field')} folded={!open} tag={field.pending.length ? `${field.pending.length} 格待确认` : undefined} tagTone="warn">
     {#snippet right()}
       <button
         class="scan"
         class:manual={!auto}
         class:busy
-        disabled={busy}
+        disabled={busy || !app.canRecognize}
         onclick={() => field.recognize()}
         title={auto ? `现在认一次场上，重算推荐${keyTip}` : `点一下认一次场上，算一次推荐${keyTip}`}
       ><Icon name="scan" size={13} />{busy ? '识别中' : '识别'}</button>
@@ -343,14 +377,42 @@
       {/if}
     {/snippet}
   </SectionHeader>
+  {/if}
   {#if open}
     <div class="fb" transition:slide={sl}>
-      {#if app.captureCovered}
+      {#if !replay && app.captureCovered}
         <!-- 440：去掉黄框（BitBlt）时侧栏盖住的地方会被截进画面 -->
         <p class="capnote"><Icon name="warn" size={13} />正在使用前台截屏，侧栏盖住的部分也会截进画面。识别场上前请{app.collapseHow}，或在设置中关闭「去掉黄框」</p>
       {/if}
-      {#if !st && !b}
-        <p class="empty">{auto ? '进休整期后自动认出场上和整备区的人，显示在这块小棋盘上。' : `休整期在棋盘画面点右上角「识别」${app.settings.fieldHotkey ? `或按 ${app.settings.fieldHotkey}` : ''}，认一次场上和整备区的人。`}</p>
+      {#if replay}
+        <div class="bar summary">
+          {#if replay.round !== null}<b>第 {replay.round} 回合{b?.bossRound ? ' · 首领' : ''}</b>{/if}
+          {#if replay.board}
+            <span>{app.catalog.maps.find(map => map.id === b?.mapId)?.name ?? '地图未知'}</span>
+            <span>{replay.board.length ? `场上 ${replay.board.length} 人` : '场上无人'}</span>
+          {/if}
+          {#if replay.bench}<span>整备区 {replay.bench.units.length} 人</span>{/if}
+        </div>
+        {#if live && replay.board && (b || field.plan)}
+          <div class="bar summary">
+            <span class="meta">
+              {#if routes.length || b?.bossSpots.length}
+                <button class="chip" class:on={showRoutes} aria-pressed={showRoutes} onclick={() => (showRoutes = !showRoutes)} title="在本席棋盘上显示本回合敌人路线"><i></i>路线</button>
+                {#if showRoutes && (walkN || flyN)}<small><i class="lg walk"></i>地面 {walkN}<i class="lg fly"></i>飞行 {flyN}</small>{/if}
+              {:else}
+                <small>暂无本回合路线</small>
+              {/if}
+            </span>
+            {#if field.plan && field.plan.goal === goal}
+              <span class="seg">
+                <button class:on={!compare} aria-pressed={!compare} onclick={() => (comparing = null)}>实况</button>
+                <button class:on={compare} aria-pressed={compare} onclick={() => (comparing = field.plan!.computedAt)}>推荐站位</button>
+              </span>
+            {/if}
+          </div>
+        {/if}
+      {:else if !st && !b}
+        <p class="empty">{app.preview ? '离线预览不会截取游戏画面' : auto ? '进休整期后自动认出场上和整备区的人，显示在这块小棋盘上。' : `休整期在棋盘画面点右上角「识别」${app.settings.fieldHotkey ? `或按 ${app.settings.fieldHotkey}` : ''}，认一次场上和整备区的人。`}</p>
       {:else}
         <!-- 顶栏：回合、视图切换、推演状态 -->
         <div class="bar">
@@ -375,15 +437,20 @@
           </button>
         {/if}
 
-        <!-- 棋盘 + 整备区 -->
-        <div class="stage" bind:clientWidth={w} style:--cell="{cell}px" style:--n={nCols} class:drag={drag?.moved}>
+      {/if}
+      {#if replay || st || b}
+        <!-- 两种来源共用同一套格子，旁路只显示本席，离线回放保持只读。 -->
+        <div class="stage" style:--n={nCols} class:drag={drag?.moved}>
+          {#if replay && !replay.board}
+            <p class="empty">棋盘暂无数据</p>
+          {:else}
           {#if both}
             <div class="sides" style:grid-template-columns="repeat(17, var(--cell))">
               <span style:grid-area="1 / {flip ? 9 : 1} / 2 / span 9">我的</span>
               <span style:grid-area="1 / {flip ? 1 : 10} / 2 / span 8">队友</span>
             </div>
           {/if}
-          <div class="board" style:grid-template-columns="repeat({nCols}, var(--cell))">
+          <div class="board" bind:this={grid} style:grid-template-columns="repeat({nCols}, var(--cell))">
             {#each ROWS as row (row)}
               {#each { length: nCols } as _, d (d)}
                 {@const col = colOf(d)}
@@ -407,7 +474,7 @@
                 </div>
               {/each}
             {/each}
-            {#if b && showRoutes}
+            {#if (!replay || live) && b && showRoutes}
               <svg class="routes" viewBox="0 0 {nCols} 5" preserveAspectRatio="none" aria-hidden="true">
                 <defs>
                   {#each ['walk', 'fly', 'boss'] as k (k)}
@@ -437,7 +504,11 @@
               </svg>
             {/if}
           </div>
-          <div class="bench" style:margin-left="calc({benchX0} * var(--cell))" style:width="calc(9 * var(--cell))" style:--bw="{benchW}px">
+          {/if}
+          {#if replay && !replay.bench}
+            <p class="empty">整备区和备用装备暂无数据</p>
+          {:else}
+          <div class="bench" style:margin-left="calc({benchX0} * var(--cell))" style:width="calc(9 * var(--cell))">
             {#each { length: 10 } as _, i (i)}
               {@const c = { zone: 'bench' as const, col: i + 1, row: 0 }}
               <div class="slot" class:over={drag?.over && sameCell(drag.over, c)} data-cell="bench:{i + 1}:0">
@@ -445,8 +516,12 @@
               </div>
             {/each}
           </div>
+          {/if}
         </div>
-
+      {/if}
+      {#if replay}
+        <ReplayInventory table={replay} />
+      {:else if st || b}
         <!-- 点选确认（不弹窗，展开在棋盘下面） -->
         {#if selUnit}
           <div class="pick" transition:slide={sl}>
@@ -536,6 +611,8 @@
             <span class="hint">拖动可以自己摆着看，不影响游戏</span>
           {/if}
         </div>
+      {/if}
+      {#if (!replay && (st || b)) || (live && replay?.board && field.plan)}
         <div class="rec" class:none={!field.plan}>
           {#if field.plan}
             {@const pl = field.plan}
@@ -554,9 +631,13 @@
               {:else if field.planStale}<em class="stale">场上变了，等重新算</em>
               {:else}<em class="mv">{moveN ? `游戏里要挪 ${moveN} 人` : '现在就是推荐站位'}</em>{/if}
               <span class="sp"></span>
-              <button class="chip" class:on={showPlan} onclick={() => (showPlan = !showPlan)}><i></i>虚影</button>
-              {#if moveN}<button class="act" onclick={() => field.applyPlan()} title="在这块小棋盘上照推荐摆着看，不动游戏"><Icon name="magic" size={13} />小棋盘上摆</button>{/if}
-              {#if moveN && control.settings.enabled}
+              {#if live}
+                {#if compare}<em class="mv">正在查看推荐站位</em>{/if}
+              {:else}
+                <button class="chip" class:on={showPlan} onclick={() => (showPlan = !showPlan)}><i></i>虚影</button>
+                {#if moveN}<button class="act" onclick={() => field.applyPlan()} title="在这块小棋盘上照推荐摆着看，不动游戏"><Icon name="magic" size={13} />小棋盘上摆</button>{/if}
+              {/if}
+              {#if app.canRecognize && moveN && control.settings.enabled}
                 <button
                   class="act game"
                   disabled={field.planStale || pl.goal !== goal || control.running}
@@ -593,7 +674,7 @@
 
 <!-- 拖动时跟着鼠标的头像 -->
 {#if drag?.moved}
-  <div class="float" use:portal style:left="{drag.x}px" style:top="{drag.y}px" style:--cell="{cell}px">{@render unitFace(drag.unit)}</div>
+  <div class="float" use:portal style:left="{drag.x}px" style:top="{drag.y}px" style:--cell="{drag.cell}px">{@render unitFace(drag.unit)}</div>
 {/if}
 
 <style>
@@ -775,12 +856,27 @@
 
   /* 棋盘 */
   .stage {
+    /* 由容器宽度直接布局，避免在尺寸观察回调里改变棋盘高度。 */
+    container-type: inline-size;
+    --cell: clamp(16px, round(down, 100cqw / var(--n), 1px), 46px);
     position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
     user-select: none;
     touch-action: none;
+  }
+  .summary { flex-wrap: wrap; row-gap: 2px; }
+  .summary .meta { flex: 1 0 auto; flex-wrap: wrap; gap: 2px; }
+  .replay .rh { flex-wrap: wrap; }
+  .replay .routes { overflow: hidden; }
+  .summary b { color: var(--fg-1); }
+  .replay .stage { touch-action: auto; --piece: calc(var(--cell) * 0.9); }
+  .replay .bench { --piece: calc(var(--bw) * 0.92); }
+  .replay .stage .empty { align-self: start; padding: 4px 0; }
+  .replay .tile:not(.high, .walk, .special, .edge) {
+    background: var(--bg-2);
+    box-shadow: inset 0 0 0 1px var(--line);
   }
   .sides {
     display: grid;
@@ -889,6 +985,7 @@
 
   /* 整备区：棋盘下面的木板 */
   .bench {
+    --bw: calc(var(--cell) * 0.9);
     display: flex;
     margin-top: calc(var(--cell) * 0.18);
     padding: 3px 0;

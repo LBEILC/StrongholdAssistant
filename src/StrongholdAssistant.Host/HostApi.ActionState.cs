@@ -29,11 +29,10 @@ public sealed partial class HostApi
                     if (buy.Slot is < 0 or > 5) return "卡位超出范围";
                     var card = _shop[buy.Slot];
                     if (check && card.Bought.Value == true) return $"{buy.Slot + 1} 号卡位已买或为空";
-                    if (check && _money < card.Price.Value) return $"资金 {_money}，买 {buy.Slot + 1} 号卡位要 {card.Price.Value}";
-                    if (check && !_uncertainOccupancy && _units != null && card.Kind.Value == "operator"
-                        && card.Card.Value?.Name.Value is { } target && _units.Values.Count(u => u.Zone == "bench") == 10
-                        && _units.Values.All(u => u.Status is "sure" or "auto" && u.Operator != target))
-                        return "整备区已满";
+                    if (check && _money < card.Price.Value) return $"资金 {_money}，买 {buy.Slot + 1} 号卡位要 {card.Price.Value}，差 {card.Price.Value - _money}";
+                    if (check && !_uncertainOccupancy && card.Kind.Value == "operator"
+                        && _units?.Values.Count(u => u.Zone == "bench") == 10)
+                        return "整备区 10/10，先卖或上场";
                     _money -= card.Price.Value;
                     _shop[buy.Slot] = new() { Bought = BoolFact(true, "inferred") };
                     if (_units == null || card.Kind.Value == "equipment") break;

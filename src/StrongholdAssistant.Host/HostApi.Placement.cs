@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ASPAssistant.Core.Models;
 using ASPAssistant.Core.Placement;
 
 namespace StrongholdAssistant.Host;
@@ -9,6 +10,8 @@ public sealed partial class HostApi
     private readonly object _placementGate = new();
     private CancellationTokenSource? _placementStop;
     private string? _placementSignature;
+    private FieldState? _placementField;
+    private bool _placementReady;
     private int _placementGeneration;
     private PlacementResult? _placement;
     private Task _placementWork = Task.CompletedTask;
@@ -23,12 +26,13 @@ public sealed partial class HostApi
     private void NotifyPlacement(PlacementResult? result)
     {
         Changed?.Invoke("placement", result!);
-        PlacementOverlayChanged?.Invoke(ToOverlayPlacement(result));
+        PlacementOverlayChanged?.Invoke(LiveMatchSource ? null : ToOverlayPlacement(result));
     }
 
     private async Task InitializePlacementAsync(string directory)
     {
         _placementAdapter = await PlacementAdapter.LoadAsync(directory);
+        InitializeLiveField(directory);
         Changed += (kind, _) =>
         {
             if (!_publishingManualField && kind is "field" or "match" or "roster") SchedulePlacement();
@@ -43,6 +47,8 @@ public sealed partial class HostApi
             _placementStop?.Cancel();
             _placementGeneration++;
             _placementSignature = "";
+            _placementField = null;
+            _placementReady = false;
             _placement = null;
         }
         NotifyPlacement(null);
@@ -50,89 +56,137 @@ public sealed partial class HostApi
 
     private void SchedulePlacement() => SchedulePlacementCore(false);
 
+    private string? PlacementVersion(MatchInfo match) => match.Replay is { } replay
+        ? replay.Version is { } version ? $"act3autochess@{version}" : null
+        : _gameDataVersion;
+
+    private PlacementInput PlacementRequest(FieldState field, int round, MatchInfo match, SettingsDto settings)
+    {
+        var snapshot = new PlacementField(field.MapId, field.UpdatedAt, field.Units
+            .OrderBy(u => u.Zone, StringComparer.Ordinal).ThenBy(u => u.Row).ThenBy(u => u.Col)
+            .Select(u => new PlacementUnit(u.Zone, u.Col, u.Row, u.Operator, u.Status == "auto" ? "sure" : u.Status, u.Elite,
+                u.Equipment?.OrderBy(e => e.Name, StringComparer.Ordinal).ThenBy(e => e.Elite).ToArray())).ToArray())
+        {
+            Summons = (field.Summons ?? []).OrderBy(s => s.Zone, StringComparer.Ordinal).ThenBy(s => s.Row).ThenBy(s => s.Col).ToArray()
+        };
+        var bar = match.CovenantBar.Where(b => _covenants.Any(c => c.HasLayers && _ids[c.Name] == b.Id))
+            .OrderBy(b => b.Id, StringComparer.Ordinal).Select(b => new PlacementLayers(b.Id, b.Layers)).ToArray();
+        var enemies = match.RoundEnemies?.Round == round ? match.RoundEnemies.Enemies.Select(e => e.Name)
+            .Distinct().Order(StringComparer.Ordinal).ToArray() : [];
+        // 手动识别的回合可能与经济读数不同。按这张棋盘选阶段，旧阵容推断出的盟约不代表玩家意图。
+        var stage = _trackingTarget is { } target ? TrackingStageView(target, _trackingSession.Stage, round) : null;
+        var goals = stage is { GoalsInferred: false, Goals.Length: > 0 }
+            ? stage.Goals.Select(g => CovenantName(g.Id)).Distinct().Order(StringComparer.Ordinal).ToArray() : null;
+        return new(snapshot, round, match.Mode?.Id, match.Solo, match.BossId,
+            match.EnemyTypes.Distinct().Order(StringComparer.Ordinal).ToArray(), enemies, bar, match.StrategyId,
+            ReadRoster(), settings.OperatorDefaults.ToDictionary(p => p.Key, p => p.Value.Skill), settings.PlacementGoal)
+        {
+            GameDataVersion = PlacementVersion(match),
+            Hp = match.Replay?.Round == round ? match.Replay.Hp : null,
+            Level = match.Economy?.Round == round ? match.Economy.Level : null,
+            Modules = settings.OperatorDefaults.ToDictionary(p => p.Key, p => p.Value.Module),
+            LayerTargets = goals,
+        };
+    }
+
+    private static string PlacementSignature(PlacementInput input)
+    {
+        // 只比较候选人实际使用的配置，忽略名册读取时间、皮肤和其他干员的改动。
+        var operators = input.Field.Units.Select(u => u.Operator).OfType<string>().Distinct().Select(name =>
+        {
+            var op = input.Roster!.Operators.FirstOrDefault(o => o.Name == name);
+            return new { name, potential = op?.Potential, prototype = op?.Prototype,
+                skill = op?.Skill ?? input.Skills.GetValueOrDefault(name),
+                module = op?.Module ?? input.Modules.GetValueOrDefault(name) };
+        });
+        return JsonSerializer.Serialize(new
+        {
+            input.Field.MapId, input.Field.Units, input.Field.Summons, input.Round, input.Mode, input.Solo,
+            input.BossId, input.EnemyTypes, input.RoundEnemyNames, input.CovenantBar, input.StrategyId,
+            input.Goal, input.LayerTargets, input.GameDataVersion, input.Hp, input.Level, operators
+        }, JsonOptions);
+    }
+
     private void SchedulePlacementCore(bool force)
     {
-        if (!Settings.FieldAuto && !force) return;
-        var field = Field;
-        var round = force ? field?.Round : Match.Economy?.Round;
-        if (field is null || field.MapId is null || round is not > 0 || !field.Units.Any(u => u.Zone == "board"))
-        {
-            ResetPlacement(force: force);
-            return;
-        }
-        // 按协议读可选字段；168/171 的宿主实现合入后自动带入，不在这里补识别。
-        var snapshot = JsonSerializer.SerializeToElement(field, JsonOptions).Deserialize<PlacementField>(JsonOptions)!;
+        bool live = LiveMatchSource;
+        bool automatic = !force && (live || Settings.FieldAuto);
+        var observed = force || automatic ? Field : null;
         var match = Match;
-        var matchJson = JsonSerializer.SerializeToElement(match, JsonOptions);
-        var bar = matchJson.TryGetProperty("covenantBar", out var value) && value.ValueKind == JsonValueKind.Array
-            ? value.Deserialize<PlacementLayers[]>(JsonOptions) : null;
-        var input = new PlacementInput(snapshot, round!.Value, match.Mode?.Id, match.Solo,
-            match.BossId, match.EnemyTypes, match.RoundEnemies?.Round == round
-                ? match.RoundEnemies.Enemies.Select(e => e.Name).ToArray() : null,
-            bar, match.StrategyId, ReadRoster(), Settings.OperatorDefaults.ToDictionary(p => p.Key, p => p.Value.Skill), Settings.PlacementGoal)
-        {
-            Modules = Settings.OperatorDefaults.ToDictionary(p => p.Key, p => p.Value.Module),
-        };
-        // sure 与 auto 对计算等价；来源、候选分数和事件时间不属于站位输入。
-        var signatureField = snapshot with { UpdatedAt = "", Units = snapshot.Units
-            .OrderBy(u => u.Zone).ThenBy(u => u.Row).ThenBy(u => u.Col)
-            .Select(u => u with { Status = u.Status is "sure" or "auto" ? "sure" : u.Status,
-                Equipment = u.Equipment?.OrderBy(e => e.Name).ThenBy(e => e.Elite).ToArray() }).ToArray() };
-        var signature = JsonSerializer.Serialize(input with { Field = signatureField }, JsonOptions);
         lock (_placementGate)
         {
-            if (!force && signature == _placementSignature)
+            // 商店建议可能更新内部识别状态。手动模式下切换目标仍以小棋盘上次请求的快照为准。
+            var field = force || automatic ? observed : _placementField;
+            if (!force && !automatic && field is null) return;
+            var round = automatic && !live ? match.Economy?.Round : field?.Round;
+            if (field?.MapId is not null && round is > 0 && field.Units.Any(u => u.Zone == "board")
+                && (!live || CanPlaceLiveField(field, match)))
             {
-                // 只有日志或身份置信状态变化时复用结果，同时同步接口的快照时间。
-                if (_placementStop is null && _placement is { } previous && previous.BasedOn != snapshot.UpdatedAt)
-                {
-                    _placement = previous with { BasedOn = snapshot.UpdatedAt };
-                    var reused = _placement;
-                    int reusedGeneration = _placementGeneration;
-                    _ = Task.Run(() => PublishPlacement(reused, reusedGeneration));
-                }
+                var input = PlacementRequest(field, round.Value, match, Settings);
+                SchedulePlacementLocked(field, input, force, automatic);
                 return;
             }
-            _placementSignature = signature;
-            int generation = ++_placementGeneration;
-            _placementStop?.Cancel();
-            var stop = new CancellationTokenSource();
-            _placementStop = stop;
-            var timing = force ? ASPAssistant.Core.Services.FieldRecognitionTiming.Active : null;
-            _placementWork = Task.Run(async () =>
+        }
+        ResetPlacement(force);
+    }
+
+    private void SchedulePlacementLocked(FieldState field, PlacementInput input, bool force, bool automatic)
+    {
+        var signature = PlacementSignature(input);
+        bool changedTime = field.UpdatedAt != _placementField?.UpdatedAt;
+        _placementField = field;
+        if (signature == _placementSignature)
+        {
+            // 在算或已排队等窗口发布时共用同一次结果。手动识别即使时间没变也要回推，结束等待。
+            if (_placementReady && (force || changedTime))
             {
-                try
-                {
-                    if (!force) await Task.Delay(1000, stop.Token);
-                    var result = _placementAdapter.Compute(input, stop.Token);
-                    if (result is not null)
-                    {
-                        lock (_placementGate)
-                            if (generation == _placementGeneration)
-                                _diagnostics.RecordPlacement(field, input, result,
-                                    _boardRouteStore.IsBossRound(round.Value, input.Solo, input.Mode));
-                    }
-                    PublishPlacement(result, generation, timing is null ? null : () =>
-                    {
-                        timing.Mark("placementReady");
-                        Collect(DateTimeOffset.UtcNow, b => b.Log("recognize", new
-                        {
-                            requestId = timing.RequestId, phase = "placement", stages = timing.Snapshot(),
-                            milliseconds = timing.Snapshot()["placementReady"], basedOn = snapshot.UpdatedAt
-                        }));
-                    });
-                }
-                catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-                finally
+                var reused = _placement;
+                int reusedGeneration = _placementGeneration;
+                _placementWork = Task.Run(() => PublishPlacement(reused, reusedGeneration));
+            }
+            return;
+        }
+        _placementSignature = signature;
+        _placementReady = false;
+        int generation = ++_placementGeneration;
+        _placementStop?.Cancel();
+        var stop = new CancellationTokenSource();
+        _placementStop = stop;
+        var timing = force ? ASPAssistant.Core.Services.FieldRecognitionTiming.Active : null;
+        _placementWork = Task.Run(async () =>
+        {
+            try
+            {
+                if (automatic) await Task.Delay(1000, stop.Token);
+                var result = _placementAdapter.Compute(input, stop.Token,
+                    input.Solo && input.Mode == "mode_single_20" ? PlacementModel.Predictor : null);
+                if (result is not null)
                 {
                     lock (_placementGate)
-                    {
-                        if (_placementStop == stop) _placementStop = null;
-                        stop.Dispose();
-                    }
+                        if (generation == _placementGeneration)
+                            _diagnostics.RecordPlacement(field, input, result,
+                                _boardRouteStore.IsBossRound(input.Round!.Value, input.Solo, input.Mode));
                 }
-            });
-        }
+                PublishPlacement(result, generation, timing is null ? null : () =>
+                {
+                    timing.Mark("placementReady");
+                    Collect(DateTimeOffset.UtcNow, b => b.Log("recognize", new
+                    {
+                        requestId = timing.RequestId, phase = "placement", stages = timing.Snapshot(),
+                        milliseconds = timing.Snapshot()["placementReady"], basedOn = field.UpdatedAt
+                    }));
+                });
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+            finally
+            {
+                lock (_placementGate)
+                {
+                    if (_placementStop == stop) _placementStop = null;
+                    stop.Dispose();
+                }
+            }
+        });
     }
 
     private void PublishPlacement(PlacementResult? result, int generation, Action? published = null)
@@ -145,9 +199,11 @@ public sealed partial class HostApi
         }
         lock (_placementGate)
         {
-            if (generation != _placementGeneration) return;
-            _placement = result is not null && Field is { } latest && latest.UpdatedAt != result.BasedOn
-                ? result with { BasedOn = latest.UpdatedAt } : result;
+            if (generation != _placementGeneration || LiveMatchSource && StoppingSource) return;
+            // 仅同一计算输入能借用新时间，不能把旧推荐贴到尚未调度的新局面。
+            _placementReady = true;
+            _placement = result is not null && _placementField?.UpdatedAt is { } at && at != result.BasedOn
+                ? result with { BasedOn = at } : result;
             result = _placement;
         }
         NotifyPlacement(result);

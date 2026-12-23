@@ -1,6 +1,9 @@
 // 界面状态：从 api 取数据，派生出各页要用的视图
 import { ROMAN } from './assets'
+import { starterContext } from './availability'
 import { api } from './api'
+import { bindMatchSource, currentReplay, emptyMatch, sourceKind, type SourceView } from './matchSource'
+import { liveAdvice } from './replay'
 import { shareText } from './share'
 import { unseenNotes } from './changelog'
 import { unseenGameVersion } from './game-versions'
@@ -24,14 +27,15 @@ export type Detail =
 
 const detailKey = (detail: Detail) => 'id' in detail ? detail.id : detail.name
 
+const info = api.appInfo()
 const [catalog, connection, match, lineups, session, settings, appInfo] = await Promise.all([
   api.catalog(),
   api.connection(),
-  api.match(),
+  info.then((i) => sourceKind(i) ? emptyMatch() : api.match()),
   api.lineups(),
   api.session(),
   api.settings(),
-  api.appInfo(),
+  info,
 ])
 
 const covenantById = new Map(catalog.covenants.map((c) => [c.id, c]))
@@ -67,9 +71,43 @@ export type SettingsTab = 'game' | 'window' | 'keys' | 'control' | 'account' | '
 export class AppState {
   catalog: Catalog = catalog
   connection = $state<Connection>(connection)
-  match = $state<MatchInfo>(match)
+  private currentMatch = $state<MatchInfo>(match)
+  readonly sourceKind = sourceKind(appInfo)
+  readonly preview = this.sourceKind === 'preview'
+  readonly sourceView = $state<SourceView>({ source: null, terrain: null, switching: false, error: null })
+  readonly matchSource?: ReturnType<typeof bindMatchSource>
+  get replayTable() {
+    return currentReplay(!!this.sourceKind, this.sourceView, this.match)
+  }
+  // 读到宿主保存的选择前，不启动截图相关操作。无来源协议时沿用原入口。
+  screenshot = $derived(!this.sourceKind || this.sourceView.source?.mode === 'screenshot')
+  livePassive = $derived(this.sourceKind === 'live' && !this.screenshot)
+  liveReady = $derived(this.livePassive && !!this.replayTable)
+  canRecognize = $derived(this.screenshot && !this.sourceView.switching && this.sourceView.error !== 'read')
+  round = $derived(this.livePassive ? this.match.replayTable?.round ?? null : this.match.economy?.round ?? null)
+  matchEpoch = $state(0)
+  private clearMatchView(next?: MatchInfo) {
+    this.matchEpoch++
+    this.match = emptyMatch()
+    this.starterSnapshot = undefined
+    this.lastAdvice = liveAdvice(next?.replayTable ?? undefined, this.lastAdvice)
+    this.scanning = false
+    this.scanNote = null
+    if (this.toast?.epoch !== undefined) this.toast = null
+    this.matchEdit = false
+    this.banPicker = false
+  }
+  get match() {
+    return this.currentMatch
+  }
+  set match(next: MatchInfo) {
+    // 保存期间只要切过局或改过禁用，即使随后恢复原状也不自动换目标。
+    if (this.starterSnapshot && this.starterSnapshot !== starterContext(next)) this.starterSnapshot = undefined
+    this.currentMatch = next
+  }
   /** 单人规程商店建议（409），设置 shopAdvice 关着时宿主不推 */
-  shopAdvice = $state<ShopAdvice | null>(null)
+  private lastAdvice = $state<ShopAdvice | null>(null)
+  private adviceRevision = -1
   lineups = $state<Lineup[]>(lineups)
   session = $state<Session>(session)
   tab = $state<Tab>((location.hash.slice(1) as Tab) || 'match')
@@ -108,6 +146,9 @@ export class AppState {
   banPicker = $state<string | boolean | { cov: string; slot: number }>(false)
   scanning = $state(false)
   settings = $state<Settings>(settings)
+  shopAdvice = $derived(!this.settings.shopAdvice ? null : this.livePassive
+    ? liveAdvice(this.replayTable, this.lastAdvice)
+    : this.canRecognize && this.lastAdvice?.liveMatchId == null ? this.lastAdvice : null)
   appInfo: AppInfo = appInfo
   /** 现在按哪套游戏主题算（v0.9.2）：自动识别时用宿主认到的，还没认出来就用上次认到 / 手动选的 */
   get gameTheme() {
@@ -147,7 +188,7 @@ export class AppState {
   /** 换了游戏版本后第一次打开要弹的「本版改动」（434），排在 whatsNew 后面 */
   gameNews = $state(unseenGameVersion())
   /** 底部轻提示，几秒后自动消失；bad = 操作失败 */
-  toast = $state<{ text: string; bad?: boolean } | null>(null)
+  toast = $state<{ text: string; bad?: boolean; epoch?: number } | null>(null)
   private toastTimer = 0
   /** 最近一次识别的结果说明 */
   scanNote = $state<ScanStatus | null>(null)
@@ -165,7 +206,7 @@ export class AppState {
 
   target = $derived(this.lineups.find((l) => l.id === this.session.targetLineupId) ?? null)
   /** 目标阵容的当前阶段（allStages 下标）：固定了用固定的，否则按读到的回合数（v0.7.0） */
-  stageIx = $derived(this.target ? currentStage(this.target, this.session.stage, this.match.economy?.round ?? null) : 0)
+  stageIx = $derived(this.target ? currentStage(this.target, this.session.stage, this.round) : 0)
   /** 目标阵容当前阶段的样子（本阶段 + 后面阶段的关键干员）。追踪、顶栏、目标页、商店标记都按它；没有阶段时就是整套阵容 */
   active = $derived(this.target ? stageView(this.target, this.stageIx) : null)
   banned = $derived(new Set(this.match.bannedOperators))
@@ -217,14 +258,27 @@ export class AppState {
         })
       })
     })
-    // 宿主识别到新的开局信息页时推送
-    api.onMatch((m) => (this.match = m))
+    if (this.sourceKind) {
+      this.matchSource = bindMatchSource(api, this.sourceView, (m) => {
+        const previous = this.match.replayTable
+        if ((previous && previous.matchId !== m.replayTable?.matchId) ||
+            (m.source === 'none' && this.match.source !== 'none')) this.clearMatchView(m)
+        this.match = m
+      }, () => this.clearMatchView(), this.preview)
+    } else {
+      api.onMatch((m) => (this.match = m))
+    }
     api.onConnection((c) => (this.connection = c))
     // 单人规程商店建议（409）：按 stateRevision 只留最新一条
     api.onShopAdvice((a) => {
-      if (!this.shopAdvice || a.stateRevision > this.shopAdvice.stateRevision) this.shopAdvice = a
+      if (a.stateRevision <= this.adviceRevision || this.sourceView.switching || !this.settings.shopAdvice) return
+      if (a.liveMatchId == null && !this.canRecognize && a.status !== 'unavailable') return
+      if (a.liveMatchId != null && !this.livePassive) return
+      this.adviceRevision = a.stateRevision
+      this.lastAdvice = a
     })
     api.onScan((s) => {
+      if (!this.canRecognize) return
       this.scanning = s.busy
       if (s.message) this.scanNote = s
     })
@@ -247,6 +301,7 @@ export class AppState {
   }
 
   saveSettings() {
+    if (!this.settings.shopAdvice) this.lastAdvice = null
     cloud.beforeSaveSettings()
     return api.saveSettings($state.snapshot(this.settings))
   }
@@ -350,9 +405,10 @@ export class AppState {
   }
   /** 换目标：旧目标的名单移出追踪，新目标的名单全部加进来；单独追踪的不动 */
   setTarget(id: string | null) {
+    this.starterSnapshot = undefined
     const old = this.active
     const l = this.lineups.find((x) => x.id === id) ?? null
-    const next = l && stageView(l, currentStage(l, null, this.match.economy?.round ?? null))
+    const next = l && stageView(l, currentStage(l, null, this.round))
     this.retrack(lists(old), lists(next))
     this.session.targetLineupId = id
     this.session.stage = null
@@ -388,50 +444,69 @@ export class AppState {
   }
 
   async rescan() {
+    if (!this.canRecognize || this.scanning) return
+    const epoch = this.matchEpoch
     this.scanning = true
     this.scanNote = null
     try {
-      this.match = await api.rescan()
-      this.matchEdit = false
+      if (await this.updateMatch(api.rescan())) this.matchEdit = false
     } catch (e) {
-      this.scanNote = { busy: false, ok: false, message: (e as Error).message }
+      if (epoch === this.matchEpoch) this.scanNote = { busy: false, ok: false, message: (e as Error).message }
     } finally {
-      this.scanning = false
+      if (epoch === this.matchEpoch) this.scanning = false
     }
+  }
+  // 切换或清空前发出的手动修正，返回时不能覆盖新局。
+  private async updateMatch(result: Promise<MatchInfo>) {
+    const epoch = this.matchEpoch
+    const match = await result
+    if (epoch !== this.matchEpoch) return false
+    if (this.matchSource) await this.matchSource.refresh()
+    else this.match = match
+    return epoch === this.matchEpoch
   }
   /** 资金行「+ 收入」：点上识别不了的收入，从下回合起算进预计 */
   async addIncome(source: string, elite: boolean) {
-    this.match = await api.addIncome(source, elite)
+    await this.updateMatch(api.addIncome(source, elite))
   }
   async removeIncome(id: string) {
-    this.match = await api.removeIncome(id)
+    await this.updateMatch(api.removeIncome(id))
   }
   async setMatchStrategy(id: string | null) {
-    this.match = await api.setMatchStrategy(id)
+    await this.updateMatch(api.setMatchStrategy(id))
   }
   async toggleCovenantIncomplete(id: string) {
-    this.match = await api.setCovenantIncomplete(id, !this.matchCovenant(id)!.incomplete)
+    this.starterSnapshot = undefined
+    await this.updateMatch(api.setCovenantIncomplete(id, !this.matchCovenant(id)!.incomplete))
   }
   resetMatch() {
+    this.starterSnapshot = undefined
     return this.attempt(async () => {
-      this.match = await api.resetMatch()
+      const epoch = this.matchEpoch
+      const next = await api.resetMatch()
+      if (epoch !== this.matchEpoch) return
+      if (this.matchSource) {
+        this.clearMatchView()
+        await this.matchSource.refresh()
+      } else this.match = next
       this.matchEdit = false
       this.scanNote = null
       this.showToast('已清空本局信息')
     })
   }
   async toggleBanned(name: string) {
-    this.match = await api.setOperatorBanned(name, !this.banned.has(name))
+    await this.setBanned(name, !this.banned.has(name))
   }
   /** 本回合敌人手动补上 / 去掉（任务 200） */
   setRoundEnemy(name: string, present: boolean) {
     return this.attempt(async () => {
-      this.match = await api.setRoundEnemy(name, present)
+      await this.updateMatch(api.setRoundEnemy(name, present))
     })
   }
   /** 明确设成禁用 / 不禁用：确认推测、说「不是他」、从候选里选 */
   async setBanned(name: string, v: boolean) {
-    this.match = await api.setOperatorBanned(name, v)
+    this.starterSnapshot = undefined
+    await this.updateMatch(api.setOperatorBanned(name, v))
   }
 
   /** 切换顶部标签：所有弹层（详情、编辑器、添加禁用、导入、设置）一起关掉 */
@@ -456,8 +531,9 @@ export class AppState {
     this.showToast(`已更新 ${changed} 名干员的默认技能和模组`)
   }
 
-  showToast(text: string, bad = false) {
-    this.toast = { text, bad }
+  showToast(text: string, bad = false, epoch?: number) {
+    if (epoch !== undefined && epoch !== this.matchEpoch) return
+    this.toast = { text, bad, epoch }
     clearTimeout(this.toastTimer)
     this.toastTimer = window.setTimeout(() => (this.toast = null), bad ? 4500 : 2600)
   }
@@ -517,6 +593,29 @@ export class AppState {
     }
     this.lineups = await api.lineups()
     return n
+  }
+  // 两个页面共用保存状态。即使手动换目标后又切回来，也保留这次手动选择。
+  starterSaving = $state(false)
+  private starterSnapshot?: string
+  async createStarter(l: Lineup, stillHere: () => boolean) {
+    if (this.starterSaving) return false
+    const previous = this.session.targetLineupId
+    this.starterSnapshot = starterContext(this.match)
+    this.starterSaving = true
+    try {
+      const saved = await api.saveLineup(this.filled(l))
+      this.lineups = await api.lineups()
+      if (previous !== this.session.targetLineupId || this.starterSnapshot !== starterContext(this.match) || !stillHere()) {
+        this.showToast('已保存「' + saved.name + '」，请在「我的阵容」中手动设为目标')
+        return false
+      }
+      this.setTarget(saved.id)
+      this.showToast('已新建「' + saved.name + '」并设为目标')
+      return true
+    } finally {
+      this.starterSnapshot = undefined
+      this.starterSaving = false
+    }
   }
   /** 存阵容前把默认技能、模组写进去（默认只预填，之后改默认不影响已有阵容） */
   private filled(l: Lineup) {
@@ -658,20 +757,44 @@ const withHarmony = (c: Covenant, base: number, harmony: number) => (c.kind === 
 /** 目标盟约的人数进度。names 是要计数的干员（已持有的，或编辑时的名单）；名单里的转职盟约也算 */
 
 /**
- * groups：「一组」干员（v1.0.1）。每组最多算「任选」的那几个：组里有这个盟约的人数和 need 取小的，加到人数里
- * （按能凑到的算：任选 2、组里有 2 个不屈，不屈就 +2）
+ * groups：「一组」干员（v1.0.1）。每组最多算「任选」的那几个，按能凑到的算（任选 2、组里有 2 个不屈，不屈就 +2）。
+ *
+ * 448（SA-41）修：原生盟约人数和调和人数必须来自同一组选人结果，同一个「任选」名额不能既算调和又算原生盟约。
+ * 对每个目标盟约 id：
+ * - 组员对 id 的贡献 = 有 id 记 1 + 有调和记 1（只有核心盟约才加调和；变形同构体加转职装备的人可能两样都有，记 2）；
+ * - 每组挑贡献最大的 min(need, 组人数) 人；
+ * - 调和只在阵容里已经有原生 id 时才加：固定成员里没有 id 时，至少要从某一组挑出一名原生带 id 的人，
+ *   其余名额再按贡献挑；固定成员和各组都没有原生 id 时记 0。
  */
 export function goalProgress(goals: CovenantGoal[], members: LineupMember[], names: Iterable<string>, groups: LineupGroup[] = []): GoalProgress[] {
   const byName = new Map(members.map((m) => [m.name, m]))
-  const all = [...names]
-  const list = all.map((n) => covenantsOf(byName.get(n) ?? { name: n }))
-  const fromGroups = (id: string) =>
-    groups.reduce((s, g) => s + Math.min(g.need, g.members.filter((m) => (id === ELITE_COVENANT ? m.elite : covenantsOf(m).includes(id))).length), 0)
-  const harmony = list.filter((cs) => cs.includes(HARMONY)).length + fromGroups(HARMONY)
+  const fixed = [...names].map((n) => byName.get(n) ?? { name: n })
   return goals.map((g) => {
     const covenant = covenantById.get(g.id)!
-    const base = (g.id === ELITE_COVENANT ? all.filter((n) => byName.get(n)?.elite).length : list.filter((cs) => cs.includes(g.id)).length) + fromGroups(g.id)
-    const have = withHarmony(covenant, base, harmony)
+    const native = (m: LineupMember) => +(g.id === ELITE_COVENANT ? !!m.elite : covenantsOf(m).includes(g.id))
+    const harm = (m: LineupMember) => +(covenant.kind === 'core' && covenantsOf(m).includes(HARMONY))
+    const gain = (m: LineupMember) => native(m) + harm(m)
+    const sum = (ms: LineupMember[]) => ms.reduce((s, m) => s + gain(m), 0)
+    // 每组按贡献从大到小排好，取前 k 个就是这一组的最优选法
+    const sorted = groups.map((gr) => ({ k: Math.min(gr.need, gr.members.length), ms: [...gr.members].sort((a, b) => gain(b) - gain(a)) }))
+    const best = sorted.map(({ k, ms }) => ms.slice(0, k))
+    const fixedNative = fixed.filter((m) => native(m)).length
+    const fixedHarm = fixed.filter((m) => harm(m)).length
+    const total = best.reduce((s, ms) => s + sum(ms), 0)
+    let have: number
+    if (fixedNative > 0 || best.some((ms) => ms.some(native))) {
+      // 已有原生 id，调和照加
+      have = fixedNative + fixedHarm + total
+    } else {
+      // 贪心挑出来的都没有原生 id：在某一组强制放进一名原生带 id 的人（取贡献最大的），其余名额按贡献补，取总数最大的那组
+      const options = sorted.flatMap(({ k, ms }, i) => {
+        const pick = ms.find((m) => native(m))
+        if (!pick || k === 0) return []
+        const rest = ms.filter((m) => m !== pick).slice(0, k - 1)
+        return [total - sum(best[i]) + gain(pick) + sum(rest)]
+      })
+      have = options.length ? fixedHarm + Math.max(...options) : 0
+    }
     const need = covenant.thresholds[g.level - 1]
     return { covenant, level: g.level, need, have, active: have >= covenant.thresholds[0], done: have >= need }
   })

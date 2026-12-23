@@ -13,14 +13,18 @@ public sealed partial class HostApi
 
     public BoardView? Board()
     {
-        var board = _boardRouteStore.View(Field?.MapId, Match.Economy?.Round,
-            Match.Solo, Match.BossId, Match.Mode?.Id,
-            Settings.Routes.Side == "auto" ? _boardPlayerSide : Settings.Routes.Side);
+        var match = Match;
+        bool live = LiveMatchSource;
+        // 旁路未报布局时仍可按开局地图画路线，不借用截图回合和镜头侧别。
+        var map = live ? match.Replay?.MapId : Field?.MapId ?? match.Replay?.MapId;
+        var round = live ? match.Replay?.Round : match.Economy?.Round ?? match.Replay?.Round;
+        var side = Settings.Routes.Side == "auto" ? (live ? null : _boardPlayerSide) : Settings.Routes.Side;
+        var board = _boardRouteStore.View(map, round, match.Solo, match.BossId, match.Mode?.Id, side);
         return WithMapCells(board);
     }
 
     private BoardView? WithMapCells(BoardView? board) =>
-        board is null ? null : board with { Cells = _placementAdapter.GetCells(board.MapId) };
+        board is null ? null : board with { Cells = _placementAdapter.GetCells(board.MapId, board.BossRound) };
 
     private void PublishBoardView()
     {
