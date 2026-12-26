@@ -145,6 +145,7 @@ export class OwnTable {
         tail[pos] === 1 && tail.readUInt32BE(pos + 4) === 0 && tail[pos + 8] === 1 && tail.readUInt32BE(pos + 9) === 1
     })
     if (commands.length === 1) this.strategyId = this.#data.skills.get(commands[0].id)?.bid
+    return contents
   }
 
   #receive({ msg, dir, data: p }) {
@@ -168,7 +169,14 @@ export class OwnTable {
       // 下一席从货架前 12 字节的席号开始，席号前四字节仍属于上一条指令尾部。
       const next = players.find(g => g.shelf > mine?.shelf)
       const complete = p.length >= 13 && p.readUInt16BE(11) === players.length
-      this.#sync(p, mine?.shelf, mine?.table, !complete ? 0 : next ? next.shelf - 12 : p.length)
+      const contents = this.#sync(p, mine?.shelf, mine?.table, !complete ? 0 : next ? next.shelf - 12 : p.length)
+      // 只供相邻两次本席同步核对。实体号跨局会复用，必须连同棋种、装备归属、位置和朝向逐项一致。
+      if (complete && p[0] === this.#seat && this.funds && this.#layout.board?.length >= 3) {
+        const { chars, items } = contents.roster
+        this.syncKey = JSON.stringify([players.length, this.hp, this.funds.level,
+          chars.map(c => [c.entityId, c.chess, ...c.equips]).sort(),
+          items.map(i => [i.entityId, i.chess]).sort(), signature(contents.units)])
+      }
     } else if (msg === 306 || msg === 354) {
       const shelf = msg === 306 ? 12 : 19
       if (p[shelf - 12] !== this.#seat || p[shelf - 9] !== this.#round) return
@@ -184,6 +192,7 @@ export class OwnTable {
   }
 
   project(frame, round) {
+    this.syncKey = undefined
     if (round !== this.#round) {
       this.#round = round
       this.bondsConfirmed = false

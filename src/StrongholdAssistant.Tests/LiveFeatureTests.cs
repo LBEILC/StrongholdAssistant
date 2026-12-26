@@ -86,6 +86,33 @@ public sealed class LiveFeatureTests : IDisposable
     }
 
     [Fact]
+    public async Task InvalidResetRejectsLateFramesAndKeepsUnconfirmedJoinOutOfHistory()
+    {
+        var api = await Create();
+        await api.SaveSessionAsync(new(null, [], ["卡达"]));
+        _send(Frame);
+        var first = Assert.Single(api.History());
+        Assert.Single(api.LiveTargets);
+        _send(new("invalid", 2, 2));
+        _send(Frame with { Sequence = 99 });
+        Assert.Null(api.Match.ReplayTable);
+        Assert.Empty(api.LiveTargets);
+        Assert.Null(api.Placement);
+        _send(new("ready", 2, 3, 4, "V3_1_1", Frame.At));
+        Assert.Null(api.Match.Mode);
+        Assert.Null(api.Match.ReplayTable!.Shop);
+        Assert.Null(api.Match.ReplayTable.Board);
+        Assert.Null(api.Match.AdaptAdvice);
+        Assert.Empty(api.Match.BannedOperators);
+        Assert.Equal(first.Id, Assert.Single(api.History()).Id);
+        _send(Frame with { MatchId = 3, Sequence = 4 });
+        Assert.Equal(2, api.History().Length);
+        Assert.Equal(first, api.History().Single(r => r.Id == first.Id));
+        Assert.Equal(0, _screenshots);
+        await api.StopLiveAsync();
+    }
+
+    [Fact]
     public async Task HistoryKeepsOnlyConfirmedRoundStartsAndRespectsDeletion()
     {
         var api = await Create();

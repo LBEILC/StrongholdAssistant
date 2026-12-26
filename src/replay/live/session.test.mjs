@@ -11,8 +11,124 @@ function page() {
   const context = { atob, btoa, TextDecoder }
   assert.equal(runInNewContext(script, context, { contextCodeGeneration: { strings: false, wasm: false } }), true)
   assert.deepEqual(Object.keys(context), ['atob', 'btoa', 'TextDecoder', 'saLive'])
-  return batch => JSON.parse(JSON.stringify(context.saLive(batch)))
+  return (batch, reason) => JSON.parse(JSON.stringify(context.saLive(batch, reason)))
 }
+
+// #32 固定使用清单校验的匿名样本。下标从 0 起，不保存原包。
+function interruptedRound() {
+  const { frames } = sample('v3_1_1-single-full')
+  const live = page()
+  const before = live(frames.slice(0, 145))
+  assert.equal(before.round, 3)
+  assert.equal(before.fields.live.value.decision.family, 'bounty')
+  const broken = live([{ ...frames[144], data: '!' }])
+  assert.equal(broken.status, 'invalid')
+  assert.deepEqual(broken.fields, {})
+  assert.ok(broken.matchId > before.matchId)
+  return { live, before, broken, frames }
+}
+
+test('#32 第三回合异常清退后按完整本席同步恢复开局，第四回合只用新读数', () => {
+  const { live, before, broken, frames } = interruptedRound()
+  const waiting = live(null)
+  assert.equal(waiting.status, 'waiting')
+  assert.deepEqual(waiting.fields, {})
+  const prep = live(frames.slice(145, 159))
+  assert.equal(prep.matchId, broken.matchId)
+  assert.ok(prep.sequence > waiting.sequence)
+  assert.deepEqual(prep.fields.opening, before.fields.opening)
+  assert.equal(prep.fields.live.value.decision, undefined)
+  assert.equal(prep.fields.live.value.funds.startMoney, undefined)
+  assert.equal(prep.fields.shop.value.state, 'open')
+  const current = live(frames.slice(159, 449))
+  const uninterrupted = page()(frames.slice(0, 449))
+  assert.equal(current.round, 4)
+  assert.equal(current.fields.board.value.length, 8)
+  assert.ok(current.fields.board.value.every(c => c.charId))
+  assert.deepEqual(current.fields, uninterrupted.fields)
+})
+
+test('#32 宿主传入空载荷时仍需先清退，批中损坏不能越过新开局', () => {
+  const { frames } = sample('v3_1_1-single-full')
+  const empty = { ...frames[144], data: '' }
+  const sync = frames[158]
+  for (const tail of [[], [frames.find(f => f.msg === 300)]]) {
+    const live = page()
+    const before = live(frames.slice(0, 145))
+    assert.equal(live([empty, ...tail]).status, 'invalid')
+    assert.equal(live(null, 'invalid').status, 'waiting')
+    const next = live([sync])
+    if (tail.length) assert.deepEqual(next.fields, page()([sync]).fields)
+    else assert.deepEqual(next.fields.opening, before.fields.opening)
+  }
+})
+
+test('#32 分帧异常直接清退，跨回合重建；新 300 与接续帧同毫秒也要开新局', () => {
+  const { frames } = sample('v3_1_1-single-full')
+  const live = page()
+  const first = live(frames.slice(0, 109))
+  const cleared = live(null, 'invalid')
+  const resumed = live(frames.slice(109, 145))
+  assert.equal(resumed.matchId, cleared.matchId)
+  assert.ok(resumed.matchId > first.matchId)
+  assert.deepEqual(resumed.fields.opening, first.fields.opening)
+  const other = sample('v3_1_1-single-early-stop').frames.find(f => f.msg === 300)
+  const fresh = live([{ ...other, t: frames[144].t }])
+  assert.ok(fresh.matchId > resumed.matchId)
+  assert.deepEqual(fresh.fields, page()([other]).fields)
+  assert.equal(fresh.fields.opening.value.mapId, 'act3autochess_m04')
+  assert.equal(fresh.fields.board.valid, false)
+  assert.equal(fresh.fields.shop.valid, false)
+  assert.equal(live([frames[108]]), null)
+})
+
+test('#32 待核对时收到另一局开局或矛盾的同步，丢弃待恢复信息', () => {
+  const { live, frames } = interruptedRound()
+  live(null)
+  const other = sample('v3_1_1-single-early-stop').frames.find(f => f.msg === 300)
+  assert.deepEqual(live([other]).fields, page()([other]).fields)
+  const conflict = page()
+  conflict(frames.slice(0, 145))
+  const sync = frames[158]
+  const p = Buffer.from(sync.data, 'base64')
+  p[0] = 2
+  assert.equal(conflict([{ ...sync, data: p.toString('base64') }]).status, 'invalid')
+  conflict(null)
+  assert.deepEqual(conflict([sync]).fields, page()([sync]).fields)
+})
+
+test('#32 同席同版本未确认接入只给新帧，证据冲突后不能再取旧开局', () => {
+  const { live, frames } = interruptedRound()
+  live(null)
+  const sync = frames[158]
+  const p = Buffer.from(sync.data, 'base64')
+  // 固定样本首名干员的朝向，其他字段、时间、席位和回合完全相同。
+  assert.equal(p[171], 1)
+  p[171] = 2
+  const changed = { ...sync, data: p.toString('base64') }
+  const partial = live([changed])
+  assert.equal(partial.status, 'ready')
+  assert.deepEqual(partial.fields, page()([changed]).fields)
+  assert.equal(partial.fields.opening.valid, false)
+  assert.ok(partial.fields.board.value.every(c => c.charId === null))
+  assert.equal(live([sync]).fields.opening.valid, false)
+})
+
+test('#32 断开、重复清退、超时、迟到或缺段均不可恢复', () => {
+  for (const reason of ['disconnected', 'denied', 'clear', 'timeout', 'old', 'partial', 'deadline']) {
+    const { live, frames } = interruptedRound()
+    live(null, ['disconnected', 'denied'].includes(reason) ? reason : undefined)
+    if (reason === 'clear') live(null)
+    const sync = { ...frames[158] }
+    if (reason === 'timeout') sync.t += 90000
+    if (reason === 'old') sync.t = frames[144].t
+    const p = Buffer.from(sync.data, 'base64')
+    if (reason === 'partial') p.writeUInt16BE(2, 11)
+    if (reason === 'deadline') p.writeUInt32BE(0, 7)
+    sync.data = p.toString('base64')
+    assert.deepEqual(live([sync]).fields, page()([sync]).fields, reason)
+  }
+})
 
 for (const [name, first] of [
   ['v3_1-multi-early-stop', 5], ['v3_1-multi-full', 4], ['v3_1-multi-no300', 257],

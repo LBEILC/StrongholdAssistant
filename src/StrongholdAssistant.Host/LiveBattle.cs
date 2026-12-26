@@ -133,14 +133,24 @@ internal sealed class LiveBattle : IDisposable
         string value = await _controller!.CoreWebView2.ExecuteScriptAsync($"JSON.stringify(globalThis.saLive({input}))");
         if (_stop.IsCancellationRequested) return;
         var json = JsonSerializer.Deserialize<string>(value) ?? throw new InvalidDataException();
-        if (json != "null") _publish(_api.ReadLiveSnapshot(json));
+        if (json == "null") return;
+        var frame = _api.ReadLiveSnapshot(json);
+        // 脚本报告异常后会拒收旧同步。串行清退后再收下一批，界面仍显示解析失败。
+        if (frame.Status == "invalid") await ResetAsync("invalid");
+        else _publish(frame);
     }
 
     private async Task ResetAsync(string status)
     {
+        var cleared = new ReplayFrame(status);
         if (_controller != null)
-            await _controller.CoreWebView2.ExecuteScriptAsync("globalThis.saLive(null)");
-        if (!_stop.IsCancellationRequested) _publish(new(status));
+        {
+            // 立即推进宿主局号，避免清退与下一次同步之间仍能接收旧局回调。
+            var json = await _controller.CoreWebView2.ExecuteScriptAsync($"globalThis.saLive(null,{JsonSerializer.Serialize(status)})");
+            if (!_stop.IsCancellationRequested && json != "null" && _api.ReadLiveSnapshot(json) is { Status: "waiting" } frame)
+                cleared = frame with { Status = status };
+        }
+        if (!_stop.IsCancellationRequested) _publish(cleared);
     }
 
 #if DEBUG
