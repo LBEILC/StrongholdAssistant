@@ -6,13 +6,15 @@ using Microsoft.Web.WebView2.Core;
 
 namespace StrongholdAssistant.Host;
 
+internal enum BattleStage { Permission, Connection, Monitor, Stream, Decode, GameVersion }
+
 public partial class MainWindow
 {
     private IDisposable? SubscribeBattle(Action<ReplayFrame> publish)
     {
         if (!ProcessElevation.Current)
         {
-            publish(new("denied"));
+            publish(new("denied") { FailureStage = BattleStage.Permission });
             return null;
         }
         return new LiveBattle(this, _api, publish, () =>
@@ -53,11 +55,13 @@ internal sealed class LiveBattle : IDisposable
 
     private async Task RunAsync(Func<uint> game, CancellationToken stop)
     {
+        var stage = BattleStage.Connection;
         try
         {
             (uint Pid, BattleConnection? Connection) previous = default;
             while (!stop.IsCancellationRequested)
             {
+                stage = BattleStage.Connection;
                 uint pid = game();
                 var current = pid == 0 ? null : await Task.Run(() => BattleConnection.Find(pid), stop);
                 stop.ThrowIfCancellationRequested();
@@ -66,8 +70,9 @@ internal sealed class LiveBattle : IDisposable
                 {
                     _monitor?.Dispose();
                     _monitor = null;
-                    if (previous.Connection != null) await ResetAsync("disconnected");
+                    if (previous.Connection != null) await ResetAsync("disconnected", BattleStage.Connection);
                     stop.ThrowIfCancellationRequested();
+                    stage = BattleStage.Monitor;
                     if (current is { } connection) _monitor = new(connection);
                     previous = (pid, current);
                 }
@@ -75,7 +80,9 @@ internal sealed class LiveBattle : IDisposable
                 {
                     try
                     {
+                        stage = BattleStage.Stream;
                         var batch = _monitor.Drain();
+                        stage = BattleStage.Decode;
                         if (batch.Length > 0) await FeedAsync(batch);
                     }
                     catch (InvalidDataException) when (!stop.IsCancellationRequested)
@@ -83,25 +90,27 @@ internal sealed class LiveBattle : IDisposable
                         _monitor.Dispose();
                         _monitor = null;
                         previous = default;
-                        await ResetAsync("invalid");
+                        await ResetAsync("invalid", stage);
                     }
                 }
                 await Task.Delay(pid == 0 ? 500 : _monitor == null ? 60 : 100, stop);
             }
         }
         catch (Exception) when (stop.IsCancellationRequested) { }
-        catch (Exception ex)
-        {
-            string status = ex switch
-            {
-                UnauthorizedAccessException or System.ComponentModel.Win32Exception { NativeErrorCode: 5 }
-                    or COMException { HResult: unchecked((int)0x80070005) } => "denied",
-                DllNotFoundException or EntryPointNotFoundException => "incompatible",
-                _ => "disconnected"
-            };
-            _publish(new(status));
-        }
+        catch (Exception ex) { _publish(Failure(ex, stage)); }
         finally { Dispose(); }
+    }
+
+    internal static ReplayFrame Failure(Exception error, BattleStage stage)
+    {
+        string status = error switch
+        {
+            UnauthorizedAccessException or System.ComponentModel.Win32Exception { NativeErrorCode: 5 }
+                or COMException { HResult: unchecked((int)0x80070005) } => "denied",
+            DllNotFoundException or EntryPointNotFoundException when stage == BattleStage.Monitor => "componentUnavailable",
+            _ => "disconnected"
+        };
+        return new(status) { FailureStage = stage };
     }
 
     private async Task EnsureEngineAsync()
@@ -136,11 +145,11 @@ internal sealed class LiveBattle : IDisposable
         if (json == "null") return;
         var frame = _api.ReadLiveSnapshot(json);
         // 脚本报告异常后会拒收旧同步。串行清退后再收下一批，界面仍显示解析失败。
-        if (frame.Status == "invalid") await ResetAsync("invalid");
+        if (frame.Status == "invalid") await ResetAsync("invalid", BattleStage.Decode);
         else _publish(frame);
     }
 
-    private async Task ResetAsync(string status)
+    private async Task ResetAsync(string status, BattleStage stage)
     {
         var cleared = new ReplayFrame(status);
         if (_controller != null)
@@ -150,7 +159,7 @@ internal sealed class LiveBattle : IDisposable
             if (!_stop.IsCancellationRequested && json != "null" && _api.ReadLiveSnapshot(json) is { Status: "waiting" } frame)
                 cleared = frame with { Status = status };
         }
-        if (!_stop.IsCancellationRequested) _publish(cleared);
+        if (!_stop.IsCancellationRequested) _publish(cleared with { FailureStage = stage });
     }
 
 #if DEBUG
@@ -161,7 +170,8 @@ internal sealed class LiveBattle : IDisposable
         if (packets == null || packets.Length == 0)
         {
             _testStream = new();
-            await ResetAsync(packets == null ? "disconnected" : "denied");
+            if (packets == null) await ResetAsync("disconnected", BattleStage.Connection);
+            else await ResetAsync("denied", BattleStage.Permission);
             return;
         }
         var game = new BattleConnection(0x0100000a, 52000, 0x0200000a, 6100);

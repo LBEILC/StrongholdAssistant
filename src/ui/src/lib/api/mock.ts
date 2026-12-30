@@ -8,6 +8,7 @@ import intel from '../mock/enemy-intel.json'
 import type { MatchSource, ShopAdvice } from './types'
 import { emptyMatch } from '../matchSource'
 import { replayCases, replaySample } from '../mock/replay'
+import { sameCell } from '../placement'
 
 const catalog = raw as unknown as Catalog
 // 悬赏（任务 201）和本回合怪组（任务 200）：数据生成前用游戏数据里抽出来的一份；悬赏怪不在敌人目录里的先补上
@@ -554,7 +555,7 @@ if (location.search.includes('bonds')) {
 }
 
 // 小棋盘（任务 169）：从真数据裁了 m01、m05 两张图的第 6 回合和铳的首领回合（board.json）。
-// ?boss 看联机首领回合（两边棋盘），?solo 单人；?placement 给一份假的站位推荐（推荐还没接，平时为 null）
+// ?boss 看联机首领回合（两边棋盘），?solo 单人；?placement 给一份假的站位推荐
 const boardListeners = new Set<(b: BoardView | null) => void>()
 function board(): BoardView | null {
   const m = (boardData as Record<string, any>)[field.mapId ?? '']
@@ -566,14 +567,26 @@ function board(): BoardView | null {
   return { mapId: field.mapId!, round: boss ? 14 : 6, bossRound: boss, solo: location.search.includes('solo'), walkable: m.walkable, cells: cells ?? null, bossWalkable: m.bossWalkable, routes: lv.routes, bossSpots: lv.bossSpots, side: boss ? side : null }
 }
 const placementListeners = new Set<(p: PlacementPlan | null) => void>()
+let screenshotPlan = false
+export function openPlacementSample() {
+  screenshotPlan = true
+  const at = field.updatedAt
+  match.covenantBar = [
+    { id: 'siracusa', level: 2, layers: 27, round: 6, at },
+    { id: 'stead', level: 1, layers: 8, round: 5, at },
+    { id: 'arcane', level: 1, layers: null, round: 6, at },
+  ]
+}
 const placement = (): PlacementPlan | null => {
-  if (!planning && !location.search.includes('placement')) return null
+  if (!planning && !screenshotPlan) return null
+  const first = planning ? 'egir' : 'siracusa'
+  const second = planning ? 'ursus' : 'stead'
   const at = (zone: 'bench' | 'board', col: number, row: number) => ({ zone, col, row })
   const go = (operator: string, from: [string, number, number], to: [string, number, number], facing: PlacementPlan['moves'][number]['facing'] = 'left') =>
     ({ operator, from: at(from[0] as 'board', from[1], from[2]), to: at(to[0] as 'board', to[1], to[2]), facing: to[0] === 'bench' ? null : facing })
   return {
     basedOn: field.updatedAt,
-    computedAt: new Date().toISOString(),
+    computedAt: new Date(Date.parse(field.updatedAt) + 1000 + ['leak', 'balanced', 'layers'].indexOf(settings.placementGoal)).toISOString(),
     moves: planning ? [
       go('斯卡蒂', ['board', 4, 0], ['board', 3, 0], 'right'),
       go('烈夏', ['board', 4, 1], ['board', 4, 1], 'up'),
@@ -589,8 +602,8 @@ const placement = (): PlacementPlan | null => {
       go('莎草', ['board', 1, 0], ['bench', 2, 0]),
       go('风絮', ['bench', 6, 0], ['bench', 6, 0]),
     ],
-    guessed: planning ? 0 : 1,
-    skipped: planning ? [] : [at('bench', 3, 0)],
+    guessed: field.units.filter(u => u.status === 'pending').length,
+    skipped: field.units.filter(u => !u.operator).map(u => at(u.zone, u.col, u.row)),
     goal: settings.placementGoal,
     recommended: {
       enemies: 41.5,
@@ -599,7 +612,7 @@ const placement = (): PlacementPlan | null => {
         { label: '萨卡兹大剑组长 + 源石虫', chance: 0.6, enemies: 40, leaked: 0.3 },
         { label: '宿主士兵 + 源石虫', chance: 0.4, enemies: 44, leaked: 1.1 },
       ],
-      layers: [{ covenant: 'siracusa', layers: settings.placementGoal === 'layers' ? 9 : 6 }, { covenant: 'stead', layers: 3 }],
+      layers: [{ covenant: first, layers: settings.placementGoal === 'layers' ? 9 : 6 }, { covenant: second, layers: 3 }],
     },
     current: {
       enemies: 41.5,
@@ -608,9 +621,9 @@ const placement = (): PlacementPlan | null => {
         { label: '萨卡兹大剑组长 + 源石虫', chance: 0.6, enemies: 40, leaked: 1.8 },
         { label: '宿主士兵 + 源石虫', chance: 0.4, enemies: 44, leaked: 3.3 },
       ],
-      layers: [{ covenant: 'siracusa', layers: 4 }, { covenant: 'stead', layers: 2 }],
+      layers: [{ covenant: first, layers: 4 }],
     },
-    assumptions: ['潜能都按 1 算', '盟约层数按 0 算', '出怪按本回合可能的怪组平均'],
+    assumptions: ['潜能都按 1 算', '出怪按本回合可能的怪组平均'],
   }
 }
 
@@ -655,7 +668,7 @@ const liveScene = query?.get('matchLive')
 const scene = liveScene ?? query?.get('matchPreview')
 const tableScene = liveScene === 'save-failed' || liveScene === 'ready' || liveScene === 'planning' ? 'table' : scene
 const sample = import.meta.env.DEV && tableScene && replayCases.some(id => tableScene === id) ? replaySample(tableScene) : null
-const hasSource = !!sample || (!!scene && ['waiting', 'ready', 'partial', 'disconnected', 'invalid', 'incompatible', 'denied'].includes(scene))
+const hasSource = !!sample || liveScene === 'componentUnavailable' || (!!scene && ['waiting', 'ready', 'partial', 'disconnected', 'invalid', 'incompatible', 'denied'].includes(scene))
 const live = hasSource && !!liveScene
 const sourceKey = import.meta.env.DEV ? (live ? 'mock.matchLive.' : 'mock.matchPreview.') + scene : ''
 const sampleField = field
@@ -693,10 +706,15 @@ export function openLiveSample() {
       sure('board', 4, 2, 4, '水月', 'passive'), sure('bench', 2, 0, 4, '水月', 'passive')],
     roster: ['斯卡蒂', '烈夏', '水月'].map(operator => ({ operator, source: 'passive', at, sold: false })),
   }
+  for (const unit of field.units) unit.facing = table.board!.find(p => p.col === unit.col && p.row === unit.row)?.facing ?? null
   match = {
     ...emptyMatch(), source: 'recognized', solo: true, replayTable: table,
     covenants: ['egir', 'ursus', 'raid', 'skillful'].map(id => ({ id, incomplete: false })),
-    covenantBar: [{ id: 'egir', level: 1, layers: 0, round: 6, at }],
+    covenantBar: [
+      { id: 'egir', level: 1, layers: 0, round: 6, at },
+      { id: 'ursus', level: 1, layers: 12, round: 5, at },
+      { id: 'skillful', level: 1, layers: null, round: 6, at },
+    ],
     economy: economy(), strategyAdvice: strategyAdvice(), roundEnemies,
   }
   refreshMarks()
@@ -746,7 +764,7 @@ function openSource(mode: MatchSource['mode']) {
     }
     return
   }
-  if (scene === 'disconnected' || scene === 'invalid' || scene === 'incompatible' || (live && scene === 'denied')) source.status = scene
+  if (scene === 'disconnected' || scene === 'invalid' || scene === 'incompatible' || (live && (scene === 'denied' || scene === 'componentUnavailable'))) source.status = scene
   if (scene === 'ready' || scene === 'partial') {
     source.status = 'ready'
     const at = new Date().toISOString()
@@ -775,6 +793,7 @@ if (hasSource) {
   openSource(localStorage.getItem(sourceKey) === 'screenshot' ? 'screenshot' : 'passive')
   settings.autoCheckUpdate = settings.plazaNotices = false
 }
+if (query?.has('placement')) openPlacementSample()
 
 function pushSource() {
   sourceListeners.forEach((cb) => cb({ ...source }))
@@ -868,11 +887,31 @@ export const mockApi: Api = {
           : field.units,
     }
     fieldListeners.forEach((cb) => cb(structuredClone(field)))
+    if (screenshotPlan) placementListeners.forEach(cb => cb(placement()))
     return wait(field, 0)
   },
   board: () => wait(planning ? { ...board()!, solo: true } : hasSource && source.mode === 'passive' ? sample?.terrain ?? null : fieldReady ? board() : null, 0),
   bossBoard: (q) => wait(bossBoard(q), 0),
   placement: () => wait(fieldReady ? placement() : null, 0),
+  // 仅供离线交互走查。固定同一套输入，模拟局面过期、错误与延迟返回。
+  async previewPlacement({ basedOn, computedAt, moves }) {
+    const plan = placement()
+    if (!plan || plan.basedOn !== basedOn || plan.computedAt !== computedAt)
+      return { outcome: null, assumptions: [], error: '场上已变化，请重新推演' }
+    if (query?.get('placement') === 'error') return wait({ outcome: null, assumptions: [], error: '当前摆法无法推演' })
+    const matches = plan.moves.every(m => {
+      const change = moves.find(x => sameCell(x.from, m.from))
+      const dir = change ? change.facing : field.units.find(u => sameCell(u, m.from))?.facing ?? null
+      return sameCell(change?.to ?? m.from, m.to) && dir === m.facing
+    })
+    const outcome = structuredClone(matches ? plan.recommended! : plan.current!)
+    if (!matches && moves.length) {
+      const n = moves.reduce((v, m) => v + m.to.row + m.to.col + ['up', 'right', 'down', 'left', null].indexOf(m.facing), 0)
+      outcome.leaked = (n % 8) / 2
+      outcome.layers[0].layers = n % 7 + 0.5
+    }
+    return wait({ outcome, assumptions: [], error: null }, query?.get('placement') === 'slow' ? 1200 : 120)
+  },
   onBoard: (cb) => {
     boardListeners.add(cb)
     return () => boardListeners.delete(cb)

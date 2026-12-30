@@ -162,12 +162,26 @@
   const matchPrint = $derived([m.covenants.filter((c) => c.incomplete).map((c) => c.id).sort().join(','), m.bossId, m.mode?.id].join('|'))
   const focusHits = $derived([...focusCovsHit, ...focusOpsHit])
   // 旁路换局会重建页面，上一局关闭的提醒不带到新局；隔离预览不访问本机存储。
-  const savedDismissal = app.preview || app.livePassive ? null : localStorage.getItem(DISMISS_KEY)
-  let dismissed = $state<{ match: string; hits: string[] }>(JSON.parse(savedDismissal ?? 'null') ?? { match: '', hits: [] })
+  function savedDismissal(): { match: string; hits: string[] } | null {
+    if (app.preview || app.livePassive) return null
+    try {
+      return JSON.parse(localStorage.getItem(DISMISS_KEY) ?? 'null')
+    } catch {
+      // 隔离的截图场景禁用本机存储，关闭提醒只对当前页面生效。
+      return null
+    }
+  }
+  let dismissed = $state(savedDismissal() ?? { match: '', hits: [] })
   const focusDismissed = $derived(dismissed.match === matchPrint && focusHits.every((h) => dismissed.hits.includes(h)))
   const dismissFocus = () => {
     dismissed = { match: matchPrint, hits: focusHits }
-    if (capture) localStorage.setItem(DISMISS_KEY, JSON.stringify(dismissed))
+    if (capture) {
+      try {
+        localStorage.setItem(DISMISS_KEY, JSON.stringify(dismissed))
+      } catch {
+        // 不可写时保留本页刚刚关闭的状态。
+      }
+    }
   }
   const edit = $derived(app.matchEdit)
   // 清空本局要点两次：第一次变成「确认清空」，3 秒内不点就恢复

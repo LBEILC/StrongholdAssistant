@@ -13,7 +13,11 @@ internal sealed record ReplayFrame(string Status, long MatchId = 0, long Sequenc
     ReplayBoardUnit[]? Board = null, ReplayBench? Bench = null, ReplayShop? Shop = null,
     string? Phase = null, int? Hp = null, ReplayFunds? Funds = null, string? StrategyId = null,
     string? BossId = null, string? HiddenBossId = null, string[]? EnemyTypes = null, string[]? BannedOperators = null,
-    AdaptReading? Decision = null);
+    AdaptReading? Decision = null)
+{
+    // 只在宿主内传递，不能由输入快照指定。
+    internal BattleStage? FailureStage { get; init; }
+}
 
 internal sealed record ReplayFunds([property: JsonRequired] int Money, [property: JsonRequired] int Level,
     int? UpgradeCost, int? StartMoney);
@@ -117,12 +121,15 @@ public sealed partial class HostApi
                 return new("invalid");
             if (input.Status == "waiting")
                 return new("waiting", input.MatchId, input.Sequence ?? 0);
-            if (input.Status is "invalid" or "disconnected" or "incompatible")
+            if (input.Status == "incompatible")
+                return new("incompatible", input.MatchId, input.Sequence ?? 0) { FailureStage = BattleStage.GameVersion };
+            if (input.Status is "invalid" or "disconnected")
                 return new(input.Status, input.MatchId, input.Sequence ?? 0);
             if (input.Status != "ready" || input.MatchId <= 0 || input.Sequence is not > 0 ||
                 input.EventTime is not (>= 0 and <= 253402300799999) || input.Round is <= 0 or > 15 ||
                 input.ErrorLine is not null) return new("invalid");
-            if (input.GameVersion is not ("V3_1" or "V3_1_1")) return new("incompatible", input.MatchId, input.Sequence.Value);
+            if (input.GameVersion is not ("V3_1" or "V3_1_1"))
+                return new("incompatible", input.MatchId, input.Sequence.Value) { FailureStage = BattleStage.GameVersion };
 
             var at = DateTimeOffset.FromUnixTimeMilliseconds(input.EventTime.Value).ToString("O");
             GameModeInfo? mode = null;

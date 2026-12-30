@@ -67,6 +67,7 @@ export const bridgeApi: Api = {
   board: call('board'),
   bossBoard: call('bossBoard'),
   placement: call('placement'),
+  previewPlacement: call('previewPlacement'),
   rescan: call('rescan'),
   setMatchStrategy: call('setMatchStrategy'),
   setCovenantIncomplete: call('setCovenantIncomplete'),

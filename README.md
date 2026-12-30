@@ -5,7 +5,7 @@
   <a href="LICENSE"><strong>GPLv3</strong></a>
   <a href="#安装"><img src=".github/readme/button-platform.png" alt="平台：Windows x64" height="36"></a>
   <a href="https://github.com/LBEILC/StrongholdAssistant/issues"><img src=".github/readme/button-feedback.png" alt="问题反馈" height="36"></a>
-  <a href="https://qm.qq.com/q/bfkYN5kNGw"><img src=".github/readme/button-qq.png" alt="QQ 交流群 1137698636" height="36"></a>
+  <a href="https://qm.qq.com/q/qiZc3GLNqE"><img src=".github/readme/button-qq.png" alt="QQ 交流群 1141846788" height="36"></a>
   <br>
   <sub>GitHub 下不动？已有 Mirror酱 CDK 可以 <a href="https://mirrorchyan.com/zh/projects?rid=StrongholdAssistant">前往 Mirror酱 高速下载</a></sub>
 </p>
@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  QQ 交流群 <b>1137698636</b> · <a href="https://qm.qq.com/q/bfkYN5kNGw">点击链接加入群聊【高效雅雅·卫戍协议助手交流4群】</a>（一群 1132134217、二群 1131280375、三群 1091758736 已满）
+  QQ 交流群 <b>1141846788</b> · <a href="https://qm.qq.com/q/qiZc3GLNqE">点击链接加入群聊【高效雅雅·卫戍协议助手交流5群】</a>（一群 1132134217、二群 1131280375、三群 1091758736、四群 1137698636 已满）
 </p>
 
 <br>
@@ -76,6 +76,8 @@
 4. **商店**：要买的干员和装备都在侧栏顶部的 **追踪列表** 里，游戏商店里会给这些卡描框；本局页顶部写着回合、资金和下回合大约有多少钱。不想再标的，点一下头像取消。
 5. **休整期**：本局页的 **场上** 小棋盘显示认出的人，带问号的点一下从 3 个候选里选；下面的 **站位推荐** 写着要挪几个人、现在和照推荐各预计漏几只。推荐站位、待确认的问号、敌人路线也能直接画在游戏画面上。
 6. **打完**：这一局自动记进 **历史**。点 **清空** 清掉本局信息，准备下一局。
+
+想试试另一种站位，可以在本局页点 **手动推演** 或 **从推荐开始**。选中干员后可改朝向，点空格移动，点另一名干员交换，也可以直接拖动。**本局已有** 显示读到的层数，**现在**、**推荐**、**推演** 分别显示三种摆法本回合预计增加的层数，不能相加。「未估算」不代表零。点 **还原退出** 回到现场，试摆不会操作游戏。
 
 > [!TIP]
 > 侧栏挡视线时：点标题栏的收起按钮缩成细条，或者按快捷键（默认 <kbd>Alt</kbd>+<kbd>S</kbd>）；编阵容、逛广场嫌窄，点 **展开为工作台** 变成宽窗口。全屏或右边放不下时，侧栏盖在游戏画面左侧。画在游戏上的东西（商店标记、路线、推荐站位、待确认提示）在设置里逐项开关。
@@ -235,7 +237,7 @@ dotnet run --project src/StrongholdAssistant.Host
 </tr>
 <tr>
 <td><img src=".github/readme/chip-community.png" alt="交流" width="112"></td>
-<td>QQ 交流群 <b>1137698636</b>：<a href="https://qm.qq.com/q/bfkYN5kNGw">点击链接加入群聊【高效雅雅·卫戍协议助手交流4群】</a>（一群 1132134217、二群 1131280375、三群 1091758736 已满）。使用问题和建议也可以在 <a href="https://github.com/LBEILC/StrongholdAssistant/issues">Issues</a> 提；识别不了的话，附上设置里导出的诊断包最好。</td>
+<td>QQ 交流群 <b>1141846788</b>：<a href="https://qm.qq.com/q/qiZc3GLNqE">点击链接加入群聊【高效雅雅·卫戍协议助手交流5群】</a>（一群 1132134217、二群 1131280375、三群 1091758736、四群 1137698636 已满）。使用问题和建议也可以在 <a href="https://github.com/LBEILC/StrongholdAssistant/issues">Issues</a> 提；识别不了的话，附上设置里导出的诊断包最好。</td>
 </tr>
 <tr>
 <td><img src=".github/readme/chip-license.png" alt="许可" width="112"></td>

@@ -74,6 +74,56 @@ public sealed class MatchSourceLiveTests : IDisposable
     }
 
     [Fact]
+    public async Task MonitorAndVersionFailuresStayPassiveUntilManualSwitchAndIgnoreLateCallbacks()
+    {
+        var api = await Create();
+        var pipes = new List<Action<ReplayFrame>>();
+        int screenshots = 0;
+        api.EnableLive(() => screenshots++, pending => pending, publish => { pipes.Add(publish); return null; });
+        var first = Assert.Single(pipes);
+        first(Ready);
+        var version = api.ReadLiveSnapshot("""
+            {"mode":"passive","status":"ready","matchId":1,"sequence":4,"eventTime":1000,"gameVersion":"future","fields":{}}
+            """);
+        Assert.Equal(BattleStage.GameVersion, version.FailureStage);
+        first(version);
+        Assert.Equal(new("passive", "incompatible"), await State(api));
+        Assert.Null(api.Match.ReplayTable);
+        var failure = LiveBattle.Failure(new EntryPointNotFoundException(), BattleStage.Monitor);
+        first(failure);
+        Assert.Equal(new("passive", "componentUnavailable"), await State(api));
+        await api.ResetMatchAsync();
+        Assert.Equal(new("passive", "componentUnavailable"), await State(api));
+        Assert.False(api.ScreenshotsAllowed);
+        Assert.Equal(0, screenshots);
+
+        Assert.Equal(new("screenshot", "waiting"), await Select(api, "screenshot"));
+        Assert.Equal(1, screenshots);
+        first(failure);
+        first(Ready with { MatchId = 2 });
+        Assert.Equal(new("screenshot", "waiting"), await State(api));
+        Assert.Null(api.Match.ReplayTable);
+        Assert.Equal(new("passive", "waiting"), await Select(api, "passive"));
+        pipes[1](Ready);
+        first(failure);
+        first(version);
+        Assert.Equal(new("passive", "ready"), await State(api));
+        Assert.NotNull(api.Match.ReplayTable);
+        Assert.Equal(1, screenshots);
+        await api.StopLiveAsync();
+    }
+
+    [Fact]
+    public void OnlyMissingMonitorComponentsReportComponentUnavailable()
+    {
+        Assert.Equal("componentUnavailable", LiveBattle.Failure(new DllNotFoundException(), BattleStage.Monitor).Status);
+        Assert.Equal("componentUnavailable", LiveBattle.Failure(new EntryPointNotFoundException(), BattleStage.Monitor).Status);
+        Assert.Equal("disconnected", LiveBattle.Failure(new DllNotFoundException(), BattleStage.Connection).Status);
+        Assert.Equal("disconnected", LiveBattle.Failure(new InvalidOperationException(), BattleStage.Decode).Status);
+        Assert.Equal("denied", LiveBattle.Failure(new UnauthorizedAccessException(), BattleStage.Monitor).Status);
+    }
+
+    [Fact]
     public async Task ReconnectAndNextMatchAcceptNewFramesWithoutLeakingPriorEdits()
     {
         var api = await Create();

@@ -15,8 +15,15 @@ export function sourceStatus({ status, mode }: MatchSource, preview = false) {
     disconnected: '数据来源已断开',
     denied: '缺少管理员权限',
     invalid: '数据解析失败',
-    incompatible: '不支持此数据版本',
+    componentUnavailable: 'Windows 监听组件不可用',
+    incompatible: '不支持此对局数据版本',
   }[status]
+}
+
+export function passiveIssue(status: MatchSource['status']) {
+  if (status === 'denied') return '内置旁路需要管理员权限。请以管理员身份重启助手，或手动选择「截图识别」。'
+  if (status === 'componentUnavailable') return 'Windows 监听组件 PktMonApi.dll 或其接口不可用。可手动选择「截图识别」。'
+  if (status === 'incompatible') return '助手暂不支持当前对局的数据版本。可手动选择「截图识别」。'
 }
 
 export const emptyMatch = (): MatchInfo => ({

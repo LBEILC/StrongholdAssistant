@@ -79,7 +79,7 @@ public sealed partial class HostApi
             int tier = piece.Tier ?? piece.ChessId["chess_char_".Length] - '0';
             units.Add(new(piece.Zone, col.Value, piece.Row, tier, name, name == null ? null : "passive")
             {
-                Elite = piece.Elite, Equipment = LiveEquipment(piece.Equipment)
+                Elite = piece.Elite, Equipment = LiveEquipment(piece.Equipment), Facing = (piece as ReplayBoardUnit)?.Facing
             });
         }
 

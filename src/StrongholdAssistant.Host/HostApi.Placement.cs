@@ -44,6 +44,7 @@ public sealed partial class HostApi
         lock (_placementGate)
         {
             if (!force && _placementSignature == "") return;
+            _previewStop?.Cancel();
             _placementStop?.Cancel();
             _placementGeneration++;
             _placementSignature = "";
@@ -65,7 +66,8 @@ public sealed partial class HostApi
         var snapshot = new PlacementField(field.MapId, field.UpdatedAt, field.Units
             .OrderBy(u => u.Zone, StringComparer.Ordinal).ThenBy(u => u.Row).ThenBy(u => u.Col)
             .Select(u => new PlacementUnit(u.Zone, u.Col, u.Row, u.Operator, u.Status == "auto" ? "sure" : u.Status, u.Elite,
-                u.Equipment?.OrderBy(e => e.Name, StringComparer.Ordinal).ThenBy(e => e.Elite).ToArray())).ToArray())
+                u.Equipment?.OrderBy(e => e.Name, StringComparer.Ordinal).ThenBy(e => e.Elite).ToArray())
+                { Facing = u.Facing }).ToArray())
         {
             Summons = (field.Summons ?? []).OrderBy(s => s.Zone, StringComparer.Ordinal).ThenBy(s => s.Row).ThenBy(s => s.Col).ToArray()
         };
@@ -134,6 +136,7 @@ public sealed partial class HostApi
     {
         var signature = PlacementSignature(input);
         bool changedTime = field.UpdatedAt != _placementField?.UpdatedAt;
+        if (changedTime || signature != _placementSignature) _previewStop?.Cancel();
         _placementField = field;
         if (signature == _placementSignature)
         {

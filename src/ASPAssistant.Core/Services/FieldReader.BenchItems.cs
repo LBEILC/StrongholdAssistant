@@ -44,7 +44,7 @@ public sealed partial class FieldReader
         {
             var path = Path.Combine(PackageLayout.Root, "ui", "assets", "data", "equipment", item.Name + ".webp");
             if (!File.Exists(path)) continue;
-            using var original = Cv2.ImRead(path, ImreadModes.Unchanged);
+            using var original = TemplateImage.Load(path, ImreadModes.Unchanged);
             if (original.Channels() != 4) continue;
             foreach (int size in new[] { 33, 35, 37, 39, 41, 43, 45 })
             {

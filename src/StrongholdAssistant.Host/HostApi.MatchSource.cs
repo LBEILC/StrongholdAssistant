@@ -70,10 +70,16 @@ public sealed partial class HostApi
         private string _editedAt = "";
         public MatchSourceState State { get; private set; } = new("passive", "waiting");
 
+        private void SetState(MatchSourceState state, BattleStage? stage = null)
+        {
+            State = state;
+            if (Live) api._diagnostics.RecordMatchSource(state, stage);
+        }
+
         public void Start()
         {
-            if (File.Exists(_path) && File.ReadAllText(_path) == "\"screenshot\"")
-                State = new("screenshot", "waiting");
+            bool screenshot = File.Exists(_path) && File.ReadAllText(_path) == "\"screenshot\"";
+            SetState(new(screenshot ? "screenshot" : "passive", "waiting"));
             Connect();
         }
 
@@ -93,7 +99,7 @@ public sealed partial class HostApi
                 _cleared = false;
                 ClearEdits();
             }
-            State = new(mode, "waiting");
+            SetState(new(mode, "waiting"));
             _sequence = 0;
             _round = _editRound;
             Connect();
@@ -130,7 +136,7 @@ public sealed partial class HostApi
         public void SetScreenshotStatus(string status)
         {
             if (ScreenshotSession == null || State.Status == status) return;
-            State = State with { Status = status };
+            SetState(new(State.Mode, status));
             api.Changed?.Invoke("matchSource", State);
         }
 
@@ -182,7 +188,7 @@ public sealed partial class HostApi
                     if (frame.Sequence > 0) _sequence = frame.Sequence;
                     if (!Live) ++_generation;
                 }
-                State = State with { Status = frame.Status };
+                SetState(new(State.Mode, frame.Status), frame.FailureStage);
                 received = true;
                 api.ApplyFrame(frame.Status == "ready" ? frame : null, changedMatch);
             }
@@ -226,7 +232,9 @@ public sealed partial class HostApi
             if (!Live) ++_generation;
             ClearEdits();
             _cleared = true;
-            State = State with { Status = "waiting" };
+            // 清空本局不会重启已因权限或系统组件不可用而停止的订阅。
+            if (!Live || State.Status is not ("componentUnavailable" or "denied"))
+                SetState(new(State.Mode, "waiting"));
             api.ApplyFrame(null, true);
         }
     }

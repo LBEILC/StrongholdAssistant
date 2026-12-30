@@ -2,7 +2,7 @@
   import { sheet } from '../lib/sheet'
   import { fade } from 'svelte/transition'
   import { app, type SettingsTab } from '../lib/state.svelte'
-  import { sourceNames } from '../lib/matchSource'
+  import { passiveIssue, sourceNames } from '../lib/matchSource'
   import Seg from './Seg.svelte'
   import { fontStack } from '../lib/fonts'
   import { ACCENTS } from '../lib/accent'
@@ -52,7 +52,7 @@
     { v: 2, label: '200%' },
   ]
   const REPO = 'https://github.com/LBEILC/StrongholdAssistant'
-  const QQ = 'https://qm.qq.com/q/bfkYN5kNGw' // 一群 1132134217、二群 1131280375、三群 1091758736 已满，2026-12-12 起指向四群
+  const QQ = 'https://qm.qq.com/q/qiZc3GLNqE' // 一群 1132134217、二群 1131280375、三群 1091758736、四群 1137698636 已满，2026-12-27 起指向五群
   const close = () => (app.settingsOpen = false)
   const set = <K extends keyof typeof app.settings>(k: K, v: (typeof app.settings)[K]) => {
     app.settings[k] = v
@@ -229,6 +229,7 @@
 
   const matchModes = ['passive', 'screenshot'] as const
   const sourceView = app.sourceView
+  const sourceIssue = $derived(app.livePassive && sourceView.source && !sourceView.switching && passiveIssue(sourceView.source.status))
   async function selectSource(button: HTMLButtonElement, mode: typeof matchModes[number]) {
     if (sourceView.switching) return
     await app.matchSource!.select(mode)
@@ -541,12 +542,12 @@
             {/each}
           </div>
         {/if}
-        <p class="note" class:bad={!!sourceView.error || (app.livePassive && sourceView.source?.status === 'denied' && !sourceView.switching)} role="status">
+        <p class="note" class:bad={!!sourceView.error || !!sourceIssue} role="status">
           {#if sourceView.error === 'read'}无法读取对局数据
           {:else if !sourceView.source}正在读取数据来源…
           {:else if sourceView.error === 'switch'}切换失败，仍使用{sourceNames[sourceView.source.mode]}
           {:else if sourceView.switching}正在切换…
-          {:else if app.livePassive && sourceView.source.status === 'denied'}内置旁路需要管理员权限。请以管理员身份重启助手，或手动选择「截图识别」。
+          {:else if sourceIssue}{sourceIssue}
           {:else if app.sourceKind === 'live'}内置旁路需要管理员权限。选择保存在当前配置中，不会自动切换或从其他来源补充。{#if app.livePassive}在「本局」的本席实况中查看商店标记、敌人路线和站位推荐。{/if}
           {:else}选择保存在当前配置中。缺少数据时不会自动切换或从其他来源补充
           {/if}
@@ -1429,7 +1430,7 @@
 
     <section class="about">
       <button class="link" onclick={() => api.openUrl(REPO)}>GitHub 开源地址</button>
-      <button class="link" onclick={() => api.openUrl(QQ)}>QQ 交流群 1137698636（一群、二群、三群已满）</button>
+      <button class="link" onclick={() => api.openUrl(QQ)}>QQ 交流群 1141846788（一群、二群、三群、四群已满）</button>
       <p>非官方玩家自制工具，与鹰角网络无关。游戏美术与数据归上海鹰角网络所有。</p>
     </section>
     {/if}

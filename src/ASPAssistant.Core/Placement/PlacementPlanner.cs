@@ -1,5 +1,6 @@
 // 2026-11-15：从 CarlosDJY d3dc2f9 移植计算核心与测试，适配本项目输入和数据，保留原声明。
 // Modified for ASP Assistant Regulation on 2026-11-14; see NOTICE.
+// 2026-12-29：评估现场和手动摆位时保留已知或指定的朝向。
 using System.Text.RegularExpressions;
 using ASPAssistant.Core.Models;
 
@@ -2264,9 +2265,11 @@ public sealed class PlacementPlanner
             foreach (var key in pl.Keys.ToArray())
             {
                 cancel.ThrowIfCancellationRequested();
+                if (_options.Pins.ContainsKey(key)) continue;
                 var best = pl[key];
                 foreach (var facing in Faces)
                 {
+                    cancel.ThrowIfCancellationRequested();
                     pl[key] = (best.Cell, facing);
                     double value = score(pl);
                     if (value > bestScore) { best = pl[key]; bestScore = value; }

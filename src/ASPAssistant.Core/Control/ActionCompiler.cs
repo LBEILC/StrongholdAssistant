@@ -51,10 +51,11 @@ public sealed partial class ActionCompiler : IActionCompiler, IDisposable
         _expandedCamera = Camera("expanded");
         _collapsedCamera = Camera("collapsed");
         _routes = new(_data);
-        _frozenCard = OpenCvSharp.Cv2.ImRead(Path.Combine(_data, "control", "shop-frozen-closure.png"), OpenCvSharp.ImreadModes.Grayscale);
-        _emptyCard = OpenCvSharp.Cv2.ImRead(Path.Combine(_data, "control", "shop-empty-closure.png"), OpenCvSharp.ImreadModes.Grayscale);
-        _untimedClocks = new[] { "closure", "terminal", "ursus" }.Select(theme => OpenCvSharp.Cv2.ImRead(
-            Path.Combine(_data, "control", $"rest-untimed-{theme}.png"), OpenCvSharp.ImreadModes.Grayscale)).ToArray();
+        OpenCvSharp.Mat Template(string name) =>
+            TemplateImage.Load(Path.Combine(_data, "control", name), OpenCvSharp.ImreadModes.Grayscale);
+        _frozenCard = Template("shop-frozen-closure.png");
+        _emptyCard = Template("shop-empty-closure.png");
+        _untimedClocks = new[] { "closure", "terminal", "ursus" }.Select(theme => Template($"rest-untimed-{theme}.png")).ToArray();
     }
 
     public void Dispose()

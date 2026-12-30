@@ -10,6 +10,7 @@ public sealed record PlacementUnit(string Zone, int Col, int Row, string? Operat
     string? Status = null, bool? Elite = null, FieldEquipment[]? Equipment = null)
 {
     public FieldCell Cell => new(Zone, Col, Row);
+    public string? Facing { get; init; }
 }
 public sealed record PlacementField(string? MapId, string UpdatedAt, PlacementUnit[] Units)
 {
@@ -35,9 +36,11 @@ public sealed record PlacementResult(string BasedOn, string ComputedAt, string G
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public double Score { get; init; }
+    // 随推荐一起替换，复用相同的副本、怪组和校准强度，不发给界面。
+    internal PlacementScene? Scene { get; init; }
 }
 
-public sealed class PlacementAdapter
+public sealed partial class PlacementAdapter
 {
     public static PlacementOptions ProductBudget => new()
     {
@@ -196,13 +199,11 @@ public sealed class PlacementAdapter
         if (input.Solo) assumptions.Add(Solo20Buffs.Applies(input.Mode, input.GameDataVersion, input.Round.Value)
             ? "敌人攻血按规程 20 下半的回合记录估算" : "单人模式的敌人加成没有数据，按联机标准算");
         var layers = new Dictionary<string, int>();
-        if (input.CovenantBar is not { Length: > 0 }) assumptions.Add("盟约层数按 0 算");
-        else
+        int? missingLayers = input.CovenantBar is { Length: > 0 } bar ? bar.Count(c => c.Layers is null) : null;
+        if (input.CovenantBar is not null)
         {
             foreach (var item in input.CovenantBar.Where(c => c.Layers is not null))
                 if (_ids.FirstOrDefault(p => p.Value == item.Id).Key is { } name) layers[name] = item.Layers!.Value;
-            int missing = input.CovenantBar.Count(c => c.Layers is null);
-            if (missing > 0) assumptions.Add($"{missing} 个盟约层数没读到，按 0 算");
         }
         var streams = RoundStreams(input.Round.Value, input.Mode, input.Solo, input.EnemyTypes, input.BossId, input.GameDataVersion);
         if (input.RoundEnemyNames is { Length: > 0 } read)
@@ -219,12 +220,11 @@ public sealed class PlacementAdapter
                 else assumptions.Add("本回合敌人名单没匹配到怪组，按本局敌人类型算");
             }
         }
-        // 两种摆法使用同一批怪组，输出保持真实强度。
+        // 所有摆法使用同一批怪组，输出保持真实强度。
         var routes = _routes.Find(map.Id, input.Round.Value, routeMode, input.BossId);
         if (routes is null) assumptions.Add("本回合路线没查到，按地图基础路线算");
         var current = origins.Where(p => p.Value.Zone == "board").ToDictionary(p => p.Key,
-            p => (Cell: new BoardCell(p.Value.Col, p.Value.Row), Facing: Facing.Right));
-        assumptions.Add("现在的朝向按最好的算");
+            p => (Cell: new BoardCell(p.Value.Col, p.Value.Row), Facing: ParseFacing(p.Value.Facing) ?? Facing.Right));
         // TODO(design): 候选总数不足原上场人数时，先算可用的人；确认是否应整次不推荐。
         if (pool.Count < count) assumptions.Add("有场上干员没认出或缺少计算资料，上场人数按可计算人数算");
         var options = ProductBudget with
@@ -263,8 +263,14 @@ public sealed class PlacementAdapter
                 recommended = _planner.CompareProposal(map, pool, options, recommended, proposal, cancel);
         }
         cancel.ThrowIfCancellationRequested();
-        var now = _planner.Evaluate(map, pool, current, options with { StreamFactor = recommended.StreamFactor },
-            optimiseFacing: true, cancel: cancel);
+        FieldCell[] fixedCells = [.. skipped, .. (field.Summons ?? []).Select(s => new FieldCell(s.Zone, s.Col, s.Row))];
+        var scene = new PlacementScene(map, pool, origins, options with
+        {
+            StreamFactor = recommended.StreamFactor,
+            // 固定占位也约束战斗中自动寻找空格的召唤物。
+            OccupiedCells = fixedCells.Where(c => c.Zone == "board").Select(c => new BoardCell(c.Col, c.Row)).ToHashSet()
+        }, fixedCells, assumptions.ToArray(), missingLayers);
+        var now = EvaluateLayout(scene, null, cancel);
         cancel.ThrowIfCancellationRequested();
         var placed = recommended.Placed.ToDictionary(p => p.Key);
         var occupiedBench = field.Units.Where(u => u.Zone == "bench" && !origins.Any(p => p.Value == u && placed.ContainsKey(p.Key)))
@@ -281,8 +287,8 @@ public sealed class PlacementAdapter
             return new PlacementMove(c.Name, from, new("bench", col, 0), null);
         }).ToArray();
         return new(field.UpdatedAt, DateTimeOffset.UtcNow.ToString("O"), input.Goal, moves, guessed,
-            skipped.ToArray(), Outcome(recommended), Outcome(now), assumptions.ToArray())
-        { Score = recommended.Objective ?? recommended.Total };
+            skipped.ToArray(), Outcome(recommended), now.Outcome, now.Assumptions)
+        { Score = recommended.Objective ?? recommended.Total, Scene = scene };
     }
 
     private PlacementOutcome? Outcome(PlacementPlan plan)

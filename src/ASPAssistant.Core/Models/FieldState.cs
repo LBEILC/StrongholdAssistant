@@ -6,6 +6,7 @@ public sealed record FieldEquipment(string Name, bool? Elite);
 public sealed partial record FieldUnit(string Zone, int Col, int Row, int Tier, string? Operator, string? Source)
 {
     public FieldEquipment[]? Equipment { get; init; }
+    public string? Facing { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public FieldCell Cell => new(Zone, Col, Row);

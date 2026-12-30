@@ -570,6 +570,7 @@ public sealed partial class HostApi
             case "runPlacement": return RunActions(PlacementMoves(Placement, Field), args.Length > 0 ? args[0].GetString() : null);
             case "recognizeField": return await RecognizeFieldAsync();
             case "placement": return Placement;
+            case "previewPlacement": return await PreviewPlacementAsync(args);
             case "board": return Board();
             case "bossBoard": return BossBoard(Read<BossBoardQuery>(0));
             case "setFieldOperator": return SetFieldOperator(Read<FieldCell>(0), Read<string?>(1));

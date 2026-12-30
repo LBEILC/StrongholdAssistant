@@ -301,8 +301,8 @@ export interface ScanStatus {
 /** 当前配置保存的选择与接收状态。独立于通用设置和云同步。 */
 export interface MatchSource {
   mode: 'passive' | 'screenshot'
-  /** 内置旁路缺少管理员权限时返回 denied，已选来源不变。 */
-  status: 'waiting' | 'ready' | 'disconnected' | 'invalid' | 'incompatible' | 'denied'
+  /** componentUnavailable 指 Windows 监听组件或接口不可用，incompatible 仅指对局数据版本。 */
+  status: 'waiting' | 'ready' | 'disconnected' | 'invalid' | 'incompatible' | 'denied' | 'componentUnavailable'
 }
 
 /** 旁路就绪时的本席快照。棋子编号不代表实际干员，未知位置不占整备区的格子。 */
@@ -1485,6 +1485,8 @@ export interface FieldCell {
 }
 
 export interface FieldUnit extends FieldCell {
+  /** 本席实报朝向。整备区和未读到方向的棋子留空。 */
+  facing?: Facing | null
   /** 头上角标的阶数 1～6 */
   tier: number
   /** 干员名；不知道是谁为 null */
@@ -1605,7 +1607,7 @@ export interface PlacementPlan {
   skipped: FieldCell[]
   /** 照推荐摆的模拟结果（近似）；算不了为 null */
   recommended: PlacementOutcome | null
-  /** 不挪人、照现在摆的模拟结果（近似；现在的朝向看不到，由计算挑或按默认）；算不了为 null */
+  /** 不挪人，保留已知朝向，其余自动估算；算不了为 null */
   current: PlacementOutcome | null
   /** 这次用了哪些假设，每条一句话，给玩家看，如「潜能按 1 算」「盟约层数按 0 算」 */
   assumptions: string[]
@@ -1622,7 +1624,7 @@ export interface PlacementOutcome {
   leaked: number
   /** 每种可能的怪组各自的结果，chance 0～1，按 chance 从大到小 */
   streams: { label: string; chance: number; enemies: number; leaked: number }[]
-  /** 这一回合各盟约预计能叠几层，没有的不列 */
+  /** 这一回合各盟约预计增加的层数。未列出不等于零。 */
   layers: { covenant: CovenantId; layers: number }[]
 }
 
@@ -1633,7 +1635,20 @@ export interface PlacementMove {
   /** 推荐站哪；留在或下到整备区的 to.zone = 'bench'（原来在整备区的 to = from） */
   to: FieldCell
   /** 上场的朝向；整备区为 null */
-  facing: 'up' | 'down' | 'left' | 'right' | null
+  facing: Facing | null
+}
+
+/** 只覆盖改过的原格。省略的人保留现场朝向，显式 null 请模拟器选方向。 */
+export interface PlacementPreviewRequest {
+  basedOn: string
+  computedAt: string
+  moves: { from: FieldCell; to: FieldCell; facing: Facing | null }[]
+}
+
+export interface PlacementPreview {
+  outcome: PlacementOutcome | null
+  assumptions: string[]
+  error: string | null
 }
 
 /**
@@ -1753,8 +1768,10 @@ export interface Api {
    * side 为 null。找不到这张图或这一关返回 null
    */
   bossBoard(query: { bossId: string; mapId: string; solo: boolean; round: number }): Promise<BoardView | null>
-  /** 站位推荐（任务 169 只定接口，还没接）：现在总是 null */
+  /** 当前站位推荐，场上或地图资料不足时为 null */
   placement(): Promise<PlacementPlan | null>
+  /** 仅模拟，不更新实况、站位推荐或覆盖层。 */
+  previewPlacement(request: PlacementPreviewRequest): Promise<PlacementPreview>
   /** 立即识别当前画面的开局信息页；失败时以错误返回，错误文字直接给用户看 */
   rescan(): Promise<MatchInfo>
   /**

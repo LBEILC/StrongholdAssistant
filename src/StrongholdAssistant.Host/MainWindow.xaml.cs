@@ -207,8 +207,9 @@ public partial class MainWindow : Window
         {
             var request = JsonSerializer.Deserialize<BridgeRequest>(e.WebMessageAsJson, HostApi.JsonOptions)!;
             id = request.Id;
-            // 重扫由识别锁判忙；登录复用窗口结果，不占用存储请求锁。
-            if (request.Method is not ("rescan" or "startRosterScan" or "stopRosterScan" or "plazaLogin" or "sklandGuide" or "sklandHistory" or "sklandLogin"))
+            // 只读推演按推荐快照计算。让后一次拖动或切源及时取消旧任务，不排在旧计算后面。
+            if (request.Method is not ("previewPlacement" or "rescan" or "startRosterScan" or "stopRosterScan"
+                or "plazaLogin" or "sklandGuide" or "sklandHistory" or "sklandLogin"))
             {
                 await _requests.WaitAsync();
                 locked = true;

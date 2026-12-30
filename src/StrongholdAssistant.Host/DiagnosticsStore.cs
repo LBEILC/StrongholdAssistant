@@ -16,6 +16,16 @@ public sealed class DiagnosticsStore(string directory)
     private readonly Dictionary<(int? Round, BoardCamera Camera), int> _boardFailures = new();
 
     private volatile object? _latestPlacement;
+    private volatile object? _matchSource;
+
+    internal void RecordMatchSource(MatchSourceState state, BattleStage? stage)
+    {
+        // 只留当前来源的固定值，不接收报文、异常文本或连接信息。
+        _matchSource = state.Mode is "passive" or "screenshot" &&
+            state.Status is "waiting" or "ready" or "denied" or "componentUnavailable" or "disconnected" or "invalid" or "incompatible"
+            ? new { state.Mode, state.Status, failureStage = stage is { } value ? JsonNamingPolicy.CamelCase.ConvertName(value.ToString()) : null }
+            : null;
+    }
 
     internal void RecordPlacement(FieldState field, PlacementInput input, PlacementResult result, bool bossRound)
     {
@@ -142,6 +152,8 @@ public sealed class DiagnosticsStore(string directory)
             var safeSystem = new JsonObject();
             foreach (var key in new[] { "version", "windows", "dpi", "monitors", "dpiAwareness", "windowSnapshot", "gameWindows", "detectedTheme", "configuredTheme", "roundEnemyPanel", "capture", "memory" })
                 safeSystem[key] = systemFields[key]?.DeepClone();
+            if (_matchSource is { } source)
+                safeSystem["matchSource"] = JsonSerializer.SerializeToNode(source, HostApi.JsonOptions);
             WriteJson(zip, "system.json", safeSystem);
         }
     }

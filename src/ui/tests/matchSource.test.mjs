@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import { bindMatchSource, currentReplay, emptyMatch, sourceStatus, sourceKind, watchCurrent, watchSnapshot } from '../src/lib/matchSource.ts'
+import { bindMatchSource, currentReplay, emptyMatch, passiveIssue, sourceStatus, sourceKind, watchCurrent, watchSnapshot } from '../src/lib/matchSource.ts'
 import { liveAdvice, replaySlots, shopMark } from '../src/lib/replay.ts'
 
 test('只接受宿主明确给出的能力，正式来源不使用预览文案', () => {
@@ -99,6 +99,25 @@ test('缺少管理员权限仍保留旁路，用户可手动切到截图并切�
   assert.deepEqual(view.source, denied)
   assert.equal(view.error, null)
   assert.deepEqual(host.selections, ['screenshot', 'passive'])
+})
+
+test('区分系统监听组件与对局版本，只有手动选择才使用截图', async () => {
+  for (const [status, label, hint] of [
+    ['componentUnavailable', 'Windows 监听组件不可用', /PktMonApi\.dll 或其接口不可用/],
+    ['incompatible', '不支持此对局数据版本', /对局的数据版本/],
+  ]) {
+    const { host, view, preview } = await setup()
+    host.source = { mode: 'passive', status }
+    await host.pushSource(host.source)
+    assert.equal(sourceStatus(view.source), label)
+    assert.match(passiveIssue(view.source.status), hint)
+    assert.match(passiveIssue(view.source.status), /手动选择「截图识别」/)
+    assert.deepEqual(host.selections, [])
+    await preview.select('screenshot')
+    assert.deepEqual(host.selections, ['screenshot'])
+    assert.deepEqual(view.source, { mode: 'screenshot', status: 'waiting' })
+    assert.equal(passiveIssue(view.source.status), undefined)
+  }
 })
 
 test('两种来源缺报、断开、解析失败、版本不符都不触发切换，不补上旧字段', async () => {
@@ -212,7 +231,7 @@ test('实时旁路逐回合替换本席，异常与旧快照相遇时清除临�
   const { host, view, api } = await setup()
   host.source = { mode: 'passive', status: 'ready' }
   api.board = async () => ({ mapId: 'm05', round: host.match.replayTable.round })
-  for (const status of ['waiting', 'invalid', 'incompatible', 'disconnected', 'denied']) {
+  for (const status of ['waiting', 'invalid', 'incompatible', 'componentUnavailable', 'disconnected', 'denied']) {
     host.match = {
       ...emptyMatch(), source: 'manual', bannedOperators: ['甲'], replayTable: replay,
       roundEnemies: { round: 14, enemies: [{ name: '乙' }] }, covenantBar: [{ id: 'mira', layers: 0 }],
