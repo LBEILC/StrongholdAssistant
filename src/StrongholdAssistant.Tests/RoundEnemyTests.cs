@@ -123,7 +123,7 @@ public sealed class RoundEnemyTests
         Assert.Equal(solo, api.Match.Solo);
         Round(api, round);
         var adapter = await PlacementAdapter.LoadAsync(Data);
-        var streams = adapter.RoundStreams(round, mode, solo, api.Match.EnemyTypes, boss);
+        var streams = adapter.RoundStreams(round, mode, solo, api.Match.EnemyTypes, boss, "act3autochess@V3_1_1");
         var response = await api.InvokeAsync("roundEnemyOptions", []);
         if (streams.Count == 0) { Assert.Null(response); return; }
         var options = Assert.IsType<RoundEnemyOptions>(response);

@@ -126,8 +126,10 @@ public sealed class GarrisonSpawnStore
     /// 各可出现的类型均分权重，同类型内部按怪组概率分配。特训类型未读到时考虑全部类型。
     /// 第 14、15 回合使用终局关卡；敌人均带有对应模式与回合的加成。
     /// </summary>
-    public IReadOnlyList<RoundStream> Streams(int round, string? mode, IReadOnlyCollection<string> types, string? bossKey = null)
+    public IReadOnlyList<RoundStream> Streams(int round, string? mode, IReadOnlyCollection<string> types, string? bossKey = null,
+        string? version = null)
     {
+        int soloRound = Solo20Buffs.Applies(mode, version, round) ? round : 0;
         var buff = Buff(mode, round);
         var result = new List<RoundStream>();
         if (_data.Rounds.TryGetValue(round.ToString(), out var groups) && groups.Length > 0)
@@ -139,7 +141,7 @@ public sealed class GarrisonSpawnStore
                 foreach (var g in type)
                     result.Add(new RoundStream($"{TypeNames.GetValueOrDefault(g.Type, g.Type)}·{g.Name}", g.Type,
                         g.Prob / Math.Max(1e-9, total) / byType.Length, g.Flying,
-                        Spawns(g.Acts, buff)));
+                        Spawns(g.Acts, buff, soloRound)));
             }
         }
         else if (_data.Endgame.TryGetValue(round.ToString(), out var stages) && stages.Length > 0)
@@ -177,9 +179,10 @@ public sealed class GarrisonSpawnStore
     public EnemyProfile? Profile(string key, double atk, double hp, double move) =>
         Profile(key, (atk, hp, 0, move));
 
-    private EnemyProfile? Profile(string key, (double Atk, double Hp, double AttackSpeedAdd, double Move) buff, int depth = 0)
+    private EnemyProfile? Profile(string key, (double Atk, double Hp, double AttackSpeedAdd, double Move) buff, int depth = 0, int soloRound = 0)
     {
         if (!_data.Enemies.TryGetValue(key, out var e)) return null;
+        if (soloRound > 0) buff = Solo20Buffs.For(soloRound, key);
         var t = e.Traits;
         var traits = t is null ? EnemyTraits.None : new EnemyTraits
         {
@@ -192,7 +195,7 @@ public sealed class GarrisonSpawnStore
             EmberSeconds = t.Ember?.Seconds ?? 0,
             RebornSeconds = t.Reborn ?? 0,
             OnDeath = depth > 2 || t.OnDeath is null ? []
-                : [.. t.OnDeath.Select(d => (d, p: Profile(d.Enemy, buff, depth + 1))).Where(x => x.p is not null)
+                : [.. t.OnDeath.Select(d => (d, p: Profile(d.Enemy, buff, depth + 1, soloRound))).Where(x => x.p is not null)
                     .Select(x => new DeathSpawn(x.p! with { CountsOnLeak = x.d.CountsOnLeak ?? true }, Math.Max(1, x.d.Count), x.d.Delay))],
             Element = t.Element?.Kind switch
             {
@@ -239,12 +242,12 @@ public sealed class GarrisonSpawnStore
         };
     }
 
-    private IReadOnlyList<SimSpawn> Spawns(IEnumerable<Act> acts, (double Atk, double Hp, double AttackSpeedAdd, double Move) buff)
+    private IReadOnlyList<SimSpawn> Spawns(IEnumerable<Act> acts, (double Atk, double Hp, double AttackSpeedAdd, double Move) buff, int soloRound = 0)
     {
         var list = new List<SimSpawn>();
         foreach (var a in acts)
         {
-            if (Profile(a.Enemy, buff) is not { } profile || !_data.Enemies.TryGetValue(a.Enemy, out var e)) continue;
+            if (Profile(a.Enemy, buff, soloRound: soloRound) is not { } profile || !_data.Enemies.TryGetValue(a.Enemy, out var e)) continue;
             double pre = a.Pre ?? 3, gap = a.Interval ?? 3;
             for (int k = 0; k < a.Count; k++)
                 list.Add(new SimSpawn(pre + k * gap, a.Gate == "upper", e.Flying, profile));

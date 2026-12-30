@@ -11,7 +11,8 @@ internal sealed record AssistantProfile(string Root, string? Name)
     public static AssistantProfile Current { get; set; } = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StrongholdAssistant"), null);
     public string DirectoryPath => Name is null ? Root : Path.Combine(Root, "profiles", Name);
-    public string KernelName(string purpose) => @"Local\StrongholdAssistant" + purpose
+    internal bool Replay { get; init; }
+    public string KernelName(string purpose) => @"Local\StrongholdAssistant" + (Replay ? ".Replay" : "") + purpose
         + (Name is null ? "" : ".Profile." + Name.ToUpperInvariant());
 
     private static bool Valid(string? name) => name is not null && Regex.IsMatch(name, @"\A[A-Za-z0-9-]{1,24}\z")

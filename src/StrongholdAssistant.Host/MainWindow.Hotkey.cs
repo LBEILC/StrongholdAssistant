@@ -16,8 +16,17 @@ public partial class MainWindow
     private readonly RouteHotkeyRouter _fieldHotkeyRouter = new();
     private readonly RouteSystemHotkey _fieldSystemHotkey = new();
 
+    private void ReleaseRecognitionHotkeys()
+    {
+        _routeHotkeyRouter.Reset();
+        _fieldHotkeyRouter.Reset();
+        _routeSystemHotkey.Dispose(() => User32.UnregisterHotKey(new WindowInteropHelper(this).Handle, 3));
+        _fieldSystemHotkey.Dispose(() => User32.UnregisterHotKey(new WindowInteropHelper(this).Handle, 4));
+    }
+
     private void RefreshRouteHotkey(bool gameElevated)
     {
+        if (!_api.ScreenshotsAllowed) return;
         _keysBlocked = ProcessElevation.KeysBlocked(ProcessElevation.Current, gameElevated);
         _fieldHotkeyRouter.Reset();
         if (HotkeyParser.Parse(_api.Settings.FieldHotkey) is { } fieldKey)
@@ -39,9 +48,8 @@ public partial class MainWindow
         var hwnd = new WindowInteropHelper(this).Handle;
         _keyboardHook = new KeyboardHook((key, down, modifiers, foreground, device) =>
         {
-            uint normalized = key switch { 0xA0 or 0xA1 => 0x10, 0xA2 or 0xA3 => 0x11, 0xA4 or 0xA5 => 0x12, _ => key };
-            if (device && down && HotkeyParser.Parse(_api.Settings.Control.StopHotkey) is { } stop && stop.Key == normalized
-                && (modifiers & stop.Modifiers) == stop.Modifiers) _api.StopControl("hotkey");
+            var session = _api.ScreenshotSession;
+            if (session != null) _api.ObserveStopHotkey(key, down, modifiers, device);
             var game = _tracker.CurrentGameWindowHandle;
             // 原始输入线程只投递，不等待 UI、日志文件或识别锁。
             Dispatcher.BeginInvoke(() =>
@@ -49,6 +57,8 @@ public partial class MainWindow
                 if (_closing) return;
                 var actions = _keyboardRouter.Observe(key, down, modifiers, foreground,
                     game, hwnd, _hotkey, _refreshKey);
+                if (actions.Toggle) ToggleFromHotkey();
+                if (session == null || session != _api.ScreenshotSession) return;
                 var routeDown = _keysBlocked || HotkeyParser.Parse(_api.Settings.Routes.Hotkey) is not { } routeKey ? null : _routeHotkeyRouter.Observe(key, down, foreground,
                     game, hwnd, routeKey, modifiers);
                 if (routeDown is { } pressed) _api.PublishRouteHotkey(pressed);
@@ -62,7 +72,6 @@ public partial class MainWindow
                     _overlay.UpdateShopItems([]);
                     _overlay.Hide();
                 }
-                if (actions.Toggle) ToggleFromHotkey();
             });
         }, _api.NotifyRosterInput, _api.ObserveControlInput);
         var combo = _api.Settings.ToggleHotkey;

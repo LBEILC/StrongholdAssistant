@@ -30,7 +30,8 @@ internal sealed record Command(string Method, string Path, object? Body = null, 
         ["ready"] = "ready [on|off]               准备或取消准备，默认 on",
         ["place"] = "place                        执行当前站位推荐",
         ["job"] = "job [id] [--wait]            查询指定批次或最近一批",
-        ["stop"] = "stop                         停止当前批次"
+        ["stop"] = "stop                         停止当前批次",
+        ["resume"] = "resume                       玩家接管后允许重新下发操作"
     };
 
     internal static string Help(string? name)
@@ -113,7 +114,7 @@ internal sealed record Command(string Method, string Path, object? Body = null, 
         if (count == 0 && name is "schedule" or "info" or "state" or "field" or "placement")
             return recognize ? new("POST", "field/recognize") : new("GET", name);
         if (name == "screenshot" && count == 1) return new("GET", name, FileName: args[0]);
-        if (name == "stop" && count == 0) return new("POST", "stop");
+        if (name is "stop" or "resume" && count == 0) return new("POST", name);
         var body = new Dictionary<string, object>();
         if (mode != null) body["mode"] = mode;
         if (name == "place" && count == 0) return new("POST", "placement/run", body, Wait: wait);

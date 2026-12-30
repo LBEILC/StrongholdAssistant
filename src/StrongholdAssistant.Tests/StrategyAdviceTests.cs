@@ -42,7 +42,7 @@ public sealed class StrategyAdviceTests
     [InlineData("mode_multi_normal", "险境模拟")]
     [InlineData("mode_multi_hard", "绝境模拟")]
     [InlineData("mode_multi_abyss", "终极模拟")]
-    public async Task MultiplayerPushExplainsWhyAdviceIsUnavailable(string mode, string label)
+    public async Task MultiplayerPushIncludesOpeningCandidates(string mode, string label)
     {
         var directory = Directory.CreateTempSubdirectory();
         try
@@ -57,11 +57,10 @@ public sealed class StrategyAdviceTests
             api.ReadInformation = () => Task.FromResult((api.Match with { Mode = new(mode, label) }, Array.Empty<string>()));
             await api.InvokeAsync("rescan", []);
             var result = await pushed.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.Equal("unavailable", result.Status);
-            Assert.Equal("多人模式的推荐还在训练，暂不提供", result.Reason);
+            Assert.Equal("ok", result.Status);
             Assert.Equal(label, result.Basis);
-            Assert.Empty(result.Items);
-            Assert.Equal(new StrategyAdviceAverage(0, 0), result.Average);
+            Assert.NotEmpty(result.Items);
+            Assert.DoesNotContain(result.Assumptions, a => a.Contains("目前多人推荐的把握不大"));
         }
         finally { directory.Delete(true); }
     }

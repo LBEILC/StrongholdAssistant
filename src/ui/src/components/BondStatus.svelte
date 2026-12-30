@@ -16,7 +16,7 @@
   const fs = $derived(field.state)
 
   const m = $derived(app.match)
-  const round = $derived(m.economy?.round ?? null)
+  const round = $derived(app.round)
   const bar = $derived(new Map((m.covenantBar ?? []).map((b) => [b.id, b])))
   // 「整备区的【奇迹】干员也可用于激活盟约」这类：整备区的人也算人数
   const benchCounts = (id: string) => app.cov(id).effects.some((e) => e.text.includes('整备区') && e.text.includes('激活盟约'))
@@ -39,7 +39,9 @@
           g.set(u.operator, { name: u.operator, bench: u.zone === 'bench', status: u.status })
       }
     }
-    for (const b of m.covenantBar ?? []) if (b.level && !groups.has(b.id)) groups.set(b.id, new Map())
+    for (const b of m.covenantBar ?? []) {
+      if ((b.level || (!app.screenshot && b.layers !== null)) && !groups.has(b.id)) groups.set(b.id, new Map())
+    }
     return [...groups]
       .map(([id, g]) => {
         const cov = app.cov(id)
@@ -54,9 +56,10 @@
       })
       .sort((a, b) => b.level - a.level || b.count - a.count || +(b.cov.kind === 'core') - +(a.cov.kind === 'core'))
   })
-  const on = $derived(rows.filter((r) => r.level > 0))
-  const off = $derived(rows.filter((r) => r.level === 0))
-  const active = $derived(on.length)
+  const withLayers = (r: typeof rows[number]) => !app.screenshot && (app.preview || r.bar?.layers != null)
+  const on = $derived(rows.filter((r) => r.level > 0 || withLayers(r)))
+  const off = $derived(rows.filter((r) => r.level === 0 && !withLayers(r)))
+  const active = $derived(on.filter(r => r.level > 0).length)
   const unknown = $derived(fs?.units.filter((u) => !u.operator).length ?? 0)
   // 顶栏最近一次读到的回合，写在底部说明里
   const barRound = $derived(Math.max(0, ...(m.covenantBar ?? []).map((b) => b.round ?? 0)))
@@ -80,11 +83,11 @@
       {/if}
       {#each on as r (r.id)}
         <div class="row">
-          <BondIcon id={r.id} size={34} on progress={r.next ? r.count / r.next : undefined} onclick={() => (app.detail = { kind: 'covenant', id: r.id })} />
+          <BondIcon id={r.id} size={34} on={r.level > 0 || app.preview} progress={fs && r.next ? r.count / r.next : undefined} onclick={() => (app.detail = { kind: 'covenant', id: r.id })} />
           <div class="body">
             <div class="top">
               <b class="nm">{r.cov.name}</b>
-              <span class="lv term" title="激活到第 {r.level} 档{r.fresh ? '（游戏顶栏读到的）' : ''}">{ROMAN[r.level]}</span>
+              {#if r.level}<span class="lv term" title="激活到第 {r.level} 档{r.fresh && app.screenshot ? '（游戏顶栏读到的）' : ''}">{ROMAN[r.level]}</span>{/if}
               <!-- 绝技这类按精锐状态算的、或场上没认出人的，只看顶栏，不写人数 -->
               {#if r.members.length}
                 <span class="cnt" title="{benchCounts(r.id) ? '场上和整备区' : '场上'} {r.count} 人{r.next ? `，${r.next} 人到下一档` : ''}">
@@ -93,7 +96,7 @@
               {/if}
               <span class="spacer"></span>
               {#if r.bar && r.bar.layers !== null}
-                <span class="layers" class:stale={!r.fresh} title={r.fresh ? '当前层数（游戏顶栏）' : `第 ${r.bar.round} 回合读到的层数`}>
+                <span class="layers" class:stale={!r.fresh} title={r.fresh ? app.screenshot ? '当前层数（游戏顶栏）' : app.preview ? '回放层数' : '本席当前层数' : `第 ${r.bar.round} 回合读到的层数`}>
                   {#if !r.fresh}<em>R{r.bar.round}</em>{/if}<b class="term">{r.bar.layers}</b><i>层</i>
                 </span>
               {/if}
@@ -125,7 +128,7 @@
         <p class="foot">
           {#if unknown}有 {unknown} 格还没认出是谁，没算进去。{/if}
           {#if rows.some((r) => r.unsure)}带 ? 的是待确认的人。{/if}
-          {#if barRound}层数来自游戏顶栏{barRound !== round ? `，最近一次是第 ${barRound} 回合读到的` : ''}。{/if}
+          {#if barRound}层数来自{app.livePassive ? '本席实况' : '游戏顶栏'}{barRound !== round ? `，最近一次是第 ${barRound} 回合读到的` : ''}。{/if}
         </p>
       {/if}
     </div>

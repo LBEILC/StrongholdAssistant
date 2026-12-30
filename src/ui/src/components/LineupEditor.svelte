@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { matchLineups } from '../lib/matchLineups.svelte'
   import BondPick from './BondPick.svelte'
   import { opMatches } from '../lib/opsearch'
   import { sheet } from '../lib/sheet'
@@ -23,6 +24,8 @@
   // 阵容编辑器：几乎全高的面板。上半是阵容本身（名字、目标盟约、想抓的干员），下半是挑干员。
   // 阵容不限人数；选了目标盟约后干员池默认只列这些盟约的干员，覆盖目标越多越靠前。
   const e = $derived(app.editing)
+  const plan = $derived(matchLineups.plan)
+  let includeAll = $state(false)
   let q = $state('')
   let bond = $state<string | null>(null)
   // 干员、装备池按等阶筛（v1.0.1，用户提）：可多选，和图鉴页一样
@@ -33,12 +36,14 @@
     const c = app.cov(id)
     const lv = levelOf(id)
     const blocked = c.kind === 'core' && !!app.matchCovenant(id)?.incomplete
-    return { on: !!lv, badge: lv && c.thresholds.length >= 2 ? (lv === 2 ? 'II' : 'I') : undefined, dim: blocked, disabled: blocked && !lv }
+    return { on: !!lv, badge: lv && c.thresholds.length >= 2 ? (lv === 2 ? 'II' : 'I') : undefined, inc: !!app.matchCovenant(id)?.incomplete, dim: blocked, disabled: blocked && !lv }
   }
   let goalOnly = $state(true)
   // 下半挑选区：干员 / 装备
   let poolKind = $state<'op' | 'eq' | 'st'>('op')
   let pheadH = $state(0)
+  let bodyH = $state(0)
+  let nameInput = $state<HTMLInputElement>()
   const strat = $derived(e?.strategyId ? app.catalog.strategies.find((s) => s.id === e.strategyId) : null)
   const pickSt = (id: string) => e && (e.strategyId = e.strategyId === id ? null : id)
   let cat = $state<string | null>(null)
@@ -174,7 +179,8 @@
   const pool = $derived.by(() => {
     if (!e) return []
     const base = useGoals ? rankForGoals(e.goals, app.catalog.operators) : [...app.catalog.operators].sort((a, b) => b.tier - a.tier)
-    return base.filter((o) => opMatches(o.name, q) && (!bond || o.core.includes(bond) || o.extra.includes(bond)) && (!tiers.length || tiers.includes(o.tier)))
+    const candidates = plan.ready && !includeAll ? plan.sortOps(base.filter(plan.available), e.goals) : base
+    return candidates.filter((o) => opMatches(o.name, q) && (!bond || o.core.includes(bond) || o.extra.includes(bond)) && (!tiers.length || tiers.includes(o.tier)))
   })
   const progress = $derived(e ? goalProgress(e.goals, e.members, e.members.map((m) => m.name), e.groups) : [])
   const others = $derived(e ? otherBonds(e.goals, e.members) : [])
@@ -242,6 +248,16 @@
   $effect.pre(() => {
     app.editing
     untrack(() => ((cur = -1), (finalBuf = null), (addingStage = false), (rangeFor = null)))
+  })
+  $effect(() => {
+    if (!app.editing || !nameInput) return
+    const from = document.activeElement
+    includeAll = false
+    goalOnly = true
+    nameInput.focus({ preventScroll: true })
+    return () => {
+      if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true })
+    }
   })
   function swapTo(i: number) {
     if (!e || i === cur) return
@@ -367,7 +383,7 @@
   <div class="scrim" transition:fade={{ duration: 160 }}></div>
   <aside class="ed win" transition:sheet={{ y: 400, duration: 260 }}>
     <header>
-      <input class="nm" bind:value={e.name} placeholder="名称（不填就叫「{autoName}」）" />
+      <input class="nm" bind:this={nameInput} bind:value={e.name} placeholder="名称（不填就叫「{autoName}」）" />
       <button class="x" onclick={() => (app.editing = null)} aria-label="关闭"><Icon name="close" size={16} /></button>
     </header>
 
@@ -415,11 +431,11 @@
     {/if}
 
     <!-- 上半区（目标盟约、已选）和下半区（挑选）一起滚动：已选的多了也不会把挑选区挤没 -->
-    <div class="body">
+    <div class="body" bind:clientHeight={bodyH}>
     <div class="secs">
     <div class="sec">
       <div class="lbl">目标盟约<em>点一下选上，有 II 档的再点升 II 档，再点取消；本局阵容不完整的核心盟约不能选</em></div>
-      <BondPick state={goalState} onpick={(id) => app.cycleGoal(id)} />
+      <BondPick rank={plan.ready ? plan.rank : undefined} state={goalState} onpick={(id) => app.cycleGoal(id)} />
       <div class="bonds">
         {#each shownProgress as g (g.covenant.id)}
           {@const d = delta(g.covenant.id, g.have)}
@@ -533,7 +549,7 @@
           {#if selOp.givesEquipment?.length}
             <div class="gives">提供装备：{#each selOp.givesEquipment as n (n)}<button class:on={memberHas(n)} onclick={() => addEq(n)}>{n}{memberHas(n) ? ' ✓' : ' +'}</button>{/each}</div>
           {/if}
-          <p class="mhint">点装备切换「优先 / 候选」：优先的在商店里按关键标记（金色括号）。</p>
+          <p class="mhint">点装备切换「优先 / 候选」，优先装备在{app.livePassive ? '本席货架上' : '商店里'}按关键标记。</p>
         </div>
       {/if}
       {#if strat}
@@ -582,7 +598,8 @@
 
     </div>
     <div class="pick">
-      <div class="phead" bind:clientHeight={pheadH}>
+      <!-- 至少留一排头像的空间。窄栏换行多时允许筛选区滚出视口。 -->
+      <div class="phead" class:sticky={pheadH + 80 <= bodyH} bind:clientHeight={pheadH}>
       <Seg
         items={[
           { id: 'op', label: '干员', count: e.members.length },
@@ -609,7 +626,15 @@
       {/if}
       {#if poolKind === 'op'}
         {#if grp !== null}<div class="for member">点头像加进<b>第 {grp + 1} 组</b>，再点移出<button onclick={() => (grp = null)}>完成</button></div>{/if}
-        <BondPick state={(id) => ({ on: bond === id })} onpick={(id) => (bond = bond === id ? null : id)} />
+        {#if plan.ready}
+          <button class="tog" class:on={!includeAll} aria-pressed={!includeAll} onclick={() => {
+            includeAll = !includeAll
+            if (includeAll) goalOnly = false
+          }}>
+            {includeAll ? '全部干员 · 切回本局候选' : '本局候选' + (plan.partial ? '（待核对）' : '') + ' · 显示全部'}
+          </button>
+        {/if}
+        <BondPick rank={plan.ready ? plan.rank : undefined} state={(id) => ({ on: bond === id, inc: !!app.matchCovenant(id)?.incomplete })} onpick={(id) => (bond = bond === id ? null : id)} />
       {:else if poolKind === 'eq'}
         <div class="for" class:member={!!sel}>
           {#if sel}给 <b>{sel}</b> 选候选装备<button onclick={() => (sel = null)}>改加通用装备</button>{:else}点击装备加入通用装备；要给某名干员配，先点击上方他的头像，或把装备拖到他的头像上预览盟约变化{/if}
@@ -628,7 +653,7 @@
           {:else}
             <div class="none">
               <span>没有符合{[q.trim() && `「${q.trim()}」`, bond && app.cov(bond).name, tiers.length && tiers.map((t) => ROMAN[t]).join('、') + ' 阶', useGoals && '目标盟约'].filter(Boolean).join(' + ')}的干员</span>
-              <button onclick={() => ((q = ''), (bond = null), (tiers = []), (goalOnly = false))}>清除筛选</button>
+              <button onclick={() => ((q = ''), (bond = null), (tiers = []), (goalOnly = false), (includeAll = true))}>清除筛选</button>
             </div>
           {/each}
         </div>
@@ -806,6 +831,7 @@
   }
   .upadd {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
     color: var(--fg-3);
@@ -1183,10 +1209,12 @@
     min-height: 70%;
   }
   /* 分段、搜索、筛选吸在滚动区顶部 */
-  .phead {
+  .phead.sticky {
     position: sticky;
     top: 0;
     z-index: 2;
+  }
+  .phead {
     display: flex;
     flex-direction: column;
     gap: 6px;

@@ -78,7 +78,8 @@ public sealed class MirrorChyanUpdateTests
     public async Task NoCdkChecksGitHubForMatchingDelta(bool installed)
     {
         using var fixture = new MirrorFixture(installed);
-        var service = new UpdateService(new Version(1, 0, 0), fixture.DirectoryPath, mirrorChyanUrl: fixture.Endpoint, httpClient: fixture.Http);
+        var service = new UpdateService(new Version(1, 0, 0), fixture.DirectoryPath, mirrorChyanUrl: fixture.Endpoint, httpClient: fixture.Http)
+            { CreateUpdateDirectory = fixture.CreateUpdateDirectory };
         var info = await service.CheckMirrorChyanAsync("  ");
         Assert.NotNull(info);
         Assert.Equal("github", info.Source);
@@ -90,7 +91,8 @@ public sealed class MirrorChyanUpdateTests
     public async Task BadIncrementalHashRequestsMirrorFullWithoutCurrentVersion()
     {
         using var fixture = new MirrorFixture(offerBadDelta: true);
-        var service = new UpdateService(new Version(1, 0, 0), fixture.DirectoryPath, mirrorChyanUrl: fixture.Endpoint, httpClient: fixture.Http);
+        var service = new UpdateService(new Version(1, 0, 0), fixture.DirectoryPath, mirrorChyanUrl: fixture.Endpoint, httpClient: fixture.Http)
+            { CreateUpdateDirectory = fixture.CreateUpdateDirectory };
         var info = await service.ReadMirrorChyanAsync("test-cdk");
         await service.DownloadAndApplyUpdateAsync(info!);
         Assert.True(File.Exists(service.PendingScriptPath));
@@ -116,7 +118,8 @@ public sealed class MirrorChyanUpdateTests
     {
         using var fixture = new MirrorFixture();
         var api = await fixture.CreateApi();
-        api.Updater = new UpdateService(new Version(99, 0, 0), fixture.DirectoryPath, mirrorChyanUrl: fixture.Endpoint, httpClient: fixture.Http);
+        api.Updater = new UpdateService(new Version(99, 0, 0), fixture.DirectoryPath, mirrorChyanUrl: fixture.Endpoint, httpClient: fixture.Http)
+            { CreateUpdateDirectory = fixture.CreateUpdateDirectory };
         var status = JsonSerializer.SerializeToElement(await api.CheckUpdateAsync());
         Assert.Equal("latest", status.GetProperty("state").GetString());
         Assert.True(status.TryGetProperty("cdkExpiresAt", out _));
@@ -141,11 +144,12 @@ public sealed class MirrorChyanUpdateTests
     {
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         private readonly CancellationTokenSource _stop = new();
-        private readonly HashSet<string> _oldJobs = System.IO.Directory.GetDirectories(Path.GetTempPath(), "StrongholdAssistant-Update-*").ToHashSet();
         private readonly Task _server;
         public string Endpoint { get; }
         public HttpClient Http { get; } = new(new LocalUpdateHandler());
         public string DirectoryPath { get; } = Path.Combine(Path.GetTempPath(), "StrongholdAssistant.Tests", Guid.NewGuid().ToString("N"));
+        public string CreateUpdateDirectory() =>
+            Directory.CreateDirectory(Path.Combine(DirectoryPath, Guid.NewGuid().ToString("N"))).FullName;
         public List<string> Requests { get; } = [];
         public List<string> ApiRequests { get; } = [];
 
@@ -198,7 +202,8 @@ public sealed class MirrorChyanUpdateTests
         {
             var api = await HostApi.CreateAsync(Path.Combine(AppContext.BaseDirectory, "data"), DirectoryPath);
             api.SaveSettings(api.Settings with { UpdateSource = "mirrorchyan", MirrorChyanCdk = "  test-cdk  " });
-            api.Updater = new UpdateService(new Version(1, 0, 0), DirectoryPath, mirrorChyanUrl: Endpoint, httpClient: Http);
+            api.Updater = new UpdateService(new Version(1, 0, 0), DirectoryPath, mirrorChyanUrl: Endpoint, httpClient: Http)
+                { CreateUpdateDirectory = CreateUpdateDirectory };
             return api;
         }
 
@@ -210,11 +215,6 @@ public sealed class MirrorChyanUpdateTests
             _stop.Dispose();
             Http.Dispose();
             System.IO.Directory.Delete(DirectoryPath, true);
-            foreach (var job in System.IO.Directory.GetDirectories(Path.GetTempPath(), "StrongholdAssistant-Update-*").Except(_oldJobs))
-            {
-                Assert.Equal(Path.GetFullPath(Path.GetTempPath()).TrimEnd('\\'), Path.GetDirectoryName(Path.GetFullPath(job))!.TrimEnd('\\'));
-                System.IO.Directory.Delete(job, true);
-            }
         }
     }
 }

@@ -2,9 +2,11 @@
 
 本项目使用的《明日方舟》游戏美术与数据，著作权归 **上海鹰角网络科技有限公司（Hypergryph）** 所有。本项目是免费的玩家自制工具，与鹰角网络无关，未获其认可或授权。权利方提出要求时，我们会移除相关素材。
 
-`LICENSE`（Apache-2.0）只覆盖本项目的代码，不覆盖下列素材。
+`LICENSE`（GPL-3.0-only）适用于组合软件。以下素材、数据和模型保留各自权利归属与授权条件。本文记录来源与归属，不授予素材使用或再分发权。程序依赖及对应源码见 [NOTICE](NOTICE) 和[发行清单](installer/licenses/README.md)。
 
 ## 界面素材
+
+`data/garrison_maps.json` 的城区首领回合部署格（`bossCells`）和对应的界面样例取自 [ArknightsGameData](https://github.com/Kengxxiao/ArknightsGameData) 国服 `level_act3autochess_m05.json`，游戏数据归上海鹰角网络所有。
 
 `data/garrison_routes.json` 的敌人路线由 `scripts/generate-garrison-routes.mjs` 从 [ArknightsGameData](https://github.com/Kengxxiao/ArknightsGameData) 国服 `gamedata/levels/activities/act3autochess/` 的关卡文件和 `activity_table.json`（`act3autochess/V3_1`）生成（2026-11-13）；游戏数据归上海鹰角网络所有。`data/garrison_board_refs.json` 的棋盘镜头和各地图颜色样本改编自 [bingyunhe/asp-assistant-arknights](https://github.com/bingyunhe/asp-assistant-arknights) dev 分支（Apache-2.0），样本取自游戏画面。测试用的 4 张棋盘截图 `src/StrongholdAssistant.Tests/TestData/board-*.bmp` 同样来自该项目，画面归上海鹰角网络所有。
 
@@ -14,6 +16,7 @@
 | `data/covenant_bar_digits.json`、`src/StrongholdAssistant.Tests/TestData/covenant-bar-*.png` | 顶栏层数的二值字形模板与只含顶栏的测试裁片，不含玩家昵称；模板取 2026-11-15 录屏 950、1050、1600 秒和 2026-11-14 录屏 630、900、1800 秒，测试取 2026-11-15 录屏 140、500、1222、550、1785、2015 秒和 2026-11-14 录屏 1200 秒 | 用户于 2026-11-14、2026-11-15 录制的卫戍协议对局；游戏画面与字形归上海鹰角网络所有 |
 | `data/field/tier-1.png`、`tier-2.png`、`tier-3.png`、`tier-5.png` | 场上阶数识别模板，40×40 裁剪 | 用户提供的 `prep-ready-1920x1080.png` 游戏截图；游戏美术归上海鹰角网络所有 |
 | `data/field/tier-4.png`、`tier-6.png` | 场上 IV、VI 阶识别模板，原图补到 40×40 黑底画布 | [ArknightsAssets/ArknightsAssets2](https://github.com/ArknightsAssets/ArknightsAssets2) `cn` 分支 commit `774d93398fc56df29b4f55e406edda1a9df451e9`，`assets/dyn/ui/autochess/[uc]autochesscommon/chess/common_chess_level/img_chess_level_4.png`、`img_chess_level_6.png`；游戏美术归上海鹰角网络所有 |
+| `src/StrongholdAssistant.Tests/TestData/field-snow-*.png` | 雪地棋盘上的角标、背向人物和首排遮挡识别测试，仅保留相关格位，其余区域覆黑 | 2026-12-10 玩家提供的卫戍协议诊断截图，游戏画面归上海鹰角网络所有 |
 | `src/StrongholdAssistant.Tests/TestData/field-*.jpg` | 场上占用及拖动详情测试，5 张录屏帧，只用于测试 | 用户于 2026-11-13 提供的三主题录屏第 47、55.5、57、345、350 秒；游戏画面归上海鹰角网络所有 |
 | `src/StrongholdAssistant.Tests/TestData/board-boss-right-*.jpg`、`board-city-r13-expanded.jpg` | 联机首领回合（玩家在右侧）和普通回合的棋盘识别测试，3 张录屏帧，只用于测试 | 用户于 2026-11-14 提供的整局录屏第 40:00、44:00、45:45；游戏画面归上海鹰角网络所有 |
 | `src/StrongholdAssistant.Tests/TestData/roster-*-1920x1080.jpg` | 物资调配页（我的干员）识别测试，4 张截图，只用于测试 | 2026-11-15 在用户的游戏里实机截取（任务 162）；游戏画面归上海鹰角网络所有 |
@@ -37,9 +40,9 @@
 
 | 位置 | 内容 | 来源与许可 |
 |---|---|---|
-| `src/ui/src/assets/fonts/MiSans-VF.woff2` | MiSans 可变字体的子集（GB2312 汉字、ASCII、常用标点及界面与数据中出现的字符），转为 woff2 | 小米 [MiSans](https://hyperos.mi.com/font)，© Beijing Xiaomi Mobile Software Co., Ltd.，按《MiSans 字体知识产权许可协议》使用 |
+| `src/ui/src/assets/fonts/MiSans-VF.woff2`、`src/plaza/site/src/assets/fonts/misans/` | 助手使用的 MiSans 可变字体子集，以及网站使用的分片，均为 WOFF2 | © Beijing Xiaomi Mobile Software Co., Ltd.，见小米[《MiSans 字体知识产权许可协议》](https://hyperos.mi.com/font/download)。子集化、转换与字体文件再分发受该协议约束。 |
 | `src/ui/src/assets/fonts/fusion-pixel/fusion-pixel-12px-latin.woff2` | Fusion Pixel 12px 等宽简中版的基本拉丁区块，可露希尔皮肤的英文装饰字 | [TakWolf/fusion-pixel-font](https://github.com/TakWolf/fusion-pixel-font)，SIL Open Font License 1.1；许可证随包放在 `src/ui/public/licenses/fusion-pixel/`（含其上游 ark-pixel、cubic-11、galmuri 的许可） |
-| 界面里的通用图标（设置、关闭、刷新、搜索、星标等，打包进界面代码） | [Remix Icon](https://github.com/Remix-Design/RemixIcon) 4.9.1 | Apache-2.0 |
+| 助手、官网和阵容广场里的通用图标（设置、关闭、刷新、搜索、星标等） | [Remix Icon](https://github.com/Remix-Design/RemixIcon) 4.9.1，按需嵌入界面 | © 2017–2026 Remix Design，按包内 `License` 和[上游许可变更说明](https://github.com/Remix-Design/RemixIcon/issues/1069)适用 [Remix Icon License v1.0](https://github.com/Remix-Design/RemixIcon/blob/master/License)，其中第 9 节涉及许可兼容性。 |
 
 ## 数据与图标
 
@@ -88,7 +91,8 @@
 | `src/StrongholdAssistant.Tests/TestData/strategy-selection.jpg`、`strategy-board.jpg` | 用户录屏里的选策略页和对局休整期画面，用来测试认策略；选策略页的昵称和玩家列表已涂黑，只用于测试，不进发布包 | 用户于 2026-11-14 录制；画面内容归上海鹰角网络所有 |
 | `src/StrongholdAssistant.Tests/TestData/custom-picks-selection.png`、`custom-picks-none.png` | 用户录屏里的「确定自选编队」页（选择中、倒计时结束未选择），用来测试读自选干员；左侧玩家列表已涂黑，只用于测试，不进发布包 | 用户于 2026-11-15 录制；画面内容归上海鹰角网络所有 |
 | `src/StrongholdAssistant.Tests/TestData/custom-picks-solo-selecting-2v2.png`、`custom-picks-solo-final-2v2.png` | 用户截图的单人局「确定自选编队」页（选择中、选完两阶各 2 名），用来测试读自选干员；左侧玩家栏已涂黑，只用于测试，不进发布包 | 用户于 2026-11-15 截图；画面内容归上海鹰角网络所有 |
-| `data/sprite-model.onnx`、`data/sprite-model-classes.json` | 场上小人识别模型（MobileNetV3-Small，217 类）和类别表；由 `tools/sprite-model/` 训练：合成图用上面小人模板同源的渲染小人贴在用户录屏截取的空格子背景上，另有用户录屏里少量裁块（程序按拖动面板名字、唯一商店卡自动标注） | 渲染小人取自 [PRTS](https://prts.wiki) 的 Spine 资源、背景与裁块来自用户 2026-11-14/15 录屏，游戏美术归上海鹰角网络所有；以 torchvision 的 ImageNet 预训练权重 `IMAGENET1K_V1` 为起点微调——torchvision 代码为 BSD-3-Clause，预训练权重可能受 ImageNet 数据条款约束（见 torchvision README「Pre-trained Model License」），本项目为非商业用途 |
+| `data/sprite-model.onnx`、`data/sprite-model-classes.json` | 场上小人识别模型（MobileNetV3-Small，223 类）和类别表。使用合成图、录屏裁块和玩家采集的棋盘格样本微调。 | 小人取自 [PRTS](https://prts.wiki) 的 Spine 资源，游戏美术归上海鹰角网络所有。初始权重为 torchvision 的 `IMAGENET1K_V1`。torchvision 代码的 BSD-3-Clause 许可不代表权重的授权，另见[预训练模型条款说明](https://github.com/pytorch/vision#pre-trained-model-license)。 |
+| `data/decision/*.json` | 开局策略、机变推荐和局面评分参数 | 本项目根据离线对局训练和整理。评测使用的 [Stronghold-Protocol](https://github.com/Stardust-minus/Stronghold-Protocol) 程序不随助手分发。游戏数据归上海鹰角网络所有。 |
 | `src/StrongholdAssistant.Tests/TestData/sprite-templates-v1.bin.gz` | 旧版（只有默认皮肤）小人模板包里 9 名干员的 57 条模板，测试冻结比对算法用，不进发布包 | 同上 |
 | `src/StrongholdAssistant.Tests/TestData/sprite-N24.png`、`sprite-N29.png`、`sprite-N30.png` | 用户录屏里整备区单格裁块（906 秒灰喉、2046 秒霍尔海雅和星极），用来测试小人比对；只含目标人物，只用于测试，不进发布包 | 用户于 2026-11-15 录制；画面内容归上海鹰角网络所有 |
 | `src/StrongholdAssistant.Tests/TestData/equipment-panel-2139.png`、`equipment-panel-2298.png`、`equipment-panel-263.png`、`equipment-panel-269.png` | 用户录屏里干员详情面板的装备列表，用来测试读装备；只裁面板一块，不含昵称，只用于测试，不进发布包 | 用户于 2026-11-15 录制；画面内容归上海鹰角网络所有 |
@@ -96,3 +100,15 @@
 | `src/ui/src/lib/mock/catalog.json` | 盟约、干员、装备、首领、敌人类型、策略的当期数据 | 同上 `data/*.json`；盟约 id 与激活人数取自 [PRTS](https://prts.wiki) 的 `activity_table.json`（`act3autochess` / `V3_1`） |
 | `src/StrongholdAssistant.Tests/TestData/live398/*.jpg` | 49 张局面读数回归帧，仅供离线测试 | 2026-11-20 的三局实机截图和用户于 2026-11-14、11-15 录制的整局视频；游戏画面归上海鹰角网络所有 |
 | `data/models/garrison-sp3/` | 单人规程商店决策，FP32 单局 ONNX 与训练编号目录。目录补充 V3_1 的产品 ID、商店布局和盟约阈值。 | CarlosDJY 授权集成。权重取自 [garrison-rl v0.1](https://github.com/CarlosDJY/garrison-rl/releases/tag/v0.1)，编码和索引依据 [06d6bf9](https://github.com/CarlosDJY/garrison-rl/tree/06d6bf9f77c7627ab1f5c7956242f3696c0669f6)。游戏数据归上海鹰角网络所有。 |
+
+### 内置旁路数据
+
+`src/replay/live/tables.json` 由 `src/replay/live/extract-tables.mjs` 提取 [Arknights Live v0.2.8 的静态数据](https://github.com/c-x-b/arknights-live/tree/63375f884d2e2caddcffd923b1934e25c8174cbe/data)中所需的版本、棋子、盟约、干员、敌人字段及指令与策略编号映射。原始游戏数据来自 [ArknightsGameData 国服数据](https://github.com/Kengxxiao/ArknightsGameData)，著作权归上海鹰角网络科技有限公司所有。首领编号对应关系复用[宿主路线表](data/garrison_routes.json)中的 `bossIds`。十份输入的校验值见 [来源清单](src/replay/upstream.json)。游戏数据不属于软件的 GPL 授权范围。
+
+### 单人规程 20 的普通回合
+
+`Solo20Buffs.cs` 的发放次序参考 [Archettto / AlphaArk v0.3.1 的逐回合记录](https://github.com/Archettto/alpha-ark/blob/v0.3.1/training/econ/full/enemy_buffs_single20.json)，仅取第 1 至 13 回合。倍率与排除名单按 [ArknightsGameData 的游戏表](https://github.com/Kengxxiao/ArknightsGameData/blob/a4a8be6/zh_CN/gamedata/excel/activity_table.json) 中 act3autochess/V3_1_1 的 effectBuffInfoDataDict 核对。游戏数据权利归上海鹰角网络所有。记录用于估算，未覆盖首领血池。
+
+### 本地站位推理
+
+`src/PlacementNative` 改编自 [AlphaArk v0.3.1](https://github.com/Archettto/alpha-ark/tree/v0.3.1) 的推理代码，改动及原许可见 NOTICE 和该目录说明。[同一发行版](https://github.com/Archettto/alpha-ark/releases/tag/v0.3.1) 的 `placement-v0.2.0.genrs` 为 Archettto 与贡献者发布的原始权重，按[上游声明](https://github.com/Archettto/alpha-ark/blob/v0.3.1/NOTICE.md)使用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)。权重只用于本地非商业验证，单独保留署名，不入库、不进公开包。

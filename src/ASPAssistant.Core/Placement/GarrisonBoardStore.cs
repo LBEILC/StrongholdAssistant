@@ -22,12 +22,6 @@ public static class GarrisonBoardStore
         var list = new List<GarrisonMap>();
         foreach (var m in maps.GetProperty("maps").EnumerateArray())
         {
-            var rows = m.GetProperty("cells").EnumerateArray().Select(r => r.GetString() ?? "").ToList();
-            int width = rows.Max(r => r.Length);
-            var cells = new BoardCellType[rows.Count, width];
-            for (int r = 0; r < rows.Count; r++)
-                for (int c = 0; c < width; c++)
-                    cells[r, c] = c < rows[r].Length ? CellType(rows[r][c]) : BoardCellType.Blocked;
             var routes = new List<IReadOnlyList<BoardCell>>();
             if (m.TryGetProperty("routes", out var rs))
                 foreach (var route in rs.EnumerateArray())
@@ -45,8 +39,19 @@ public static class GarrisonBoardStore
                     if (k == TerrainKind.None) continue;
                     foreach (var c in kind.Value.EnumerateArray()) terrain[new BoardCell(c[0].GetInt32(), c[1].GetInt32())] = k;
                 }
-            list.Add(new GarrisonMap(m.GetProperty("id").GetString() ?? "", m.GetProperty("name").GetString() ?? "",
-                firstColumn, cells, routes) { Terrain = terrain, CellRows = rows.ToArray() });
+            // 首领场地的可部署格可能改变，保留独立矩阵，避免改写普通回合。
+            GarrisonMap ParseBoard(JsonElement source, GarrisonMap? boss = null)
+            {
+                var rows = source.EnumerateArray().Select(r => r.GetString() ?? "").ToArray();
+                int width = rows.Max(r => r.Length);
+                var cells = new BoardCellType[rows.Length, width];
+                for (int r = 0; r < rows.Length; r++)
+                    for (int c = 0; c < width; c++)
+                        cells[r, c] = c < rows[r].Length ? CellType(rows[r][c]) : BoardCellType.Blocked;
+                return new(m.GetProperty("id").GetString() ?? "", m.GetProperty("name").GetString() ?? "",
+                    firstColumn, cells, routes) { Terrain = terrain, CellRows = rows, BossVariant = boss };
+            }
+            list.Add(ParseBoard(m.GetProperty("cells"), m.TryGetProperty("bossCells", out var variant) ? ParseBoard(variant) : null));
         }
 
         return new GarrisonBoardData { Maps = list };

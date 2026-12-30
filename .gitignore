@@ -3,6 +3,7 @@ obj/
 *.user
 .vs/
 node_modules/
+.studio-local/
 *.log
 logs/
 .codex-runs/

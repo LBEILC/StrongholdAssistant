@@ -28,6 +28,20 @@ public sealed class FieldCovenantOcclusionTests
     }
 
     [Fact]
+    public void CityReaderExposesThreeExtraAnchorsOnlyOnBossRounds()
+    {
+        using var frame = new Bitmap(1920, 1080);
+        using var reader = new FieldReader(Data, null!, []) { KnownMap = "m05" };
+        foreach (var boss in new[] { false, true, false })
+        {
+            reader.BossRound = boss;
+            reader.ReadCells(frame, null, true);
+            for (int row = 0; row < 3; row++)
+                Assert.Equal(boss, reader.OverlayGeometry!.Anchors.ContainsKey(new("board", 5, row)));
+        }
+    }
+
+    [Fact]
     public async Task DesertCratesForbiddenRockIsNeitherDeploymentNorReadAnchor()
     {
         var map = (await GarrisonBoardStore.LoadAsync(Data))!.Find("m01")!;

@@ -4,16 +4,27 @@
   import { opMatches } from '../lib/opsearch'
   import { cubicOut } from 'svelte/easing'
   import { app } from '../lib/state.svelte'
-  import { field, cellKey, sameCell, placeable, terrainOf } from '../lib/field.svelte'
+  import { field, placeable, terrainOf } from '../lib/field.svelte'
+  import { cellKey, sameCell, layoutOf, movePiece, facePiece, overrides, schedulePreview, type Layout } from '../lib/placement'
+  import { currentStage } from '../lib/stages'
+  import PlacementComparison from './PlacementComparison.svelte'
   import { asset, ROMAN } from '../lib/assets'
-  import { api, type FieldCell, type FieldUnit, type PlacementGoal, type PlacementMove } from '../lib/api'
+  import { api, type Facing, type PlacementPreview, type FieldCell, type FieldUnit, type PlacementGoal, type PlacementMove, type ReplayTable } from '../lib/api'
+  import ReplayTile from './ReplayTile.svelte'
+  import ReplayInventory from './ReplayInventory.svelte'
   import SectionHeader from './SectionHeader.svelte'
   import Icon from './Icon.svelte'
 
   // 本局页小棋盘（任务 169，设计见 docs/design.md「本局页小棋盘」「场上认人」）：
   // 排布同游戏（棋盘 + 下面的整备区），显示认出的人、待确认的格子、本回合敌人路线；
   // 可以自己拖人推演（只在这里，不动游戏），一键回到识别结果；站位推荐接上后叠在上面
-  const b = $derived(field.board)
+  let { replay }: { replay?: ReplayTable } = $props()
+  const epoch = app.matchEpoch
+  function fieldToast(text: string, bad = false) {
+    app.showToast(text, bad, epoch)
+  }
+  const live = $derived(!!replay && app.liveReady)
+  const b = $derived(replay && !live ? app.sourceView.terrain : field.board)
   const st = $derived(field.state)
 
   // ── 视图：只看自己的棋盘（列 −1～7），或联机首领回合两边连起来（17 列）
@@ -28,11 +39,12 @@
   let showRoutes = $state(saved.routes ?? true)
   let wantBoth = $state(saved.both ?? true)
   $effect(() => {
+    if (replay && !live) return
     try {
       localStorage.setItem(LS, JSON.stringify({ routes: showRoutes, both: wantBoth }))
     } catch {}
   })
-  const canBoth = $derived(!!b?.bossRound && !b.solo)
+  const canBoth = $derived(!replay && !!b?.bossRound && !b.solo)
   const both = $derived(canBoth && wantBoth)
   /** 两边视图里自己在右侧：整块左右翻过来 */
   const flip = $derived(both && b?.side === 'right')
@@ -54,11 +66,8 @@
     return b.walkable[row]?.[d + 1] ?? false
   }
 
-  // ── 尺寸：按宽度算格子大小，整备区 10 格占自己这边 9 列的宽度
-  let w = $state(0)
-  const cell = $derived(Math.max(16, Math.min(46, Math.floor((w || 320) / nCols))))
+  // 整备区 10 格占自己这边 9 列的宽度
   const benchX0 = $derived(both && flip ? 8 : 0)
-  const benchW = $derived((cell * 9) / 10)
 
   // ── 路线：格坐标 → 画面像素（SVG 用格单位，viewBox 跟着列数）
   const px = (p: { col: number; row: number }) => [(both ? (flip ? 16 - p.col : p.col + 1) : p.col + 1), p.row] as const
@@ -105,15 +114,14 @@
 
   // ── 人：推演后的位置；推荐里有、但人不在推荐格上的，画成虚影
   let showPlan = $state(true)
-  const atCell = (c: FieldCell) => field.layout.find((x) => sameCell(x.at, c))
+  const atCell = (c: FieldCell) => layout.find((x) => sameCell(x.at, c))
   // 召唤物（任务 291，如鸟笼）：不是干员，画成淡色的圆，写名字第一个字；推演拖人时那格照样当有东西
   const summonAt = (c: FieldCell) => st?.summons?.find((s) => sameCell(s, c))
   // 推荐：每条 move 按 from 认人；人现在（含推演）不在推荐格上的，在推荐格上画虚影
-  const placed = (m: PlacementMove) => field.layout.some((x) => sameCell(x.unit, m.from) && sameCell(x.at, m.to))
-  const ghosts = $derived(showPlan && field.plan ? field.plan.moves.filter((m) => !placed(m)).map((m) => ({ ...m.to, operator: m.operator, facing: m.facing })) : [])
+  const placed = (m: PlacementMove) => layout.some((x) => sameCell(x.unit, m.from) && sameCell(x.at, m.to))
   /** 已经站在推荐格上的人的朝向（显示小箭头） */
   const facingOf = (u: FieldUnit, at: FieldCell) =>
-    showPlan ? (field.plan?.moves.find((m) => sameCell(m.from, u) && sameCell(m.to, at))?.facing ?? null) : null
+    draft || live ? atCell(at)?.facing : showPlan ? (plan?.moves.find((m) => sameCell(m.from, u) && sameCell(m.to, at))?.facing ?? null) : null
   // 推荐目标（Settings.placementGoal）：改了宿主重算；旧宿主没有这一项时按平衡
   const GOALS = [
     { id: 'leak', label: '漏怪最少', tip: '尽量一只不漏，不管叠层' },
@@ -130,11 +138,97 @@
   const busy = $derived(field.recognizing)
   const keyTip = $derived(app.settings.fieldHotkey ? `（${app.settings.fieldHotkey}）` : '')
   const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-  const moveN = $derived(field.plan ? field.plan.moves.filter((m) => !sameCell(m.from, m.to)).length : 0)
+  const plan = $derived(st && !field.planStale && field.plan?.goal === goal && (live || app.canRecognize) ? field.plan : null)
+  const moveN = $derived(plan?.moves.filter(m => !sameCell(m.from, m.to)).length ?? 0)
   const ghostAt = (c: FieldCell) => ghosts.find((g) => sameCell(g, c))
+  const round = $derived((auto && !live ? app.round : st?.round) ?? b?.round ?? app.round)
+  const targets = $derived.by(() => {
+    const target = app.target
+    if (!target) return []
+    const stage = target.stages?.[currentStage(target, app.session.stage, round)]
+    return (stage ?? target).goals.map(g => g.id)
+  })
 
-  // ── 拖动推演：按下后移动超过 4px 才算拖，否则是点（打开确认面板）
-  let drag = $state<{ unit: FieldUnit; x: number; y: number; moved: boolean; over: FieldCell | null } | null>(null)
+  // 实况与推演共用头像、原格和朝向。回放没有场上事件，仍按本席快照只读显示。
+  const pieces = $derived([...(replay?.board ?? []), ...(replay?.bench?.units ?? [])].flatMap(piece => {
+    if (piece.col === null) return []
+    const from = { zone: piece.zone, col: piece.col, row: piece.row }
+    return [{ from, piece, dir: piece.zone === 'board' ? piece.facing : null }]
+  }))
+  const original = $derived(live ? field.units.map(u => ({
+    ...u, facing: u.facing ?? pieces.find(x => sameCell(x.from, u))?.dir ?? null,
+  })) : field.units)
+  const canMove = (u: FieldUnit) => !!plan?.moves.some(m => sameCell(m.from, u))
+  const participants = $derived(original.filter(u => u.zone === 'board' && canMove(u)))
+  let comparing = $state(false)
+  let draft = $state.raw<Layout | null>(null)
+  let selected = $state<string | null>(null)
+  let preview = $state.raw<PlacementPreview | null>(null)
+  const compare = $derived(live && !!plan && comparing && !draft)
+  const layout = $derived(draft ?? layoutOf(original, compare ? plan?.moves : undefined))
+  const ghosts = $derived(!draft && showPlan && plan ? plan.moves.filter((m) => !placed(m)).map((m) => ({ ...m.to, operator: m.operator, facing: m.facing })) : [])
+  const chosen = $derived(draft?.find(x => cellKey(x.unit) === selected))
+  // 同一推荐可能随实况反复推送。只在实际依据变化时退出，不能按对象引用判断。
+  const basedOn = $derived(plan?.basedOn)
+  const computedAt = $derived(plan?.computedAt)
+  const context = $derived(JSON.stringify([app.matchEpoch, app.round, round, app.screenshot, st?.updatedAt,
+    b?.mapId, goal, targets, basedOn, computedAt, app.sourceView.switching]))
+  $effect(() => {
+    context
+    open
+    reset()
+  })
+  $effect(() => {
+    if (!draft || !basedOn || !computedAt) return
+    field.previewing = true
+    preview = null
+    const cancel = schedulePreview(api.previewPlacement, { basedOn, computedAt, moves: overrides(draft) }, reply => preview = reply)
+    return () => {
+      field.previewing = false
+      cancel()
+    }
+  })
+
+  function reset() {
+    draft = null
+    selected = null
+    preview = null
+    drag = null
+    comparing = false
+  }
+  function start(recommended = false) {
+    if (!plan) return
+    sel = selected = null
+    addCell = null
+    comparing = false
+    draft = layoutOf(original, recommended ? plan.moves : undefined)
+  }
+  function moveUnit(unit: FieldUnit, to: FieldCell) {
+    if (!canMove(unit) || !placeable(b, to) || summonAt(to)) return
+    const other = atCell(to)
+    if (other && !canMove(other.unit)) return
+    if (live && !other && pieces.some(p => sameCell(p.from, to) && !original.some(u => sameCell(u, to)))) return
+    if (!draft) start(compare)
+    draft = movePiece(draft!, unit, to)
+    selected = cellKey(unit)
+  }
+  function choose(unit: FieldUnit) {
+    if (!draft && !live) return pick(unit)
+    if (!canMove(unit)) return
+    if (!draft) start(compare)
+    if (chosen && selected !== cellKey(unit)) {
+      moveUnit(chosen.unit, layout.find(x => sameCell(x.unit, unit))!.at)
+    } else {
+      selected = chosen ? null : cellKey(unit)
+    }
+  }
+  function turn(unit: FieldUnit, dir: Facing | null) {
+    draft = facePiece(draft!, unit, dir)
+  }
+
+  // ── 按下后移动超过 4px 才算拖，否则点选。截图识别在推演外点人仍然是纠正身份。
+  let grid = $state<HTMLDivElement>()
+  let drag = $state<{ unit: FieldUnit; cell: number; x: number; y: number; moved: boolean; over: FieldCell | null } | null>(null)
   let downAt = { x: 0, y: 0 }
   const cellUnder = (x: number, y: number): FieldCell | null => {
     const el = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-cell]')
@@ -146,7 +240,8 @@
     if (e.button !== 0) return
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
     downAt = { x: e.clientX, y: e.clientY }
-    drag = { unit, x: e.clientX, y: e.clientY, moved: false, over: null }
+    // 拖动浮层挂在 body，离开棋盘容器时取一次格宽。
+    drag = { unit, cell: grid!.clientWidth / nCols, x: e.clientX, y: e.clientY, moved: false, over: null }
   }
   function moveP(e: PointerEvent) {
     if (!drag) return
@@ -164,8 +259,8 @@
     if (!drag) return
     const d = drag
     drag = null
-    if (!d.moved) return pick(d.unit)
-    if (d.over && placeable(b, d.over) && !summonAt(d.over)) field.move(d.unit, d.over)
+    if (!d.moved) return choose(d.unit)
+    if (d.over) moveUnit(d.unit, d.over)
   }
 
   // ── 点选确认：点一格打开下面的面板；前 3 名 + 「都不是」（这一阶全部干员，可搜索）
@@ -208,7 +303,7 @@
       await field.confirm(c, name)
       addCell = null
     } catch (e) {
-      app.showToast((e as Error).message, true)
+      fieldToast((e as Error).message, true)
     }
   }
   const pickNext = () => {
@@ -233,11 +328,12 @@
     try {
       await field.confirm(u, name)
       sel = null
-      if (name && field.pending.length) app.showToast(`已确认：${name}。还有 ${field.pending.length} 格待确认`)
+      if (name && field.pending.length) fieldToast(`已确认：${name}。还有 ${field.pending.length} 格待确认`)
     } catch (e) {
-      app.showToast((e as Error).message, true)
+      fieldToast((e as Error).message, true)
     }
   }
+  const directions: (Facing | null)[] = ['up', 'right', 'down', 'left', null]
   const FACE = { up: '上', down: '下', left: '左', right: '右' }
   const where = (c: FieldCell) => (c.zone === 'bench' ? `整备区第 ${c.col} 格` : `棋盘 ${c.col + 1} 列 ${c.row + 1} 行`)
   const SRC: Record<string, string> = {
@@ -258,7 +354,7 @@
           ? '本局有的人里没对上，点下面的人或「都不是」'
           : (SRC[u.source ?? ''] ?? '已确认')
 
-  const open = $derived(!app.folded['match.field'])
+  const open = $derived(!app.folded[replay ? 'match.replay' : 'match.field'])
   const sl = { duration: 200, easing: cubicOut }
 
   // 帮助改进识别（v1.0.5，任务 235）：开着采集时，先把认错的格子改对，再点「都对了」，这一刻整盘名单记成答案
@@ -267,9 +363,9 @@
     confirming = true
     try {
       await api.confirmField()
-      app.showToast('记下了，谢谢帮忙')
+      fieldToast('记下了，谢谢帮忙')
     } catch (e) {
-      app.showToast((e as Error).message, true)
+      fieldToast((e as Error).message, true)
     } finally {
       confirming = false
     }
@@ -289,31 +385,52 @@
   {@const x = atCell(c)}
   {@const s = !x ? summonAt(c) : undefined}
   {@const g = !x && !s ? ghostAt(c) : undefined}
-  {#if s}
+  {@const piece = replay && pieces.find(p => sameCell(p.from, x?.unit ?? c))}
+  {#if replay && (!live || (!draft && !plan))}
+    {#if piece}
+      <ReplayTile piece={piece.piece} label={where(c) + (piece.dir ? ` · 朝${FACE[piece.dir]}` : '')} />
+      {#if piece.dir}<i class="dir {piece.dir}"></i>{/if}
+    {/if}
+  {:else if s}
     <span class="summon" title="召唤物：{s.name}{s.owner ? `（${s.owner} 的）` : ''}。不是干员，站位推荐不会往这格放人">
       <b>{[...s.name][0]}</b>
     </span>
   {:else if x}
+    {@const dir = x.at.zone === 'board' ? facingOf(x.unit, x.at) : null}
+    {@const movable = canMove(x.unit)}
+    {@const interaction = draft || live ? movable ? '点选调整位置和朝向' : '未参与模拟' : '点一下改是谁' + (movable ? '，拖动推演站位' : '')}
     <button
       class="unit"
-      class:moved={!sameCell(x.at, x.unit)}
-      class:sel={sel === cellKey(x.unit)}
-      class:dragging={drag?.moved && drag.unit === x.unit}
+      class:moved={draft && !sameCell(x.at, x.unit)}
+      class:sel={(draft ? selected : sel) === cellKey(x.unit)}
+      class:dragging={drag?.moved && sameCell(drag.unit, x.unit)}
+      aria-pressed={draft ? selected === cellKey(x.unit) : undefined}
+      aria-label="{x.unit.operator ?? '未知干员'} · {where(c)}{dir ? ` · 朝${FACE[dir]}` : ''} · {interaction}"
+      disabled={!!(draft || live) && !movable}
       onpointerdown={(e) => down(e, x.unit)}
       onpointermove={moveP}
       onpointerup={up}
       onpointercancel={() => (drag = null)}
-      title="{x.unit.operator ?? '不知道是谁'} · {ROMAN[x.unit.tier]} 阶 · {statusLine(x.unit)}。点一下改是谁，拖动可以推演站位"
+      onclick={(e) => { if (e.detail === 0) choose(x.unit) }}
+      title="{x.unit.operator ?? '不知道是谁'} · {ROMAN[x.unit.tier]} 阶 · {live ? where(c) : statusLine(x.unit)}。{interaction}"
     >
-      {@render unitFace(x.unit)}
-      {#if x.at.zone === 'board' && facingOf(x.unit, x.at)}<i class="dir {facingOf(x.unit, x.at)}"></i>{/if}
+      {#if piece}
+        <ReplayTile piece={piece.piece} label={(compare ? '推荐 · ' : draft ? '推演 · ' : '') + where(c) + (dir ? ` · 朝${FACE[dir]}` : '')} />
+      {:else}
+        {@render unitFace(x.unit)}
+      {/if}
+      {#if dir}<i class="dir {dir}"></i>{/if}
     </button>
-  {:else if c.zone === 'bench' || placeable(b, c)}
+  {:else if live && piece && !original.some(u => sameCell(u, c))}
+    <ReplayTile piece={piece.piece} label={where(c)} />
+  {:else if (draft ? chosen : !live) && placeable(b, c)}
     <button
       class="add"
+      class:destination={!!chosen}
       class:sel={!!addCell && sameCell(addCell, c)}
-      onclick={() => addAt(c)}
-      title="{g ? `推荐：${g.operator}${g.facing ? `，朝${FACE[g.facing]}` : ''}。` : ''}这格有人但没认出来？点一下加上"
+      onclick={() => chosen ? moveUnit(chosen.unit, c) : addAt(c)}
+      aria-label={chosen ? `移到${where(c)}` : `${where(c)}加人`}
+      title={chosen ? `移到${where(c)}` : (g ? `推荐：${g.operator}${g.facing ? `，朝${FACE[g.facing]}` : ''}。` : '') + '这格有人但没认出来？点一下加上'}
     >
       {#if g}
         <span class="plan">
@@ -327,14 +444,17 @@
   {/if}
 {/snippet}
 
-<section>
+<section class:replay>
+  {#if replay}
+    <SectionHeader title={app.preview ? '本席回放' : '本席实况'} en="FIELD" tag={live ? undefined : '只读'} ontoggle={() => app.toggleFold('match.replay')} folded={!open} />
+  {:else}
   <SectionHeader title="场上" en="FIELD" ontoggle={() => app.toggleFold('match.field')} folded={!open} tag={field.pending.length ? `${field.pending.length} 格待确认` : undefined} tagTone="warn">
     {#snippet right()}
       <button
         class="scan"
         class:manual={!auto}
         class:busy
-        disabled={busy}
+        disabled={busy || !app.canRecognize || !!draft}
         onclick={() => field.recognize()}
         title={auto ? `现在认一次场上，重算推荐${keyTip}` : `点一下认一次场上，算一次推荐${keyTip}`}
       ><Icon name="scan" size={13} />{busy ? '识别中' : '识别'}</button>
@@ -343,14 +463,42 @@
       {/if}
     {/snippet}
   </SectionHeader>
+  {/if}
   {#if open}
     <div class="fb" transition:slide={sl}>
-      {#if app.captureCovered}
+      {#if !replay && app.captureCovered}
         <!-- 440：去掉黄框（BitBlt）时侧栏盖住的地方会被截进画面 -->
         <p class="capnote"><Icon name="warn" size={13} />正在使用前台截屏，侧栏盖住的部分也会截进画面。识别场上前请{app.collapseHow}，或在设置中关闭「去掉黄框」</p>
       {/if}
-      {#if !st && !b}
-        <p class="empty">{auto ? '进休整期后自动认出场上和整备区的人，显示在这块小棋盘上。' : `休整期在棋盘画面点右上角「识别」${app.settings.fieldHotkey ? `或按 ${app.settings.fieldHotkey}` : ''}，认一次场上和整备区的人。`}</p>
+      {#if replay}
+        <div class="bar summary">
+          {#if replay.round !== null}<b>第 {replay.round} 回合{b?.bossRound ? ' · 首领' : ''}</b>{/if}
+          {#if replay.board}
+            <span>{app.catalog.maps.find(map => map.id === b?.mapId)?.name ?? '地图未知'}</span>
+            <span>{replay.board.length ? `场上 ${replay.board.length} 人` : '场上无人'}</span>
+          {/if}
+          {#if replay.bench}<span>整备区 {replay.bench.units.length} 人</span>{/if}
+        </div>
+        {#if live && replay.board && (b || field.plan)}
+          <div class="bar summary">
+            <span class="meta">
+              {#if routes.length || b?.bossSpots.length}
+                <button class="chip" class:on={showRoutes} aria-pressed={showRoutes} onclick={() => (showRoutes = !showRoutes)} title="在本席棋盘上显示本回合敌人路线"><i></i>路线</button>
+                {#if showRoutes && (walkN || flyN)}<small><i class="lg walk"></i>地面 {walkN}<i class="lg fly"></i>飞行 {flyN}</small>{/if}
+              {:else}
+                <small>暂无本回合路线</small>
+              {/if}
+            </span>
+            {#if plan && !draft}
+              <span class="seg">
+                <button class:on={!compare} aria-pressed={!compare} onclick={() => (comparing = false)}>实况</button>
+                <button class:on={compare} aria-pressed={compare} onclick={() => (comparing = true)}>推荐站位</button>
+              </span>
+            {/if}
+          </div>
+        {/if}
+      {:else if !st && !b}
+        <p class="empty">{app.preview ? '离线预览不会截取游戏画面' : auto ? '进休整期后自动认出场上和整备区的人，显示在这块小棋盘上。' : `休整期在棋盘画面点右上角「识别」${app.settings.fieldHotkey ? `或按 ${app.settings.fieldHotkey}` : ''}，认一次场上和整备区的人。`}</p>
       {:else}
         <!-- 顶栏：回合、视图切换、推演状态 -->
         <div class="bar">
@@ -365,25 +513,30 @@
               <button class:on={both} onclick={() => (wantBoth = true)}>两边</button>
             </span>
           {/if}
-          {#if app.settings.collect && st}
+          {#if app.settings.collect && st && !draft}
             <button class="ok" disabled={confirming} onclick={confirmAll} title="帮助改进识别：先把认错的格子点开改对，再点这里，把这一刻场上和整备区的名单记成答案"><Icon name="check" size={12} />{confirming ? '记录中' : '都对了'}</button>
           {/if}
         </div>
-        {#if field.pending.length}
+        {#if field.pending.length && !draft}
           <button class="ask" onclick={pickNext}>
             <b>?</b><span><strong>{field.pending.length} 格待确认</strong>认不准，先按最像的算；点一下选是谁，确认过的不再问</span>
           </button>
         {/if}
 
-        <!-- 棋盘 + 整备区 -->
-        <div class="stage" bind:clientWidth={w} style:--cell="{cell}px" style:--n={nCols} class:drag={drag?.moved}>
+      {/if}
+      {#if replay || st || b}
+        <!-- 两种来源共用同一套格子，旁路只显示本席，离线回放保持只读。 -->
+        <div class="stage" style:--n={nCols} class:drag={drag?.moved} class:editing={!!draft}>
+          {#if replay && !replay.board}
+            <p class="empty">棋盘暂无数据</p>
+          {:else}
           {#if both}
             <div class="sides" style:grid-template-columns="repeat(17, var(--cell))">
               <span style:grid-area="1 / {flip ? 9 : 1} / 2 / span 9">我的</span>
               <span style:grid-area="1 / {flip ? 1 : 10} / 2 / span 8">队友</span>
             </div>
           {/if}
-          <div class="board" style:grid-template-columns="repeat({nCols}, var(--cell))">
+          <div class="board" bind:this={grid} style:grid-template-columns="repeat({nCols}, var(--cell))">
             {#each ROWS as row (row)}
               {#each { length: nCols } as _, d (d)}
                 {@const col = colOf(d)}
@@ -407,7 +560,7 @@
                 </div>
               {/each}
             {/each}
-            {#if b && showRoutes}
+            {#if (!replay || live) && b && showRoutes}
               <svg class="routes" viewBox="0 0 {nCols} 5" preserveAspectRatio="none" aria-hidden="true">
                 <defs>
                   {#each ['walk', 'fly', 'boss'] as k (k)}
@@ -437,7 +590,11 @@
               </svg>
             {/if}
           </div>
-          <div class="bench" style:margin-left="calc({benchX0} * var(--cell))" style:width="calc(9 * var(--cell))" style:--bw="{benchW}px">
+          {/if}
+          {#if replay && !replay.bench}
+            <p class="empty">整备区和备用装备暂无数据</p>
+          {:else}
+          <div class="bench" style:margin-left="calc({benchX0} * var(--cell))" style:width="calc(9 * var(--cell))">
             {#each { length: 10 } as _, i (i)}
               {@const c = { zone: 'bench' as const, col: i + 1, row: 0 }}
               <div class="slot" class:over={drag?.over && sameCell(drag.over, c)} data-cell="bench:{i + 1}:0">
@@ -445,11 +602,13 @@
               </div>
             {/each}
           </div>
+          {/if}
         </div>
-
+      {/if}
+      {#if !replay && !draft && (st || b)}
         <!-- 点选确认（不弹窗，展开在棋盘下面） -->
         {#if selUnit}
-          <div class="pick" transition:slide={sl}>
+          <div class="pick" in:slide={sl}>
             <div class="ph">
               <span class="pt"><b>{where(selUnit)} · {ROMAN[selUnit.tier]} 阶</b><small>{statusLine(selUnit)}</small></span>
               <button class="x" onclick={() => (sel = null)} aria-label="关闭"><Icon name="close" size={14} /></button>
@@ -489,7 +648,7 @@
             {#if selUnit.operator}<button class="clear" onclick={() => confirm(null)}>{selUnit.source === 'manual' ? '移除（这格其实没人，或改成不知道是谁）' : '改成不知道是谁'}</button>{/if}
           </div>
         {:else if addCell}
-          <div class="pick" transition:slide={sl}>
+          <div class="pick" in:slide={sl}>
             <div class="ph">
               <span class="pt"><b>{where(addCell)} · 加一个人</b><small>认不出的格子，选这里站的是谁；之后识别看不到也会留着，看到别人才换</small></span>
               <button class="x" onclick={() => (addCell = null)} aria-label="关闭"><Icon name="close" size={14} /></button>
@@ -527,73 +686,95 @@
             </div>
           </div>
         {/if}
-        <!-- 推演、推荐 -->
-        <div class="foot">
-          {#if field.sandbox}
-            <span class="sbx"><i></i>推演中 · 不影响游戏</span>
-            <button class="act" onclick={() => field.reset()}><Icon name="refresh" size={13} />回到识别结果</button>
-          {:else}
-            <span class="hint">拖动可以自己摆着看，不影响游戏</span>
+      {/if}
+      {#if (!replay && (st || b)) || (live && replay?.board)}
+        {#if plan?.moves.length}
+          <div class="foot">
+            {#if draft}
+              <span class="sbx"><i></i>推演中 · 不影响游戏</span>
+              <button class="act preview-reset" onclick={reset}><Icon name="refresh" size={13} />还原退出</button>
+            {:else}
+              <button class="act preview-start" onclick={() => start()} title="从现在的摆法开始，只在小棋盘上推演">手动推演</button>
+              <button class="act preview-plan" onclick={() => start(true)} title="在小棋盘上照推荐摆，再调整位置或朝向"><Icon name="magic" size={13} />从推荐开始</button>
+              {#if !live}<span class="hint">点人纠正 · 拖动推演</span>{/if}
+            {/if}
+          </div>
+          {#if draft}
+            <div class="edit">
+              {#if chosen}
+                <div class="rh">
+                  <b>{chosen.unit.operator}</b>
+                  <span>{where(chosen.at)}</span>
+                  <button class="act" onclick={() => selected = null}>取消选中</button>
+                </div>
+                {#if chosen.at.zone === 'board'}
+                  <div class="rh">
+                    朝向
+                    <span class="seg">
+                      {#each directions as dir}
+                        <button data-facing={dir ?? 'auto'} aria-pressed={chosen.facing === dir} class:on={chosen.facing === dir}
+                          onclick={() => turn(chosen!.unit, dir)}>{dir ? FACE[dir] : '自动'}</button>
+                      {/each}
+                    </span>
+                  </div>
+                {/if}
+                <span>点空格移动，点另一人交换，再点本人取消选中</span>
+              {:else}
+                <span>点选干员调整朝向，或拖动头像移动、交换</span>
+              {/if}
+            </div>
           {/if}
-        </div>
-        <div class="rec" class:none={!field.plan}>
-          {#if field.plan}
-            {@const pl = field.plan}
-            {@const rec = pl.recommended}
-            {@const worst = rec && rec.streams.length > 1 ? rec.streams.reduce((a, x) => (x.leaked > a.leaked ? x : a)) : null}
-            <div class="rh">
-              <b>站位推荐</b>
+        {/if}
+        <div class="rec">
+          <div class="rh">
+            <b>{draft ? '摆法对比' : '站位推荐'}</b>
+            {#if !draft}
               <span class="seg goal">
                 {#each GOALS as g (g.id)}
                   <button class:on={goal === g.id} onclick={() => setGoal(g.id)} title={g.tip}>{g.label}</button>
                 {/each}
               </span>
-            </div>
-            <div class="rh">
-              {#if pl.goal !== goal}<em class="stale">正在按「{GOALS.find((g) => g.id === goal)?.label}」重算…</em>
-              {:else if field.planStale}<em class="stale">场上变了，等重新算</em>
-              {:else}<em class="mv">{moveN ? `游戏里要挪 ${moveN} 人` : '现在就是推荐站位'}</em>{/if}
-              <span class="sp"></span>
-              <button class="chip" class:on={showPlan} onclick={() => (showPlan = !showPlan)}><i></i>虚影</button>
-              {#if moveN}<button class="act" onclick={() => field.applyPlan()} title="在这块小棋盘上照推荐摆着看，不动游戏"><Icon name="magic" size={13} />小棋盘上摆</button>{/if}
-              {#if moveN && control.settings.enabled}
-                <button
-                  class="act game"
-                  disabled={field.planStale || pl.goal !== goal || control.running}
-                  title={field.planStale ? '场上变了，等重新算完再摆' : control.running ? '上一批操作还没做完' : `在游戏里照推荐挪这 ${moveN} 人（${MODES.find((m) => m.id === control.settings.mode)?.label}）`}
-                  onclick={() => control.run(() => api.runPlacement())}
-                ><Icon name="play" size={12} />游戏里摆</button>
-              {/if}
-            </div>
-            {#if rec}
-              <p class="sim">
-                {#if pl.current && moveN}现在这样摆预计漏 <b class:bad={pl.current.leaked > 0}>{pl.current.leaked}</b> 只 → 照推荐漏 <b class:bad={rec.leaked > 0}>{rec.leaked}</b> 只
-                {:else}预计漏 <b class:bad={rec.leaked > 0}>{rec.leaked}</b> 只{/if}
-                <small>（本回合约 {rec.enemies} 只敌人）</small>
-              </p>
-              {#if worst}<p class="sim sub">最坏：{worst.label}（{Math.round(worst.chance * 100)}%）漏 <b class:bad={worst.leaked > 0}>{worst.leaked}</b> 只</p>{/if}
-              {#if rec.layers.length}
-                <p class="sim sub">叠层：{#each rec.layers as l, i (l.covenant)}{i ? ' · ' : ''}{app.cov(l.covenant)?.name ?? l.covenant} <b>{l.layers}</b> 层{/each}</p>
-              {/if}
             {/if}
-            <p class="asm">
-              {#if field.plan.guessed}有 {field.plan.guessed} 格是猜的（待确认的按最像的算）。{/if}
-              {#if field.plan.skipped.length}{field.plan.skipped.length} 格认不出或没有资料，没算进去。{/if}
-              按这些假设算的：{field.plan.assumptions.join('；')}。结果是近似推荐，漏 0 只也不等于一定守住。
-            </p>
+          </div>
+          {#if plan}
+            {#if !draft}
+              <div class="rh">
+                <em class="mv">{moveN ? `推荐挪 ${moveN} 人` : '推荐保留当前位置'}</em>
+                <span class="sp"></span>
+                {#if live}
+                  {#if compare}<em class="mv">正在查看推荐站位</em>{/if}
+                {:else}
+                  <button class="chip" class:on={showPlan} onclick={() => (showPlan = !showPlan)}><i></i>虚影</button>
+                {/if}
+                {#if app.canRecognize && moveN && control.settings.enabled}
+                  <button
+                    class="act game"
+                    disabled={control.running}
+                    title={control.running ? '上一批操作还没做完' : `在游戏里照推荐挪这 ${moveN} 人（${MODES.find((m) => m.id === control.settings.mode)?.label}）`}
+                    onclick={() => control.run(() => api.runPlacement())}
+                  ><Icon name="play" size={12} />游戏里摆</button>
+                {/if}
+              </div>
+            {/if}
           {:else}
-            <b>站位推荐</b><span>{field.planPending ? '正在算，算好会显示在这块棋盘上…' : '休整时点「识别」，会在这块棋盘上给出推荐站位'}</span>
+            <p class="empty">
+              {#if field.planPending || field.planStale || field.plan}场上或目标已变，等待重新计算
+              {:else if live}暂无推荐，等待本回合地图和场上干员信息
+              {:else}休整时点「识别」，获取本回合的站位推荐{/if}
+            </p>
           {/if}
+          <PlacementComparison {plan} {round} {targets} manual={!!draft} {preview}
+            known={participants.filter(u => u.facing).length} participants={participants.length} />
         </div>
-
       {/if}
+      {#if replay}<ReplayInventory table={replay} />{/if}
     </div>
   {/if}
 </section>
 
 <!-- 拖动时跟着鼠标的头像 -->
 {#if drag?.moved}
-  <div class="float" use:portal style:left="{drag.x}px" style:top="{drag.y}px" style:--cell="{cell}px">{@render unitFace(drag.unit)}</div>
+  <div class="float" use:portal style:left="{drag.x}px" style:top="{drag.y}px" style:--cell="{drag.cell}px">{@render unitFace(drag.unit)}</div>
 {/if}
 
 <style>
@@ -655,7 +836,7 @@
     background: repeating-linear-gradient(90deg, var(--fb-fly) 0 3px, transparent 3px 5px);
   }
   /* 「都对了」：只在开着采集时出现，薄荷色描边，和「识别」手动态一个调子 */
-  .ok {
+  button.ok {
     display: inline-flex;
     align-items: center;
     gap: 3px;
@@ -664,10 +845,10 @@
     color: var(--mint);
     box-shadow: inset 0 0 0 1px rgb(var(--mint-rgb) / 0.45);
   }
-  .ok:hover:not(:disabled) {
+  button.ok:hover:not(:disabled) {
     background: var(--mint-tint);
   }
-  .ok:disabled {
+  button.ok:disabled {
     opacity: 0.5;
     cursor: default;
   }
@@ -775,12 +956,27 @@
 
   /* 棋盘 */
   .stage {
+    /* 由容器宽度直接布局，避免在尺寸观察回调里改变棋盘高度。 */
+    container-type: inline-size;
+    --cell: clamp(16px, round(down, 100cqw / var(--n), 1px), 46px);
     position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
     user-select: none;
     touch-action: none;
+  }
+  .summary { flex-wrap: wrap; row-gap: 2px; }
+  .summary .meta { flex: 1 0 auto; flex-wrap: wrap; gap: 2px; }
+  .edit, .rec { overflow-wrap: anywhere; }
+  .replay .routes { overflow: hidden; }
+  .summary b { color: var(--fg-1); }
+  .replay .stage { touch-action: auto; --piece: calc(var(--cell) * 0.9); }
+  .replay .bench { --piece: calc(var(--bw) * 0.92); }
+  .replay .stage .empty { align-self: start; padding: 4px 0; }
+  .replay .tile:not(.high, .walk, .special, .edge) {
+    background: var(--bg-2);
+    box-shadow: inset 0 0 0 1px var(--line);
   }
   .sides {
     display: grid;
@@ -889,6 +1085,7 @@
 
   /* 整备区：棋盘下面的木板 */
   .bench {
+    --bw: calc(var(--cell) * 0.9);
     display: flex;
     margin-top: calc(var(--cell) * 0.18);
     padding: 3px 0;
@@ -916,6 +1113,7 @@
     width: 100%;
     height: 100%;
     cursor: grab;
+    touch-action: none;
   }
   .face {
     position: relative;
@@ -992,6 +1190,9 @@
       inset 0 0 0 1px var(--line-hi),
       inset 0 -2px 0 var(--c);
   }
+  .unit:disabled { cursor: default; }
+  .unit.sel { outline: 2px solid var(--mint); outline-offset: -1px; }
+  .unit:focus-visible, .add:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
   .unit.sel .face {
     box-shadow:
       inset 0 0 0 2px var(--mint),
@@ -1016,6 +1217,13 @@
     width: 100%;
     height: 100%;
     color: transparent;
+  }
+  .stage .tile button.add, .stage .slot button.add {
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .stage .tile button.destination, .stage .slot button.destination {
+    box-shadow: inset 0 0 0 1px rgb(var(--mint-rgb) / 0.25);
   }
   .add:hover,
   .add.sel {
@@ -1087,12 +1295,23 @@
   .foot {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    min-height: 22px;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 24px;
     font-size: var(--fs-sm);
   }
+  .edit {
+    display: grid;
+    gap: 5px;
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
+  .edit button, .foot button { min-height: 24px; }
+  .edit .seg button { min-width: 30px; }
+  .edit .act, .foot .preview-reset { margin-left: auto; }
+  .foot .preview-start { color: var(--mint); background: var(--mint-tint); box-shadow: inset 0 0 0 1px rgb(var(--mint-rgb) / 0.5); }
   .hint {
+    font-size: var(--fs-xs);
     color: var(--fg-4);
   }
   .sbx {
@@ -1144,18 +1363,9 @@
     box-shadow: inset 0 0 0 1px var(--line-soft);
     font-size: var(--fs-sm);
   }
-  .rec.none {
-    flex-direction: row;
-    align-items: baseline;
-    gap: 8px;
-    color: var(--fg-4);
-  }
-  .rec.none b {
-    color: var(--fg-3);
-    font-weight: var(--fw-semi);
-  }
   .rh {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
@@ -1167,30 +1377,8 @@
     color: var(--gold);
     font-size: var(--fs-xs);
   }
-  .rh em.stale {
-    color: var(--fg-3);
-  }
   .rh em.mv {
     color: var(--mint);
-  }
-  .sim {
-    margin: 0;
-    color: var(--fg-2);
-    font-size: var(--fs-xs);
-  }
-  .sim b {
-    color: var(--fg-0);
-    font-family: var(--font-term);
-  }
-  .sim b.bad {
-    color: var(--red-fg);
-  }
-  .sim small {
-    color: var(--fg-3);
-    font-size: var(--fs-2xs);
-  }
-  .sim.sub {
-    color: var(--fg-3);
   }
   .goal {
     margin-left: auto;
@@ -1203,6 +1391,10 @@
     height: 0;
     border: max(3px, calc(var(--cell) * 0.1)) solid transparent;
     pointer-events: none;
+  }
+  .editing .dir {
+    border-width: max(5px, calc(var(--cell) * 0.15));
+    filter: drop-shadow(0 0 1px var(--bg-0));
   }
   .dir.right {
     right: -1px;
@@ -1231,12 +1423,6 @@
   .sp {
     flex: 1;
   }
-  .asm {
-    margin: 0;
-    color: var(--fg-3);
-    font-size: var(--fs-xs);
-  }
-
   /* 点选确认 */
   .pick {
     display: flex;

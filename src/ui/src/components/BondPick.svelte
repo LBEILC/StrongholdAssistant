@@ -16,18 +16,20 @@
   type Props = {
     state: (id: string) => PickState
     onpick: (id: string) => void
+    /** 仅阵容编辑器按本局适配度调整组内顺序 */
+    rank?: (id: string) => number
     /** 只列一组（森空岛核心、附加分开选时用），不画组标题 */
     kind?: 'core' | 'extra'
     /** 组标题右边的附加内容，如「用目标阵容的」 */
     coreAside?: Snippet
     extraAside?: Snippet
   }
-  let { state, onpick, kind, coreAside, extraAside }: Props = $props()
+  let { state, onpick, kind, rank, coreAside, extraAside }: Props = $props()
   const groups = $derived(
     (kind ? [kind] : (['core', 'extra'] as const)).map((k) => ({
       k,
       label: k === 'core' ? '核心盟约' : '附加盟约',
-      list: app.catalog.covenants.filter((c) => c.kind === k),
+      list: app.catalog.covenants.filter((c) => c.kind === k).sort((a, b) => (rank ? rank(a.id) - rank(b.id) : 0)),
       aside: k === 'core' ? coreAside : extraAside,
     })),
   )

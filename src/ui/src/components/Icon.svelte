@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  // 游戏素材里没有的通用图标用 Remix Icon（Apache-2.0），按需引入单个 SVG
+  // 游戏素材里没有的通用图标用 Remix Icon（Remix Icon License v1.0），按需引入单个 SVG
   import settings from 'remixicon/icons/System/settings-3-line.svg?raw'
   import cloud from 'remixicon/icons/Business/cloud-line.svg?raw'
   import cloudOff from 'remixicon/icons/Business/cloud-off-line.svg?raw'

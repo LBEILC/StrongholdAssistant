@@ -285,6 +285,14 @@
   }}
 />
 
+{#snippet bond(id: CovenantId)}
+  {#if skin.scheme === 'light'}
+    <span class="glyph bond" style:--src="url({asset.bond(id)})"></span>
+  {:else}
+    <img class="bond" src={asset.bond(id)} alt="" />
+  {/if}
+{/snippet}
+
 <div class="sg">
   <!-- 窄栏里视图切换单独占一行 -->
   <div class="bar">
@@ -322,7 +330,7 @@
                 searchQ = ''
               }}
             >
-              <img class="bond" src={asset.bond(c.id)} alt="" />
+              {@render bond(c.id)}
               <b>{c.name}</b>
               <small>{c.kind === 'core' ? '核心' : '附加'} · 星图</small>
             </button>
@@ -445,7 +453,7 @@
               mode = 'covenant'
             }}
           >
-            <img src={asset.bond(c.cov.id)} alt="" />
+            {@render bond(c.cov.id)}
             <span>{c.cov.name}</span>
             <em>
               {c.isSoloBroken
@@ -489,7 +497,7 @@
             {@const c = data.covById.get(cid)}
             {#if c}
               <button class="hpill act" onclick={() => ((centerCov = cid), (mode = 'covenant'))}>
-                <img src={asset.bond(cid)} alt="" />{c.name}
+                {@render bond(cid)}{c.name}
               </button>
             {/if}
           {/each}
@@ -500,7 +508,7 @@
       {:else}
         {@const cov = data.covById.get(centerCov)}
         {#if cov}
-          <span class="hpill hi"><img src={asset.bond(cov.id)} alt="" />阵营星图：{cov.name}</span>
+          <span class="hpill hi">{@render bond(cov.id)}阵营星图：{cov.name}</span>
           <button class="hpill act" onclick={() => (mode = 'ego')}>回到 {centerOp}</button>
         {/if}
       {/if}
@@ -680,14 +688,17 @@
     color: inherit;
     text-align: left;
   }
-  .drow img {
+  .drow img, .drow .glyph {
     width: 22px;
     height: 22px;
     border-radius: 3px;
     object-fit: cover;
     flex: none;
   }
-  .drow img.bond {
+  .glyph.bond {
+    color: var(--fg-2);
+  }
+  .drow .bond {
     object-fit: contain;
   }
   .drow small {
@@ -965,7 +976,7 @@
     font-size: var(--fs-xs);
     color: var(--fg-2);
   }
-  .scov img {
+  .scov .bond {
     width: 14px;
     height: 14px;
     object-fit: contain;
@@ -1055,7 +1066,7 @@
     border-color: var(--mint);
     color: var(--mint);
   }
-  .hpill img {
+  .hpill .bond {
     width: 14px;
     height: 14px;
     object-fit: contain;

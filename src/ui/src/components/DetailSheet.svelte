@@ -67,7 +67,7 @@
     d?.kind === 'enemy' && d.id
     pickRound = null
   })
-  const statRound = $derived(buffTable ? Math.min(Math.max(pickRound ?? app.match.economy?.round ?? 1, 1), 20) : null)
+  const statRound = $derived(buffTable ? Math.min(Math.max(pickRound ?? app.round ?? 1, 1), 20) : null)
   function enemyStats(en: Enemy) {
     const row = buffTable && statRound ? buffTable[Math.min(statRound, buffTable.length) - 1] : null
     const b = row ? (row.overrides?.[en.id] ?? row) : null
@@ -321,7 +321,7 @@
           </button>
         {/if}
       </div>
-      <p class="note">追踪的干员在商店里标记，顶栏点一下就能取消；加入目标会同时追踪</p>
+      <p class="note">{#if app.livePassive}追踪的干员会在本席货架上标记，点顶栏头像可取消。加入目标会同时追踪。{:else}追踪的干员在商店里标记，顶栏点一下就能取消；加入目标会同时追踪{/if}</p>
       <div class="minor">
         <button class:fav={app.focusOps.has(o.name)} onclick={() => app.toggleFocusOp(o.name)}>
           <Icon name={app.focusOps.has(o.name) ? 'heartFill' : 'heart'} size={13} />{app.focusOps.has(o.name) ? '已特别关注' : '特别关注'}
@@ -388,7 +388,7 @@
           </button>
         {/if}
       </div>
-      <p class="note">追踪的装备在商店里标记，顶栏点一下就能取消；加入目标会同时追踪</p>
+      <p class="note">{#if app.livePassive}追踪的装备会在本席货架上标记，点顶栏图标可取消。加入目标会同时追踪。{:else}追踪的装备在商店里标记，顶栏点一下就能取消；加入目标会同时追踪{/if}</p>
     {:else if d.kind === 'covenant'}
       {@const c = app.cov(d.id)}
       {@const mc = app.matchCovenant(c.id)}

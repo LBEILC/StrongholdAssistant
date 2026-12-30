@@ -5,12 +5,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <DefineConstants Condition="'$(WithPlacementModel)' == 'true' and '$(ReleaseBuild)' != 'true'">$(DefineConstants);SA_PLACEMENT</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Xunit" />
     <PackageReference Include="Moq" Version="4.20.72" />
     <PackageReference Include="FluentAssertions" Version="8.9.0" />
     <Content Include="TestData/*.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="TestData/bench450/*.jpg" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="TestData/live398/*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="TestData/*.jpg" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="TestData/sprite-templates-v1.bin.gz" CopyToOutputDirectory="PreserveNewest" />

@@ -8,11 +8,14 @@ public sealed record AdaptReading(string Family, AdaptChoice?[] Cards);
 
 public sealed class AdaptReader(IOcrEngine ocr, JsonElement catalog, AdaptChoice[] tactics)
 {
-    private readonly AdaptChoice[] _items = catalog.GetProperty("equipment").EnumerateArray()
+    private readonly AdaptChoice[] _items = Equipment(catalog);
+    private readonly AdaptChoice[] _bounties = Bounties(catalog);
+
+    public static AdaptChoice[] Equipment(JsonElement catalog) => catalog.GetProperty("equipment").EnumerateArray()
         .Where(e => e.TryGetProperty("itemId", out _))
         .Select(e => new AdaptChoice(e.GetProperty("itemId").GetString()!, e.GetProperty("name").GetString()!,
             e.GetProperty("normal").GetString()!, e.GetProperty("tier").GetInt32())).ToArray();
-    private readonly AdaptChoice[] _bounties = catalog.GetProperty("bounties").EnumerateArray()
+    public static AdaptChoice[] Bounties(JsonElement catalog) => catalog.GetProperty("bounties").EnumerateArray()
         .Select(e => new AdaptChoice(e.GetProperty("id").GetString()!, e.GetProperty("name").GetString()!,
             e.GetProperty("text").GetString()!, e.GetProperty("grade").Deserialize<int?>() ?? Math.Clamp(e.GetProperty("coin").GetInt32(), 1, 3),
             e.GetProperty("enemyName").GetString())).ToArray();
@@ -62,7 +65,7 @@ public sealed class AdaptReader(IOcrEngine ocr, JsonElement catalog, AdaptChoice
         int rowShift = 0;
         if (solo)
         {
-            // 三选一没有实图可标定纵坐标。至少两个不同列的表内牌名共线才定位这一行。
+            // 至少两个不同列的牌名共线才定位这一行。悬赏标题常漏罗马数字，具体身份仍须由效果中的敌名确认。
             var anchors = new List<(int Column, int Y)>();
             for (int col = 0; col < 3; col++)
             {
@@ -73,7 +76,8 @@ public sealed class AdaptReader(IOcrEngine ocr, JsonElement catalog, AdaptChoice
                 {
                     string name = Normalize(line.Text);
                     // 效果正文会引用其他装备；牌名字号更大，忽略正文小字。
-                    if (line.Box.H >= 27*scale && pool.Any(c => Normalize(c.Name) == name))
+                    if (line.Box.H >= 27*scale && pool.Any(c => Normalize(c.Name) == name ||
+                        family == "bounty" && name.StartsWith("悬赏") && Series(Normalize(c.Name)) == Series(name)))
                         anchors.Add((col, (int)((line.Box.Y + line.Box.H/2)/scale)));
                 }
             }

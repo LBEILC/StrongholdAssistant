@@ -106,6 +106,45 @@ public sealed class DiagnosticsTests : IDisposable
     }
 
     [Fact]
+    public void MatchSourceExportOnlyKeepsCurrentModeStatusAndFailureStage()
+    {
+        Directory.CreateDirectory(_directory);
+        var store = new DiagnosticsStore(_directory);
+        const string secret = "private-account 192.0.2.21:6100 private-id private-packet";
+        var path = Path.Combine(_directory, "diagnostics.zip");
+        JsonElement Export()
+        {
+            store.Export(path, new("terminal", true, true) { CloudSync = new(true, "private-token", null, null, []) },
+                new("connected", Source: "pc"), new { matchSource = new { mode = "passive", status = secret, packet = secret } });
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Equal(3, zip.Entries.Count);
+            foreach (var entry in zip.Entries)
+            {
+                using var text = new StreamReader(entry.Open());
+                var json = text.ReadToEnd();
+                Assert.DoesNotContain("private-", json);
+                Assert.DoesNotContain("192.0.2.21", json);
+                Assert.DoesNotContain("DllNotFoundException", json);
+            }
+            using var system = zip.GetEntry("system.json")!.Open();
+            return JsonSerializer.Deserialize<JsonElement>(system);
+        }
+
+        var failure = LiveBattle.Failure(new DllNotFoundException(secret), BattleStage.Monitor);
+        store.RecordMatchSource(new("passive", failure.Status), failure.FailureStage);
+        Assert.Equal("""{"mode":"passive","status":"componentUnavailable","failureStage":"monitor"}""",
+            Export().GetProperty("matchSource").GetRawText());
+        store.RecordMatchSource(new("passive", "incompatible"), BattleStage.GameVersion);
+        Assert.Equal("""{"mode":"passive","status":"incompatible","failureStage":"gameVersion"}""",
+            Export().GetProperty("matchSource").GetRawText());
+        store.RecordMatchSource(new("screenshot", "waiting"), null);
+        Assert.Equal("""{"mode":"screenshot","status":"waiting","failureStage":null}""",
+            Export().GetProperty("matchSource").GetRawText());
+        store.RecordMatchSource(new("passive", secret), null);
+        Assert.False(Export().TryGetProperty("matchSource", out _));
+    }
+
+    [Fact]
     public void ExportsOnlyLatestPlacementWithGameData()
     {
         Directory.CreateDirectory(_directory);

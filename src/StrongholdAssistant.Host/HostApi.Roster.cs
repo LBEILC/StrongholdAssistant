@@ -88,9 +88,16 @@ public sealed partial class HostApi
             var roster = ReadRoster(); var ops = roster.Operators.ToList();
             foreach (var card in reading.Cards)
             {
-                seen.Add(card.Operator.Name);
-                int index = ops.FindIndex(o => o.Name == card.Operator.Name);
-                if (index < 0) ops.Add(card.Operator); else ops[index] = card.Operator;
+                var current = card.Operator;
+                int index = ops.FindIndex(o => o.Name == current.Name);
+                // 重叠页只补同一轮、同一身份的空项。跨轮重读和原型切换都要整条替换。
+                if (!seen.Add(current.Name) && ops[index].Prototype == current.Prototype)
+                {
+                    var previous = ops[index];
+                    current = current with { Skin = current.Skin ?? previous.Skin, Skill = current.Skill ?? previous.Skill,
+                        Module = current.Module ?? previous.Module, Potential = current.Potential ?? previous.Potential };
+                }
+                if (index < 0) ops.Add(current); else ops[index] = current;
                 if (card.Custom && !squad.Contains(card.Operator.Name)) squad.Add(card.Operator.Name);
             }
             SaveRoster(roster with { Operators = ops.ToArray(), CustomSquad = roster.CustomSquad.Concat(squad).Distinct().ToArray() });
@@ -177,6 +184,8 @@ public sealed partial class HostApi
 
     internal void CompleteRosterScan(string reason, HashSet<string> seen, List<string> squad)
     {
+        // 没读到任何卡时不能写入已读时间，否则界面会把未读过的自选池收窄为空。
+        if (seen.Count == 0) return;
         lock (_rosterGate)
         {
             var roster = ReadRoster();
@@ -187,10 +196,32 @@ public sealed partial class HostApi
         Changed?.Invoke("roster", ReadRoster());
     }
 
+    internal void CheckRosterCoverage(List<RosterReading> pages, HashSet<string> seen, List<string> squad, Roster previous)
+    {
+        // 两次截图不动也可能是列表根本没滑动。不能拿同一屏覆盖上次整份名单。
+        if (seen.Count <= pages.Max(p => p.Cards.Length))
+            throw new IOException("未读到下一屏干员，已保留原有名单。");
+        // 每次拖动预留两列，完全没有同名卡时无法确认中间没跳过一屏。
+        for (int i = 1; i < pages.Count; i++)
+            if (!pages[i - 1].Cards.Select(c => c.Operator.Name).Intersect(pages[i].Cards.Select(c => c.Operator.Name)).Any())
+                throw new IOException("相邻两屏的干员未能接上，已保留原有名单。");
+        var expected = pages.Select(p => p.SquadCount).FirstOrDefault(n => n.HasValue);
+        if (expected is int count && squad.Count != count)
+            throw new IOException($"自选编队应有 {count} 名，读到 {squad.Count} 名，已保留原有名单。");
+        // 自选和助战可以变动。固定位置即使换成原型也应有记录，只有出现漏读证据时才阻止裁剪。
+        if (previous.ReadAt is not null && pages.Any(p => p.UnknownNames.Length > 0))
+        {
+            var fixedNames = _operators.Where(o => !o.Diy && o.Obtain is null).Select(o => o.Name).ToHashSet();
+            if (seen.Count(fixedNames.Contains) < previous.Operators.Count(o => fixedNames.Contains(o.Name)))
+                throw new IOException("有干员未能辨认，已保留原有名单。");
+        }
+    }
+
     private async Task RunRosterAsync(RosterGameControl control, byte[] frame, CancellationTokenSource stop)
     {
         string reason = "end"; string? error = null;
         var seen = new HashSet<string>(); var squad = new List<string>();
+        var pages = new List<RosterReading>();
         string step = "读取排序";
         RosterSort? sort = null;
         RosterReading? reading = null;
@@ -202,6 +233,7 @@ public sealed partial class HostApi
         try
         {
             stop.Token.ThrowIfCancellationRequested();
+            var previousRoster = ReadRoster();
             sort = await _rosterReader!.ReadSortAsync(frame);
             async Task<RosterSort?> CaptureSort()
             {
@@ -239,7 +271,11 @@ public sealed partial class HostApi
                         SaveFailure("已离开物资调配页，读取停止。");
                         break;
                     }
-                    if (left) MergeRoster(reading, seen, squad);
+                    if (left)
+                    {
+                        pages.Add(reading);
+                        MergeRoster(reading, seen, squad);
+                    }
                     if (still >= 2) break;
                     var previous = frame;
                     lock (_rosterGate) { _rosterStarted ??= DateTimeOffset.UtcNow; }
@@ -252,6 +288,11 @@ public sealed partial class HostApi
                     still = RosterReader.SamePosition(previous, frame) ? still + 1 : 0;
                 }
                 if (reason != "end") break;
+            }
+            if (reason == "end")
+            {
+                step = "核对列表覆盖范围";
+                CheckRosterCoverage(pages, seen, squad, previousRoster);
             }
         }
         catch (OperationCanceledException) { reason = _rosterReason; }

@@ -147,6 +147,57 @@ public sealed class NewMatchTests
     }
 
     [Fact]
+    public async Task FailedOpeningKeepsPreviousResultUntilFirstSuccessfulDetail()
+    {
+        var api = await CreateApi();
+        var next = api.Match with { BossId = "enemy_9021_acduml" };
+        api.ApplyRecognizedMatch(next, [], Grid(0, "森蚺"), opening: true);
+        api.SetOperatorBanned("泡泡", true);
+        api.ReadInformation = () => throw new RecognitionException("未完整读出");
+        await Assert.ThrowsAsync<RecognitionException>(() => api.HandleOpeningAsync(false));
+        Assert.Contains("泡泡", api.Match.BannedOperators);
+        Assert.Single(api.History());
+
+        api.ReadInformation = () => Task.FromResult((next, new[] { "佩佩" }));
+        await api.RecordInformationAsync();
+        Assert.Equal(new[] { "佩佩" }, api.Match.BannedOperators);
+        Assert.Empty(api.Match.BanGroups);
+        api.SetOperatorBanned("莎草", true);
+        await api.RecordInformationAsync();
+        Assert.Contains("莎草", api.Match.BannedOperators);
+        Assert.Equal(2, api.History().Length);
+    }
+
+    [Fact]
+    public async Task ConfirmedReturnToFirstRoundClearsBansBeforeTakingHistorySnapshot()
+    {
+        var api = await CreateApi();
+        api.ApplyRecognizedMatch(api.Match, [], Grid(0, "森蚺"), opening: true);
+        api.ApplyRecognizedMatch(api.Match, ["芬"]);
+        api.SetCovenantIncomplete("kjerag", true);
+        api.SetOperatorBanned("泡泡", true);
+        api.ObserveEconomy(new(4, 5, 1, 5, true));
+        api.ObserveEconomy(new(4, 5, 1, 5, true));
+        var old = api.Match;
+        api.ObserveEconomy(new(1, null, 1, 5, true));
+        Assert.Equal(old.BannedOperators, api.Match.BannedOperators);
+        Assert.Single(api.History());
+
+        api.ObserveEconomy(new(1, null, 1, 5, true));
+        Assert.Empty(api.Match.BannedOperators);
+        Assert.Empty(api.Match.BanGroups);
+        Assert.Empty(api.History().Single(r => r.Local!.LastRound == 1).Local!.BannedOperators);
+
+        // 详情信息后到。同局补录保留手动禁用和解除，上一局的头像和分组不能重新出现。
+        api.SetOperatorBanned("泡泡", true);
+        api.SetOperatorBanned("佩佩", false);
+        api.ApplyRecognizedMatch(new("recognized", null, [], [], "enemy_9021_acduml", ["DOT"]), ["佩佩"]);
+        Assert.Equal(new[] { "泡泡" }, api.Match.BannedOperators);
+        Assert.Empty(api.Match.BanGroups);
+        Assert.Equal(2, api.History().Length);
+    }
+
+    [Fact]
     public async Task LatestSlotWinsAndOldDuplicateStaysUnknown()
     {
         var api = await CreateApi();

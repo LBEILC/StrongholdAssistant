@@ -8,6 +8,9 @@ public sealed record EmulatorDevice(string Name, string AdbPath, string Serial, 
     public IntPtr Window { get; init; }
     public IntPtr RenderWindow { get; init; }
     public string DisplayName => Kind == "ldplayer" ? "雷电" : "MuMu";
+    public bool SameInputTarget(EmulatorDevice? other) => other != null && Kind == other.Kind &&
+        Serial == other.Serial && DisplayId == other.DisplayId && GamePackage == other.GamePackage &&
+        string.Equals(AdbPath, other.AdbPath, StringComparison.OrdinalIgnoreCase);
 }
 public sealed record EmulatorWindow(IntPtr Handle, string Name);
 public sealed record GameSourceSelection(string? Source, IntPtr Window, EmulatorDevice? Device, string? Problem)
@@ -27,7 +30,8 @@ public sealed record GameSourceSelection(string? Source, IntPtr Window, Emulator
         var candidates = devices.Where(d => source == "auto" || d.Kind == source).ToArray();
         var kind = source != "auto" ? source : windows.Count > 0 ? "mumu"
             : candidates.FirstOrDefault(d => d.Window != IntPtr.Zero)?.Kind;
-        var provider = candidates.FirstOrDefault(d => kind is null || d.Kind == kind)
+        var provider = candidates.FirstOrDefault(d => d.Serial == address && (kind is null || d.Kind == kind))
+            ?? candidates.FirstOrDefault(d => kind is null || d.Kind == kind)
             ?? findRunningAdb(kind ?? source);
         kind ??= provider?.Kind ?? "mumu";
         var window = kind == "ldplayer" ? provider?.Window ?? IntPtr.Zero

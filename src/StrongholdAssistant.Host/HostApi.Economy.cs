@@ -25,6 +25,9 @@ public sealed partial class HostApi
     private int? _highestStartMoney;
     private bool _canReadStart;
     private bool _openingObserved;
+    // 缺本席段时撤下读数，保留同局手填的收入和主动清空策略的选择。
+    private Income[] _liveIncomes = [];
+    private bool _liveStrategyCleared;
 
     internal static IncomeSource[] BuildIncomeSources(IEnumerable<Equipment> equipment, IEnumerable<Operator> operators)
     {
@@ -62,10 +65,24 @@ public sealed partial class HostApi
 
     private int? BaseMoney(int round) => BaseMoneySource(round).Amount;
 
-    private Economy PredictCurrent(Economy economy)
+    private Economy PredictCurrent(Economy economy) => PredictForStrategy(economy, Match.StrategyId);
+
+    private Economy PredictForStrategy(Economy economy, string? strategy)
     {
-        var prediction = Predict(economy, Match.StrategyId, BaseMoney);
+        var prediction = Predict(economy, strategy, BaseMoney);
         return prediction with { Estimated = prediction.Basis == "table" && _estimatedIncomeRounds.Contains(economy.Round + 1) };
+    }
+
+    private Economy? LiveEconomy(ReplayFrame frame, string? strategy)
+    {
+        if (frame.Round is not int round) return null;
+        // 旧快照只能确认货架余款，不能据此推断回合初资金。
+        var funds = frame.Funds;
+        if (funds == null && frame.Shop is ReplayStockedShop shop)
+            funds = new(shop.Money, shop.Level, shop.UpgradeCost, null);
+        if (funds == null) return null;
+        return PredictForStrategy(new(round, funds.Money, funds.StartMoney, funds.Level,
+            funds.UpgradeCost, frame.At!, null, 0, _liveIncomes, null, "none"), strategy);
     }
 
     public MatchInfo SetMatchStrategy(string? id)
@@ -78,6 +95,7 @@ public sealed partial class HostApi
         lock (_historyGate)
         {
             if (source == "recognized" && Match.StrategySource is not null) return Match;
+            if (LiveMatchSource) _liveStrategyCleared = id == null;
             Match = Match with { StrategyId = id, StrategySource = source };
             if (Match.Economy is { } economy) Match = Match with { Economy = PredictCurrent(economy) };
             int index = _history.FindIndex(r => r.Id == _activeRecord);
@@ -135,8 +153,16 @@ public sealed partial class HostApi
             _pendingEconomyRound = null;
             if (round == 1 && _observedRound > 1)
             {
-                BeginHistory();
+                // 错过开局页，两帧确认回到第一回合。新记录和后续补读都不能继承上一局禁用。
+                ClearRecordedBans();
+                Match = new("none", null, [], [], null, []);
+                BeginHistory(confirmedOpening: true);
                 _openingObserved = true;
+                if (reading.Money is null)
+                {
+                    RecomputeTracking();
+                    Changed?.Invoke("match", Match);
+                }
             }
             if (_observedRound != round)
             {
@@ -204,6 +230,7 @@ public sealed partial class HostApi
 
     private MatchInfo PublishIncome(Economy economy)
     {
+        if (LiveMatchSource) _liveIncomes = economy.Incomes;
         Match = Match with { Economy = PredictCurrent(economy) };
         Changed?.Invoke("match", Match);
         return Match;
@@ -220,6 +247,7 @@ public sealed partial class HostApi
         _startMoney = null;
         _canReadStart = false;
         _openingObserved = false;
+        _pendingOpening = false;
         Match = Match with { Economy = null };
     }
 }

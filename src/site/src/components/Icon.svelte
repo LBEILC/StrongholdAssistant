@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  // Remix Icon（Apache-2.0），按需引入单个 SVG，和助手界面、广场同一套
+  // Remix Icon（Remix Icon License v1.0），按需引入单个 SVG，和助手界面、广场同一套
   import download from 'remixicon/icons/System/download-2-line.svg?raw'
   import external from 'remixicon/icons/System/external-link-line.svg?raw'
   import github from 'remixicon/icons/Logos/github-fill.svg?raw'

@@ -70,7 +70,7 @@ public class ActionCompilerTests(EnemyRecognitionFixture fixture)
         Check(new FreezeAction(true), "S", Box(fx, fy, 203, 88));
         Check(new UpgradeAction(), "G", Box(ux, uy, 170, 270));
         Check(new ReadyAction(), "C", Box(cx, cy, 198, 63));
-        var purchase = compiler.Compile(new BuyAction(slot), frame);
+        var purchase = compiler.Compile(new BuyAction(slot), frame with { BenchFree = 1 });
         Assert.True(purchase.Plan is not null, purchase.Problem);
         using var stream = new MemoryStream(frame.Image);
         using var bmp = new Bitmap(stream);
@@ -82,6 +82,30 @@ public class ActionCompilerTests(EnemyRecognitionFixture fixture)
         Assert.Equal("mismatch", compiler.Compile(new BuyAction(slot, "不相符的名字"), frame).Reason);
     }
 
+    [Fact]
+    public void PurchaseOpensClosedShopBeforeConsultingTheVisibleCard()
+    {
+        using var compiler = new ActionCompiler(fixture.Engine, Data);
+        var open = Sample("field-47.jpg");
+        // 在同一休整帧隐藏商店区，隔离展开商店与读取卡名这两个阶段。
+        using var input = new MemoryStream(open.Image);
+        using var board = new Bitmap(input);
+        using (var graphics = Graphics.FromImage(board))
+        {
+            int top = board.Height * 72 / 100;
+            graphics.FillRectangle(Brushes.Black, 0, top, board.Width, board.Height - top);
+        }
+        using var output = new MemoryStream();
+        board.Save(output, ImageFormat.Png);
+        var closed = open with { Image = output.ToArray() };
+        var buy = new BuyAction(2, "旧快照中的卡名");
+        var first = compiler.Compile(buy, closed);
+        Assert.True(first.Plan?.Continue, first.Problem);
+        Assert.Single(first.Plan!.Steps.OfType<TapStep>());
+        Assert.True(compiler.Verify(buy, closed, open).Ok);
+        Assert.Equal("mismatch", compiler.Compile(buy, open).Reason);
+    }
+
     [Theory]
     [InlineData("strategy-selection.jpg")]
     [InlineData("mumu-solo-opening-1763x992.png")]
@@ -89,6 +113,21 @@ public class ActionCompilerTests(EnemyRecognitionFixture fixture)
     {
         using var compiler = new ActionCompiler(fixture.Engine, Data);
         Assert.Equal("screen", compiler.Compile(new BuyAction(2), Sample(name)).Reason);
+    }
+
+    [Fact]
+    public void RefusedPurchaseReportsTheObservedShop()
+    {
+        using var compiler = new ActionCompiler(fixture.Engine, Data);
+        var frame = Sample("field-47.jpg") with { PlayerFeedback = true, BenchFree = 0 };
+        var refused = compiler.Compile(new BuyAction(2, "与画面不符"), frame);
+        Assert.Equal("mismatch", refused.Reason);
+        var reading = Assert.IsType<BatchReading>(frame.Reading);
+        Assert.NotNull(reading.Money);
+        Assert.Equal(0, reading.BenchFree);
+        Assert.Equal(6, reading.Shop.Length);
+        Assert.False(reading.Shop[2]?.Sold);
+        Assert.False(string.IsNullOrEmpty(reading.Shop[2]?.Name));
     }
 
     private ControlFrame RecognizeField(ControlFrame frame)
@@ -99,7 +138,81 @@ public class ActionCompilerTests(EnemyRecognitionFixture fixture)
         bool shop = ShopLayout.HasCards(image, GameUiScale.Shop(image), GameShopTheme.Closure);
         var obs = reader.ReadAsync(frame.Image, DateTimeOffset.UnixEpoch, new(1, null, null, null, true), true, shop, []).GetAwaiter().GetResult();
         var units = obs.Cells.Where(c => c.Value > 0).Select(c => new FieldUnit(c.Key.Zone, c.Key.Col, c.Key.Row, c.Value, null, null)).ToArray();
-        return frame with { Field = new(obs.MapId, 1, "", units, []) };
+        return frame with { Field = new(obs.MapId, 1, "", units, []) { BenchItems = obs.BenchItems } };
+    }
+
+    [Fact]
+    public void EquipmentPurchaseUsesTheNamedItemOnTheBoard()
+    {
+        var before = RecognizeField(Sample("hammer457-before.jpg"));
+        var after = RecognizeField(Sample("hammer457-after.jpg"));
+        Assert.Contains(after.Field!.BenchItems!, item => item.Name == "维式重锤");
+        using var compiler = new ActionCompiler(fixture.Engine, Data);
+        var buy = new BuyAction(2, "维式重锤");
+        Assert.True(compiler.Verify(buy, before, after).Ok);
+        Assert.False(compiler.Verify(buy, before, before).Ok);
+    }
+
+    [Fact]
+    public void PurchaseRejectsFullOrUnknownBenchBeforeClickingOperator()
+    {
+        var actual = Sample("capacity457-full.jpg");
+        var detail = Sample("capacity457-detail.jpg");
+        var shop = Sample("mimic457-before.jpg");
+        using var compiler = new ActionCompiler(fixture.Engine, Data);
+        var water = new BuyAction(1, "水灯心");
+        Assert.Contains("10/10", compiler.Compile(water, actual with { BenchFree = 2 }).Problem);
+        Assert.Contains("10/10", compiler.Compile(new BuyAction(2), shop with { BenchFree = 0 }).Problem);
+        Assert.Contains("未知", compiler.Compile(new BuyAction(2), shop).Problem);
+        Assert.NotNull(compiler.Compile(new BuyAction(0, "拟态物质"), shop with { BenchFree = 0 }).Plan);
+        var rejected = compiler.Verify(water, actual, detail);
+        Assert.False(rejected.Ok);
+        Assert.Equal(1648, Math.Round(rejected.Dismiss!.X * actual.Width));
+        Assert.Equal(474, Math.Round(rejected.Dismiss.Y * actual.Height));
+        Assert.Null(compiler.Verify(water, detail, detail).Dismiss);
+    }
+
+    [Fact]
+    public void PaidEquipmentInClearlyEmptySlotIsVerifiedWithUnreadInventory()
+    {
+        var before = Sample("mimic457-before.jpg");
+        var after = Sample("mimic457-after.jpg");
+        using var compiler = new ActionCompiler(fixture.Engine, Data);
+        var buy = new BuyAction(0, "拟态物质");
+        Assert.True(compiler.Verify(buy, before, after).Ok);
+        Assert.False(compiler.Verify(buy, before, before).Ok);
+    }
+
+    [Fact]
+    public void MergeAndFreeRewardBothReturnToConfirmedShopStates()
+    {
+        var before = RecognizeField(Sample("merge457-before.jpg"));
+        var rewards = RecognizeField(Sample("merge457-reward.jpg"));
+        var claimed = RecognizeField(Sample("merge457-claimed.jpg"));
+        using var compiler = new ActionCompiler(fixture.Engine, Data);
+        Assert.True(compiler.Verify(new BuyAction(4, "摆渡人"), before, rewards).Ok);
+        Assert.True(compiler.Verify(new BuyAction(3, "黍"), rewards, claimed).Ok);
+        Assert.False(compiler.Verify(new BuyAction(3, "黍"), rewards, rewards).Ok);
+    }
+
+    [Theory]
+    [InlineData("move457-r1.jpg", 1, 1, "board", 5, 2, .66, .72, .48, .55)]
+    [InlineData("move457-r6.jpg", 6, 5, "bench", 1, 0, .08, .13, .83, .90)]
+    public void BoardDragReleasesInsideTheZoomedTarget(string image, int round, int fromCol,
+        string zone, int col, int row, double xMin, double xMax, double yMin, double yMax)
+    {
+        var from = new FieldCell("board", fromCol, 2);
+        var frame = Sample(image) with
+        {
+            Field = new(null, round, "", [new("board", from.Col, from.Row, 1, "拜松", null)], []),
+            State = new MatchState { ModeId = MatchFact<string?>.Of("mode_single_9") }
+        };
+        using var compiler = new ActionCompiler(fixture.Engine, Data);
+        var result = compiler.Compile(new MoveAction(from, new(zone, col, row), Expect: "拜松"), frame);
+        Assert.True(result.Plan != null, result.Problem);
+        var drag = Assert.IsType<DragStep>(result.Plan.Steps[0]);
+        Assert.InRange(drag.X2, xMin, xMax);
+        Assert.InRange(drag.Y2, yMin, yMax);
     }
 
     [Theory]
@@ -134,6 +247,36 @@ public class ActionCompilerTests(EnemyRecognitionFixture fixture)
         Assert.Equal("mismatch", compiler.Compile(stale, frame).Reason);
         Assert.Empty(compiler.Compile(new FreezeAction(false), frame).Plan!.Steps);
         Assert.Empty(compiler.Compile(new ReadyAction(false), frame).Plan!.Steps);
+    }
+
+    [Fact]
+    public void FreezeChecksCurrentButtonAndCardSnowBeforeToggling()
+    {
+        var open = Sample("freeze457-open.jpg");
+        var frozen = Sample("freeze457-ice.jpg");
+        using var compiler = new ActionCompiler(fixture.Engine, Data);
+        var action = new FreezeAction(true);
+        Assert.Single(compiler.Compile(action, open).Plan!.Steps);
+        Assert.Empty(compiler.Compile(action, frozen).Plan!.Steps);
+        Assert.True(compiler.Verify(action, open, frozen).Ok);
+        Assert.False(compiler.Verify(action, open, open).Ok);
+
+        // 冻结卡面仍在，按钮文字被挡住或与雪花矛盾时，不能再点开关。
+        using var source = new MemoryStream(frozen.Image);
+        using var plain = new MemoryStream(open.Image);
+        using var board = new Bitmap(source);
+        using var normal = new Bitmap(plain);
+        var button = new Rectangle(1440, 640, 235, 95);
+        ControlFrame Snapshot()
+        {
+            using var output = new MemoryStream();
+            board.Save(output, ImageFormat.Png);
+            return frozen with { Image = output.ToArray() };
+        }
+        using (var g = Graphics.FromImage(board)) g.FillRectangle(Brushes.Black, button);
+        Assert.Empty(compiler.Compile(action, Snapshot()).Plan!.Steps);
+        using (var g = Graphics.FromImage(board)) g.DrawImage(normal, button, button, GraphicsUnit.Pixel);
+        Assert.Equal("mismatch", compiler.Compile(action, Snapshot()).Reason);
     }
 
     [Fact]
