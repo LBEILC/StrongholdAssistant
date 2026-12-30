@@ -155,7 +155,7 @@ public sealed partial class HostApi
     internal BoardRoutes FilterBoardRoutes(BoardRoutes routes)
     {
         var match = Match;
-        var possible = _placementAdapter.RoundStreams(routes.Round, match.Mode?.Id, match.Solo, match.EnemyTypes, match.BossId);
+        var possible = _placementAdapter.RoundStreams(routes.Round, match.Mode?.Id, match.Solo, match.EnemyTypes, match.BossId, PlacementVersion(match));
         var selected = possible;
         string reason = possible.Count == 0 ? "缺怪组数据，不过滤" : "本局可能怪组";
         if (possible.Count > 0 && match.RoundEnemies is { } known && known.Round == routes.Round && known.Enemies.Length > 0)

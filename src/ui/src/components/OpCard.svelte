@@ -27,7 +27,7 @@
     <img src={asset.operator(name)} alt="" loading="lazy" />
   </span>
   <span class="tier"><TierBadge tier={op.tier} size={17} /></span>
-  {#if tracked}<span class="trk" title="追踪中：商店里会标记">追踪</span>{/if}
+  {#if tracked}<span class="trk" title={app.livePassive ? '追踪中，本席货架会标记' : '追踪中：商店里会标记'}>追踪</span>{/if}
   {#if banned}<span class="ban term">BANNED</span>{/if}
   {#if focus}<span class="fav" title="特别关注"><Icon name="heartFill" size={10} /></span>{/if}
   <span class="foot">

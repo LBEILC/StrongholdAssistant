@@ -24,12 +24,14 @@
   <section id="license" use:reveal>
     <h2><span class="lbl"><b class="mint">01</b> · License</span>开源许可</h2>
     <div class="prose">
-      <p>代码以 <b>Apache-2.0</b> 开源，仓库在 <a href={LINKS.repo} target="_blank" rel="noopener">GitHub · LBEILC/StrongholdAssistant</a>。欢迎提 Issue 和 PR。</p>
+      <p>本版本整体按 <b>GNU GPL 第 3 版</b>（GPL-3.0-only）开源，仓库在 <a href={LINKS.repo} target="_blank" rel="noopener">GitHub · LBEILC/StrongholdAssistant</a>。欢迎提 Issue 和 PR。</p>
+      <p>在 <a href={LINKS.repo + '/releases'} target="_blank" rel="noopener">GitHub Releases</a> 选择与安装包或免安装版相同的版本，点击 Source code (zip) 即可免费下载对应源码和构建脚本。各版本的许可见该版本的 LICENSE。</p>
+      <p>离线回放源码中的 <a href="https://github.com/c-x-b/arknights-live/tree/63375f884d2e2caddcffd923b1934e25c8174cbe/src/engine" target="_blank" rel="noopener">Arknights Live</a> 模块保留 GPL-3.0-or-later 许可。其他软件依赖的许可和来源见<a href={LINKS.repo + '/blob/main/installer/licenses/README.md'} target="_blank" rel="noopener">发行清单</a>。</p>
       <p>
         本项目基于 <a href="https://github.com/bingyunhe/asp-assistant-arknights" target="_blank" rel="noopener">bingyunhe/asp-assistant-arknights</a> 改造，它又基于
         <a href="https://github.com/Moonfair/ASP_Assistant" target="_blank" rel="noopener">Moonfair/ASP_Assistant</a>。识别、数据和阵容规划沿用上游，本项目重做了界面与交互。阵容规划由
         <a href="https://github.com/CarlosDJY" target="_blank" rel="noopener">CarlosDJY</a> 贡献给上游，v1.0 的站位推荐（规划器和战斗模拟）移植自他的 fork 分支 <code>feature/port-upstream-v1.8.0</code>；MuMu 模拟器支持参考了
-        <a href="https://github.com/hesperine" target="_blank" rel="noopener">hesperine</a> 给上游的 PR。上游的许可与声明原样保留在 <a href={LINKS.notice} target="_blank" rel="noopener">NOTICE</a>。
+        <a href="https://github.com/hesperine" target="_blank" rel="noopener">hesperine</a> 给上游的 PR。旧版与上游的 Apache-2.0 许可和声明保留在 <a href={LINKS.notice} target="_blank" rel="noopener">NOTICE</a>。
       </p>
     </div>
     <div class="links">
@@ -55,7 +57,7 @@
     <h2><span class="lbl"><b class="mint">03</b> · Assets</span>素材归属</h2>
     <div class="prose">
       <p>本项目和本站使用的《明日方舟》游戏美术与数据（盟约图标、商店卡框、干员头像、游戏截图等），著作权归 <b>上海鹰角网络科技有限公司（Hypergryph）</b> 所有。本项目是免费的玩家自制工具，与鹰角网络无关，未获其认可或授权。权利方提出要求时，我们会移除相关素材。</p>
-      <p>Apache-2.0 只覆盖本项目的代码，不覆盖上面这些素材。字体、图标等第三方素材遵循各自的许可：MiSans 按《MiSans 字体知识产权许可协议》使用，Remix Icon 为 Apache-2.0。每一项素材的具体来源见 <a href={LINKS.assets} target="_blank" rel="noopener">ASSETS.md</a>。</p>
+      <p>游戏素材、数据和模型保留各自的权利归属。MiSans 适用《MiSans 字体知识产权许可协议》，Fusion Pixel 适用 SIL 开放字体许可证 1.1，Remix Icon 适用 Remix Icon License v1.0。来源与归属见 <a href={LINKS.assets} target="_blank" rel="noopener">ASSETS.md</a>。</p>
     </div>
   </section>
 

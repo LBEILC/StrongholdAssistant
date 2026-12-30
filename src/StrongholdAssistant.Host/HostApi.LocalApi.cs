@@ -20,7 +20,7 @@ public sealed partial class HostApi
     internal void ConfigureLocalApi()
     {
         if (Settings.Control.Api && !_localApiClosed)
-            _localServer ??= new LocalHttpServer(DataDirectory, ApiProfile, DispatchLocalAsync);
+            _localServer ??= new LocalHttpServer(DataDirectory, ApiProfile, DispatchLocalAsync, id => _control?.Stop("timeout", id));
         else
         {
             _localServer?.Dispose();
@@ -78,9 +78,17 @@ public sealed partial class HostApi
             if (!_jobs.TryGetValue(id == "current" ? _latestJob! : id, out entry!))
                 throw new LocalApiError(404, "找不到这批操作");
         }
+        var waitTime = TimeSpan.FromSeconds(Math.Min(seconds, 120));
+        var jobId = entry.Latest.Id;
+        _control?.ObserveClient(jobId, waitTime);
         if (seconds > 0)
         {
-            try { await entry.Finished.Task.WaitAsync(TimeSpan.FromSeconds(Math.Min(seconds, 120)), token); }
+            try { await entry.Finished.Task.WaitAsync(waitTime, token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                if (entry.Latest.Source == "api") _control?.Stop("timeout", jobId);
+                throw;
+            }
             catch (TimeoutException) { }
         }
         lock (_jobs) return entry.Latest;
@@ -93,6 +101,7 @@ public sealed partial class HostApi
             token.ThrowIfCancellationRequested();
             return RouteLocalAsync(method, uri, body, token, RunActions);
         }
+        if (method == "POST" && uri.AbsolutePath == "/v1/stop") return Route();
         return DialogOwner?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess()
             ? dispatcher.InvokeAsync(Route, System.Windows.Threading.DispatcherPriority.Normal, token).Task.Unwrap()
             : Route();
@@ -102,6 +111,16 @@ public sealed partial class HostApi
         Func<GameAction[], string?, string, ControlJob> run)
     {
         var path = uri.AbsolutePath;
+        var session = ScreenshotSession;
+        if (method == "GET" && LiveMatchSource && Match.Replay != null)
+        {
+            if (path == "/v1/field")
+                return (object?)Field ?? new { source = "unknown", reason = "等待本席棋盘数据" };
+            if (path == "/v1/turn") return await ReadTurnAsync(uri, token);
+        }
+        if (!ScreenshotsAllowed && path is ("/v1/field" or "/v1/turn" or "/v1/page" or "/v1/screenshot" or "/v1/field/recognize"
+            or "/v1/actions" or "/v1/placement/run" or "/v1/resume"))
+            throw new LocalApiError(403, ScreenshotRequired);
         if (RecognitionError is { } error && path is ("/v1/page" or "/v1/field/recognize" or "/v1/actions" or "/v1/placement/run" or "/v1/field" or "/v1/turn"))
             throw new LocalApiError(503, error);
         var control = Settings.Control;
@@ -112,7 +131,7 @@ public sealed partial class HostApi
                 var game = connected ? _controlCapture?.Connection : null;
                 return new { profile = ApiProfile, version = typeof(HostApi).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0],
                     source = game?.State.Source, window = game?.State.Source == "pc" ? (long?)game.State.Window : null,
-                    serial = game?.ConnectedDevice?.Serial, control = new { control.Enabled, control.External, control.Mode } };
+                    serial = game?.ConnectedDevice?.Serial, control = new { control.Enabled, control.External, control.Mode, paused = _control?.Paused == true } };
             case ("GET", "/v1/schedule"): return GetSchedule();
             case ("GET", "/v1/turn"): return await ReadTurnAsync(uri, token);
             case ("GET", "/v1/page"): return await ReadMenuPageAsync();
@@ -134,6 +153,10 @@ public sealed partial class HostApi
                     frame.Save(output, ImageFormat.Png);
                     return output.ToArray();
                 }
+            case ("POST", "/v1/resume"):
+                if (!control.Enabled || !control.External) throw new LocalApiError(403, "助手里没有允许外部程序操作");
+                _control?.Resume();
+                return null;
             case ("POST", "/v1/stop"): StopControl("api"); return _control?.Current;
             case ("POST", "/v1/actions"):
             case ("POST", "/v1/placement/run"):
@@ -150,6 +173,7 @@ public sealed partial class HostApi
                             throw new LocalApiError(400, "执行模式无效");
                         mode = m.GetString();
                     }
+                    token.ThrowIfCancellationRequested();
                     if (path.EndsWith("/run")) return run(PlacementMoves(Placement, Field), mode, "api");
                     if (!root.TryGetProperty("actions", out var a) || a.ValueKind != JsonValueKind.Array)
                         throw new LocalApiError(400, "请提供 actions 动作数组");
@@ -157,6 +181,7 @@ public sealed partial class HostApi
                     // 策略确认后可能已经跳到自选，后台扫描仍在处理上一张策略帧。
                     var openingPage = actions is [PickCustomAction] && _phase == "strategy" && _controlCapture != null
                         ? (await ReadMenuPageAsync()).Page : null;
+                    if (session != ScreenshotSession) throw new LocalApiError(409, ScreenshotRequired);
                     lock (_fieldGate)
                     {
                         var state = GetMatchState();
@@ -168,9 +193,11 @@ public sealed partial class HostApi
                                 _openingStrategies.FirstOrDefault(s => s.Name == pick.StrategyId) is { } named)
                                 actions[i] = new PickStrategyAction(named.Id);
                             if (projected.Apply(actions[i], openingPage ?? _phase, true) is { } problem)
-                                throw new LocalApiError(422, $"第 {i + 1} 个动作：{problem}", i);
+                                throw new LocalApiError(422, $"第 {i + 1} 个动作：{problem}", i,
+                                    _matchRest != null ? RestOptions(state, batchOnly: true) : null);
                         }
                     }
+                    token.ThrowIfCancellationRequested();
                     return run(actions, mode, "api");
                 }
         }

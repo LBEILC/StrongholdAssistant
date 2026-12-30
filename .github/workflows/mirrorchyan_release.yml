@@ -18,7 +18,7 @@ jobs:
   mirrorchyan:
     if: ${{ github.repository_owner == 'LBEILC' }}
     name: ${{ matrix.name }}
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:

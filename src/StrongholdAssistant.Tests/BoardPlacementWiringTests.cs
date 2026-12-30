@@ -47,6 +47,52 @@ public sealed class BoardPlacementWiringTests : IDisposable
     }
 
     [Fact]
+    public async Task CityBossBoardAndTrackerUseTheSameThreeExtraGroundCells()
+    {
+        var api = await HostApi.CreateAsync(Data, _directory);
+        var tracker = (FieldTracker)typeof(HostApi).GetField("_fieldTracker", PrivateInstance)!.GetValue(api)!;
+        tracker.ConfigureMaps((await GarrisonBoardStore.LoadAsync(Data))!);
+        tracker.ConfigureIdentity(await new ASPAssistant.Core.Data.JsonDataStore(Data).LoadOperatorsAsync(), (_, _, _) => new([], 0));
+        var cells = Enumerable.Range(0, 3).Select(row => new FieldCell("board", 5, row)).ToDictionary(c => c, _ => 2);
+        var at = DateTimeOffset.UtcNow;
+        var normal = new FieldObservation(at, true, "m05", 6, new Dictionary<FieldCell, int>());
+        tracker.Observe(normal);
+        api.ObserveEconomy(new(6, 0, 1, 0, true));
+        api.ObserveEconomy(new(6, 0, 1, 0, true));
+        var before = api.Board()!.Cells!;
+        Assert.All(cells.Keys, c => Assert.Equal('X', before[c.Row][c.Col + 2]));
+        Assert.Equal("这格不能放置干员。", Assert.Throws<ArgumentException>(() => api.SetFieldOperator(cells.Keys.First(), "慕斯")).Message);
+
+        api.ObserveEconomy(new(14, 0, 1, 0, true));
+        api.ObserveEconomy(new(14, 0, 1, 0, true));
+        tracker.Observe(normal with { At = at.AddSeconds(1), Round = 14, BossRound = true, Cells = cells }, force: true);
+        var boss = api.Board()!;
+        Assert.True(boss.BossRound);
+        Assert.All(cells.Keys, c => Assert.Equal('G', boss.Cells![c.Row][c.Col + 2]));
+        Assert.Equal(3, tracker.State!.Units.Length);
+        Assert.Contains(api.SetFieldOperator(cells.Keys.First(), "慕斯").Units, u => u.Operator == "慕斯");
+        tracker.Observe(normal with { At = at.AddSeconds(3) });
+        Assert.Empty(tracker.State!.Units);
+        Assert.All(cells.Keys, c => Assert.Equal('X', before[c.Row][c.Col + 2]));
+    }
+
+    [Theory]
+    [InlineData("mode_multi_normal", 9, false)]
+    [InlineData("mode_single_funny", 9, true)]
+    [InlineData("mode_multi_abyss", 14, true)]
+    public async Task CityTerrainUsesModeSchedule(string mode, int round, bool boss)
+    {
+        var routes = EnemyRouteStore.Load(Data);
+        var maps = (await GarrisonBoardStore.LoadAsync(Data))!;
+        Assert.Equal(boss, routes.IsBossRound(round, mode));
+        var map = maps.Find("m05", routes.IsBossRound(round, mode))!;
+        var changed = map.AllCells().Where(p => p.Type != maps.Find("m05")!.At(p.Cell)).ToArray();
+        Assert.Equal(boss ? 3 : 0, changed.Length);
+        Assert.All(changed, p => Assert.True(p is { Cell.Col: 5, Cell.Row: >= 0 and <= 2, Type: BoardCellType.Ground }));
+        Assert.Same(maps.Find("m01"), maps.Find("m01", boss));
+    }
+
+    [Fact]
     public async Task PlacementPublicationAndResetNotifyOverlayWithMatchingMoves()
     {
         var api = await HostApi.CreateAsync(Data, _directory);

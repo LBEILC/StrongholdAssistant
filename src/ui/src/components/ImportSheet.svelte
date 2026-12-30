@@ -7,6 +7,7 @@
   import { decodeLineup } from '../lib/share'
   import { gameVersionOf, versionNotice } from '../lib/share-version'
   import { plaza, postToLineup, type Post } from '../lib/plaza.svelte'
+  import { recordTime } from '../lib/historyStats'
   import { recordTitle, recordToLineup, sklandLink, guideToLineup } from '../lib/skland'
   import { allStages, stageLabel, stageView } from '../lib/stages'
   import LineupCard from './LineupCard.svelte'
@@ -162,7 +163,7 @@
             <li>
               <button class:on={picked?.id === r.id} onclick={() => (picked = r)}>
                 <b>{recordTitle(r)}</b>
-                <span>{new Date(r.time).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })} · {r.operators.length} 名干员</span>
+                <span>{recordTime(r) ? new Date(recordTime(r)!).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'} · {r.operators.length} 名干员</span>
               </button>
             </li>
           {/each}

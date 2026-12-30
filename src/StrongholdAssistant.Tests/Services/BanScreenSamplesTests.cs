@@ -261,6 +261,31 @@ public sealed class BanScreenSamplesTests(ASPAssistant.Tests.Services.EnemyRecog
     }
 
     [Fact]
+    public async Task CompleteNamesWithoutActiveColorCannotReplaceBans()
+    {
+        using var blank = new System.Drawing.Bitmap(1920, 1080);
+        using var png = new MemoryStream();
+        blank.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+        var ocr = new Mock<IOcrEngine>();
+        ocr.Setup(e => e.RecognizeRegionAsync(It.IsAny<byte[]>(), It.IsAny<int>(), It.IsAny<int>(),
+            It.IsAny<int>(), It.IsAny<int>())).ReturnsAsync((byte[] _, int x, int y, int w, int h) =>
+                x > 1200 ? [] : (y < 300 ? Names.Core : Names.Additional)
+                    .Select((name, i) => new OcrTextResult(name, (152 + i % 10 * 116, y + 240 + i / 10 * 190, 46, 20)))
+                    .Prepend(new(y < 300 ? "核心盟约" : "附加盟约", (160, y + 30, 160, 30))).ToArray());
+        var strategy = new GarrisonOcrStrategy();
+        var analyzer = new BanScreenAnalyzer(() => Task.FromResult<byte[]?>(png.ToArray()), ocr.Object, strategy,
+            new EnemyRecognizer(ocr.Object, strategy, new BossDataService()), [], Names.Core, Names.Additional);
+        int commits = 0;
+        string? failure = null;
+        analyzer.AnalysisCompleted += _ => commits++;
+        analyzer.AutoBanListComputed += _ => commits++;
+        analyzer.AnalysisFailed += message => failure = message;
+        await analyzer.RunAnalysisAsync();
+        Assert.Equal(0, commits);
+        Assert.Contains("没能识别出已激活的盟约", failure);
+    }
+
+    [Fact]
     public async Task SmallDownscaledCaptureIsUpscaledBeforeAnalysis()
     {
         var small = await File.ReadAllBytesAsync(

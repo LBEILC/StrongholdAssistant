@@ -1,10 +1,18 @@
 using System.Text.Json;
+using ASPAssistant.Core.Models;
 using StrongholdAssistant.Host;
 
 namespace StrongholdAssistant.Tests;
 
 public sealed class CovenantLayerTests
 {
+    [Fact]
+    public void LegacyCovenantWithoutFlagRetainsLayerSupport()
+    {
+        var legacy = JsonSerializer.Deserialize<CovenantInfo>("""{"name":"精准","activateCount":2}""");
+        Assert.True(legacy!.HasLayers);
+    }
+
     [Fact]
     public async Task EveryCovenantHasExplicitLayerProfile()
     {

@@ -10,6 +10,8 @@ public sealed class FieldEquipmentReader
     private readonly IOcrEngine _ocr;
     private readonly Dictionary<string, Equipment> _equipment;
 
+    internal IEnumerable<Equipment> Catalog => _equipment.Values;
+
     public FieldEquipmentReader(string directory, IOcrEngine ocr)
     {
         _ocr = ocr;

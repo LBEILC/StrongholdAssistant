@@ -1,6 +1,7 @@
 // 自动操作（任务 390～393，设计见 docs/自动操作.md）：设置、风险同意、当前这批操作的进度
 import { api, type ControlJob, type ControlMode, type ControlSettings } from './api'
 import { app } from './state.svelte'
+import { watchSnapshot } from './matchSource'
 
 /** 风险说明的版本：说明有实质改动时加一，已同意旧版的人要重新看一遍 */
 export const CONTROL_CONSENT_VERSION = 1
@@ -36,9 +37,15 @@ class ControlStore {
   }
 
   init() {
-    api.controlJob().then((j) => (this.job = j)).catch(() => {})
-    api.onControlJob((j) => (this.job = j))
-    this.refreshApi()
+    $effect(() => {
+      if (!app.canRecognize) {
+        this.job = this.zoom = null
+        this.riskOpen = false
+        return
+      }
+      this.refreshApi()
+      return watchSnapshot(api.onControlJob, api.controlJob, j => (this.job = j))
+    })
   }
 
   refreshApi() {
@@ -64,11 +71,15 @@ class ControlStore {
   }
 
   async run(start: () => Promise<ControlJob>) {
+    if (!app.canRecognize) return
+    const epoch = app.matchEpoch
     try {
-      this.job = await start()
+      const job = await start()
+      if (epoch !== app.matchEpoch) return
+      this.job = job
       this.dismissed = null
     } catch (e) {
-      app.showToast((e as Error).message)
+      if (epoch === app.matchEpoch) app.showToast((e as Error).message)
     }
   }
 }

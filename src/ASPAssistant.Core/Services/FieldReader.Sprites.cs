@@ -12,9 +12,11 @@ public sealed partial class FieldReader
     private readonly Dictionary<FieldCell, FieldSpriteGeometry> _cellGeometry = [];
     private FieldFrameGeometry? _frameGeometry;
     private FieldBadge? ReadCovenantBadge(Pixels pixels, Mat image, int width, int height,
-        double cx, double cy, double badgeScale)
+        double cx, double cy, double badgeScale, FieldCell cell)
     {
-        var bounds = SpriteBounds(cx * 1920 / width + 35 * badgeScale, cy * 1080 / height + 112 * badgeScale, false);
+        double x = cx * 1920 / width, y = cy * 1080 / height;
+        double footX = x + 35 * badgeScale, footY = y + 112 * badgeScale;
+        var bounds = SpriteBounds(footX, footY, false);
         if (!CoversSprite(image, bounds)) return null;
         using var crop = new Mat(image, bounds);
         FieldBadge? best = null;
@@ -25,7 +27,40 @@ public sealed partial class FieldReader
             var badge = ReadBadge(pixels, width, height, cx, cy, true, tier, candidate.Score >= .8 ? .49 : .66);
             if (badge is not null && (best is null || badge.Score > best.Score)) best = badge;
         }
-        return best;
+        if (best is not null) return best;
+
+        // 盟约圆环盖住数字时，检查暗底下方连续的细亮边，再用同色阶的身体模板确认。
+        var tiers = CovenantRimTiers(image, (int)Math.Round(x), (int)Math.Round(y + 17 * badgeScale));
+        if (tiers.Length == 0) return null;
+        var geometry = _cellGeometry[cell] with { BadgeFootX = footX, BadgeFootY = footY };
+        using var region = TemplateCrop(image, geometry, false, out int left, out int top);
+        _summonOperatorMatcher ??= new(_operatorPackage);
+        var ranked = tiers.SelectMany(tier => _summonOperatorMatcher.MatchAtFoot(region, false, geometry, left, top,
+                tier, _operatorTiers.Where(o => o.Tier == tier).Select(o => o.Name).ToArray(), searchRadius: 7)
+            .Candidates.Select(c => (tier, c.Score))).OrderByDescending(c => c.Score).Take(2).ToArray();
+        if (ranked.Length < 2 || ranked[0].Score < .68 || ranked[0].Score - ranked[1].Score < .06) return null;
+        return new(cx, cy, ranked[0].tier, ranked[0].Score, 40 * badgeScale * width / 1920);
+    }
+
+    private static int[] CovenantRimTiers(Mat image, int x, int bottom)
+    {
+        for (int row = bottom - 3; row <= bottom + 3; row++)
+        {
+            int hits = 0, blue = 0, green = 0, red = 0;
+            for (int col = x - 10; col <= x + 10; col++)
+            {
+                var edge = image.At<Vec3b>(row, col);
+                var inside = image.At<Vec3b>(row - 3, col);
+                int dark = inside.Item0 + inside.Item1 + inside.Item2;
+                if (dark > 105 || edge.Item0 + edge.Item1 + edge.Item2 < dark + 90) continue;
+                hits++;
+                blue += edge.Item0; green += edge.Item1; red += edge.Item2;
+            }
+            if (hits < 18) continue;
+            return green - red > hits * 20 ? [green > blue ? 3 : 4]
+                : red - blue > hits * 20 ? [5, 6] : [1, 2];
+        }
+        return [];
     }
 
     private bool HasModelBodyEvidence(Mat image, FieldCell cell, FieldBadge badge)

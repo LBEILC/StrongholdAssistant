@@ -92,8 +92,12 @@ public static class EmulatorDisplay
         return null;
     }
 
-    internal static (int ExitCode, byte[] Output, string Error) RunAdb(EmulatorDevice device, string[] arguments)
+    internal static (int ExitCode, byte[] Output, string Error) RunAdb(EmulatorDevice device, string[] arguments) =>
+        RunAdb(device, arguments, CancellationToken.None);
+
+    internal static (int ExitCode, byte[] Output, string Error) RunAdb(EmulatorDevice device, string[] arguments, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(device.AdbPath)
         {
             UseShellExecute = false, CreateNoWindow = true,
@@ -104,6 +108,11 @@ public static class EmulatorDisplay
         using var output = new MemoryStream();
         var copy = process.StandardOutput.BaseStream.CopyToAsync(output);
         var error = process.StandardError.ReadToEndAsync();
+        using var cancel = token.Register(() =>
+        {
+            try { process.Kill(); }
+            catch (InvalidOperationException) { /* 进程已退出。 */ }
+        });
         // 外部 ADB 进程不能无限占住连接锁。
         if (!process.WaitForExit(10000))
         {
@@ -112,6 +121,7 @@ public static class EmulatorDisplay
             throw new IOException("ADB 请求超时");
         }
         Task.WhenAll(copy, error).GetAwaiter().GetResult();
+        token.ThrowIfCancellationRequested();
         return (process.ExitCode, output.ToArray(), error.Result);
     }
 }

@@ -14,7 +14,7 @@ namespace StrongholdAssistant.Host;
 public partial class MainWindow
 {
     private readonly WindowTrackerService _tracker;
-    private readonly ScreenCaptureService _capture = new();
+    private ScreenCaptureService _capture = new();
     private readonly CaptureWindowCloak _captureCloak = new();
     internal object ReadDiagnosticCapture() => new
     {
@@ -85,11 +85,12 @@ public partial class MainWindow
             if (name is "controlJob" or "shopAdvice")
             {
                 // 执行线程发布不可变快照；停止键和 UI 查询都不能等待 UI 线程回调。
-                Dispatcher.BeginInvoke(() => Browser.CoreWebView2.PostWebMessageAsJson(
-                    JsonSerializer.Serialize(new { @event = name, data = value }, HostApi.JsonOptions)));
+                PostScreenshot(() => Browser.CoreWebView2.PostWebMessageAsJson(
+                    JsonSerializer.Serialize(new { @event = name, data = value }, HostApi.JsonOptions)),
+                    allowStopped: value is ASPAssistant.Core.Control.ControlJob { EndedAt: not null });
                 return;
             }
-            if (value is ScanStatus status && _scanner is not null)
+            if (value is ScanStatus status && _scanner is not null && _api.ScreenshotsAllowed)
             {
                 _scanner.SetBanScreenDetectionPaused(status.Busy || _closing);
                 if (status.Ok == true) _scanner.MarkInformationRecorded();
@@ -119,11 +120,52 @@ public partial class MainWindow
         SizeChanged += (_, _) => RememberWorkbenchBounds();
     }
 
-    // OCR 加载和预热较慢，放在界面开始加载之后
-    private async Task InitializeGameAsync()
+    private void StartScreenshots()
     {
-        var data = Path.Combine(ASPAssistant.Core.PackageLayout.Root, "data");
-        _api.InitializeBoardRoutes(data);
+        _overlay.ClearMatch();
+        ConfigureCapture(true);
+        RefreshRouteHotkey(_api.Connection.GameElevated == true);
+        _gameInitialization = InitializeGameAsync();
+    }
+
+    private async Task StopScreenshotsAsync(Task pending)
+    {
+        _scanner?.SetBanScreenDetectionPaused(true);
+        ReleaseRecognitionHotkeys();
+        _shopItems = [];
+        _upgradeButton = null;
+        _overlay.ClearMatch();
+        await _gameInitialization;
+        await pending;
+        if (_scanner != null)
+        {
+            await _scanner.WaitForIdleAsync();
+            await _automaticScan;
+            _scanner.Dispose();
+            _scanner = null;
+        }
+        _automaticOpeningScreenshot = null;
+        _capturingInformation = false;
+        ResetCapture();
+    }
+
+    // 排队中的界面回调可能在切回截图后才到，不能只看当前模式。
+    private void PostScreenshot(Action apply, bool allowStopped = false)
+    {
+        var session = _api.ScreenshotSession;
+        if (session == null && !allowStopped) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (!_closing && session == _api.ScreenshotSession) apply();
+        });
+    }
+
+    private static string GameData => Path.Combine(ASPAssistant.Core.PackageLayout.Root, "data");
+
+    // 旁路下只有用户主动读取物资调配页时才初始化 OCR。
+    private async Task LoadOcrAsync()
+    {
+        var data = GameData;
         try
         {
             _ocr = await Task.Run(() => new MaaOcrEngine(data));
@@ -134,67 +176,72 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            var controller = Path.Combine(AppContext.BaseDirectory, "runtimes", "win-x64", "native", "MaaCustomControlUnit.dll");
-            _api.RecognitionError = ex.GetBaseException() switch
-            {
-                DllNotFoundException or BadImageFormatException =>
-                    "识别功能用不了：助手的识别组件加载不起来。重新装一次完整安装包；还不行，装一下微软的 Visual C++ 运行库（x64）。",
-                MaaFramework.Binding.MaaJobStatusException job when job.Message.Contains("NullController") =>
-                    "识别功能用不了：识别组件 MaaCustomControlUnit.dll 不见了，多半是被杀毒软件隔离了。在杀毒软件里把它恢复并加信任，或者重新装一次完整安装包。",
-                _ => "识别功能用不了：识别组件没能启动。重启助手试试，还不行就导出诊断包发到群里。"
-            };
+            _api.RecognitionError = RecognitionRuntime.Describe(ex, RecognitionRuntime.NativeDirectory)
+                ?? $"识别功能用不了：识别组件启动失败（{ex.GetBaseException().GetType().Name}）。请重启助手，仍失败时导出诊断包。";
             ASPAssistant.Core.AppLogger.Error("OCR",
-                $"{_api.RecognitionError} 资源目录={data}；控制器组件={controller}；文件存在={File.Exists(controller)}", ex);
+                $"{_api.RecognitionError} 资源目录={data}；识别目录={RecognitionRuntime.NativeDirectory}", ex);
             PublishRecognitionError();
+        }
+    }
+
+    private async Task InitializeGameAsync()
+    {
+        await (_ocrInitialization ??= LoadOcrAsync());
+        if (_closing || !_api.ScreenshotsAllowed) return;
+        if (_api.RecognitionError != null)
+        {
+            _api.SetScreenshotStatus("invalid");
             return;
         }
-        var scanOcr = new DiagnosticOcrEngine(_ocr);
-        _scanner = new OcrScannerService(_capture, new GarrisonOcrStrategy(), _api.CreateShopReader(scanOcr),
+        var data = GameData;
+        var scanOcr = new DiagnosticOcrEngine(_ocr!);
+        var shop = _api.CreateShopReader(scanOcr);
+        shop.ReadUntracked = true;
+        var scanner = _scanner = new OcrScannerService(_capture, new GarrisonOcrStrategy(), shop,
             scanOcr, new ASPAssistant.Core.GameState.GameState(),
             () => _api.TrackedNames.Concat(_api.Settings.MarkerStyles.Pickable.Show ? _api.SecondaryNames : []).Distinct().ToArray(), iconMatcher: _iconMatcher,
             intervalMs: 800);
-        _scanner.RecognitionFailed += (shot, reason, scale, steps) =>
+        scanner.RecognitionFailed += (shot, reason, scale, steps) =>
         {
             var message = _api.ReportRecognitionFailure(shot, reason, scale, steps);
-            Dispatcher.BeginInvoke(() => Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(
+            PostScreenshot(() => Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(
                 new { @event = "scan", data = new ScanStatus(false, message, false) }, HostApi.JsonOptions)));
         };
-        _scanner.GameStateUpdated += state =>
+        scanner.GameStateUpdated += state =>
         {
             var items = state.ShopItems.ToArray();
-            var generation = _scanner.ShopGeneration;
+            var generation = scanner.ShopGeneration;
             // 卡槽变了立即移除（093）；淡出照常播（150 ms，从移除那一刻开始，不拖慢移除）
-            bool removing = _scanner.RemovingChangedShopItems;
+            bool removing = scanner.RemovingChangedShopItems;
             if (removing) _api.LeaveAdviceShop();
-            var capturedAt = _scanner.ChangedShopCapturedAt;
-            Dispatcher.BeginInvoke(() =>
+            var capturedAt = scanner.ChangedShopCapturedAt;
+            PostScreenshot(() =>
             {
-                if (generation != _scanner.ShopGeneration) return;
+                if (generation != scanner.ShopGeneration) return;
                 _shopItems = items; RefreshShopOverlay();
                 if (removing) ASPAssistant.Core.AppLogger.Info("ShopTiming", $"画面变化到覆盖层移除={(DateTimeOffset.UtcNow - capturedAt).TotalMilliseconds:F1}ms");
             });
         };
-        _scanner.SetShopScanSpeed(_api.Settings.ShopScanSpeed);
-        _overlay.PlacementChanged += () => RefreshShopOverlay();
-        _api.ShopChanged += () => Dispatcher.BeginInvoke(() =>
+        scanner.SetShopScanSpeed(_api.Settings.ShopScanSpeed);
+        scanner.EconomyRead += reading => Dispatcher.Invoke(() =>
         {
-            _scanner.SetShopScanSpeed(_api.Settings.ShopScanSpeed);
-            _overlay.UpdateRouteSettings(_api.Settings.Routes);
-            RefreshShopOverlay();
+            if (!_api.ScreenshotsAllowed) return;
+            _api.ObserveEconomy(reading);
+            if (reading.Round != null) _api.SetScreenshotStatus("ready");
         });
-        _scanner.EconomyRead += reading => Dispatcher.Invoke(() => _api.ObserveEconomy(reading));
-        _scanner.ThemeDetected += reading => Dispatcher.Invoke(() => _api.ObserveTheme(reading));
+        scanner.ThemeDetected += reading => Dispatcher.Invoke(() => { if (_api.ScreenshotsAllowed) _api.ObserveTheme(reading); });
+        _api.InitializeBoardRoutes(data);
         _api.InitializeField(data, scanOcr);
         _api.InitializeMatchReading(data, scanOcr);
-        _scanner.ObserveOtherTurn = _api.ObserveOtherTurn;
-        _scanner.ObserveAdaptFrameAsync = _api.ObserveAdaptFrameAsync;
-        _scanner.HudObscured = () => _api.CoverMatchHud();
-        _scanner.ObserveMatchFrameAsync = _api.ObserveMatchFrameAsync;
-        _scanner.ObserveEnemyFrameAsync = _api.ObserveEnemyFrameAsync;
-        _scanner.EnemyPanelSeen += _api.CountEnemyPanel;
+        scanner.ObserveOtherTurn = _api.ObserveOtherTurn;
+        scanner.ObserveAdaptFrameAsync = _api.ObserveAdaptFrameAsync;
+        scanner.HudObscured = () => _api.CoverMatchHud();
+        scanner.ObserveMatchFrameAsync = _api.ObserveMatchFrameAsync;
+        scanner.ObserveEnemyFrameAsync = _api.ObserveEnemyFrameAsync;
+        scanner.EnemyPanelSeen += _api.CountEnemyPanel;
         // 敌人面板探针：侧栏盖着面板那一块时不截
         var sidebar = new WindowInteropHelper(this).EnsureHandle();
-        _scanner.ProbeBlocked = screen => User32.IsWindowVisible(sidebar) && User32.ReadWindowRect(sidebar) is var r
+        scanner.ProbeBlocked = screen => User32.IsWindowVisible(sidebar) && User32.ReadWindowRect(sidebar) is var r
             && r.Left < screen.Right && r.Right > screen.Left && r.Top < screen.Bottom && r.Bottom > screen.Top;
         _api.FieldCursorRegion = () =>
         {
@@ -202,17 +249,8 @@ public partial class MainWindow
             return new System.Drawing.RectangleF((point.X - viewport.Left - 8f) / viewport.Width,
                 (point.Y - viewport.Top - 8f) / viewport.Height, 48f / viewport.Width, 64f / viewport.Height);
         };
-        _scanner.ObserveFieldAsync = (frame, at, economy, main, visible, shop) =>
-            _api.ObserveFieldAsync(frame, at, economy, main, visible, shop, !_scanner.BoardDetailVisible);
-        void ConfigureCollection()
-        {
-            _scanner.CollectionFrame = _api.Settings.Collect ? _api.ObserveCollectionFrame : null;
-            _scanner.CollectionEnemyPanel = _api.Settings.Collect ? _api.CollectEnemyPanel : null;
-            _scanner.CollectionScanCompleted = _api.Settings.Collect ? _api.CompleteCollectionScan : null;
-            _capture.NativeFrame = _api.Settings.Collect ? _api.ObserveCollectionNative : null;
-            _capture.NativeFrameRequested = () => _api.NeedsCollectionRaw;
-        }
-        _api.CollectionEnabledChanged += ConfigureCollection;
+        scanner.ObserveFieldAsync = (frame, at, economy, main, visible, shop) =>
+            _api.ObserveFieldAsync(frame, at, economy, main, visible, shop, !scanner.BoardDetailVisible);
         ConfigureCollection();
         _api.CollectionEnvironment = () =>
         {
@@ -225,40 +263,153 @@ public partial class MainWindow
                 dpi = state.Window == 0 ? 96 : User32.GetWindowDpiScale(state.Window) * 96 };
         };
         // 和开局识别同一个截图方法：点助手里的「识别」时前台是助手，也能截；侧栏挡着游戏时先藏一下（v1.0.2 玩家反馈）
-        _api.InitializeControl(_capture, _scanner, _ocr, data);
-        _api.ReadCurrentField = () => _scanner.ReadCurrentFieldAsync(CaptureInformationScreenAsync, _api.RecognizeFieldFrameAsync);
-        _scanner.BoardRoutesRequested = () => _api.BoardRoutesEnabled;
-        _scanner.BoardFrameReady += (frame, reading) =>
+        _api.InitializeControl(_capture, scanner, _ocr!, data);
+        _api.ReadCurrentField = () => scanner.ReadCurrentFieldAsync(CaptureInformationScreenAsync, _api.RecognizeFieldFrameAsync);
+        scanner.BoardRoutesRequested = () => _api.BoardRoutesEnabled;
+        scanner.BoardFrameReady += (frame, reading) =>
         {
-            if (frame == null || !_scanner.BoardMainScreenVisible || !_scanner.BoardShopVisible
-                || _scanner.BoardDetailVisible || reading is not { IsRest: true }) _api.LeaveAdviceShop();
-            var upgradeButton = frame is not null && _scanner.BoardMainScreenVisible
-                && _scanner.BoardShopVisible && !_scanner.BoardDetailVisible
+            if (frame == null || !scanner.BoardMainScreenVisible || !scanner.BoardShopVisible
+                || scanner.BoardDetailVisible || reading is not { IsRest: true }) _api.LeaveAdviceShop();
+            var upgradeButton = frame is not null && scanner.BoardMainScreenVisible
+                && scanner.BoardShopVisible && !scanner.BoardDetailVisible
                 && reading is { IsRest: true } ? reading.UpgradeButton : null;
-            Dispatcher.BeginInvoke(() =>
+            PostScreenshot(() =>
             {
                 _upgradeButton = upgradeButton;
                 RefreshShopOverlay();
             });
-            if (frame is null || !_scanner.BoardMainScreenVisible || reading is { IsRest: false })
+            if (frame is null || !scanner.BoardMainScreenVisible || reading is { IsRest: false })
             {
                 _api.HideFieldOverlay();
             }
-            _api.ObserveBoardFrame(frame, reading, _scanner.BoardShopVisible, _scanner.BoardMainScreenVisible);
+            _api.ObserveBoardFrame(frame, reading, scanner.BoardShopVisible, scanner.BoardMainScreenVisible);
         };
-        _api.FieldOverlayChanged += (field, geometry) => Dispatcher.BeginInvoke(() =>
+        await _api.InitializeRecognitionAsync(data, _ocr!, async () =>
+        {
+            await scanner.WaitForIdleAsync();
+            if (_automaticOpeningScreenshot is { } opening)
+            {
+                _automaticOpeningScreenshot = null;
+                return opening;
+            }
+            return await CaptureInformationScreenAsync();
+        });
+        if (_closing || !_api.ScreenshotsAllowed || !_connectGame) return;
+        scanner.AwaitingDetail = () => _api.Match.AwaitingDetail;
+        scanner.BanScreenDetected += solo => _automaticScan = Dispatcher.InvokeAsync(() =>
+            scanner == _scanner && _api.ScreenshotsAllowed ? RecordAutomaticallyAsync(solo) : Task.CompletedTask).Task.Unwrap();
+        scanner.DetailScreenDetected += () => _automaticScan = Dispatcher.InvokeAsync(() =>
+            scanner == _scanner && _api.ScreenshotsAllowed ? RecordDetailAutomaticallyAsync() : Task.CompletedTask).Task.Unwrap();
+        RefreshScale();
+        scanner.Start();
+    }
+
+    private async Task PrepareRosterAsync()
+    {
+        await _gameInitialization;
+        if (_closing) return;
+        await (_ocrInitialization ??= LoadOcrAsync());
+        if (_api.RecognitionError != null || _closing || _api.IsRosterScanning) return;
+        _api.InitializeRoster(GameData, _ocr!, _capture.Connection, async paused =>
+        {
+            if (_scanner is { } scanner)
+            {
+                scanner.SetBanScreenDetectionPaused(paused || _closing || !_api.ScreenshotsAllowed);
+                if (paused) await scanner.WaitForIdleAsync();
+            }
+            else if (paused && _connectGame)
+            {
+                ConfigureCapture(true);
+                await Task.Run(_capture.Connection.FindGameWindow);
+            }
+            await Dispatcher.InvokeAsync(() =>
+            {
+                _capturingInformation = paused;
+                if (paused) _overlay.Hide();
+                else if (_scanner != null) RefreshShopOverlay();
+                else ResetCapture();
+            });
+        });
+    }
+
+    private void PublishRecognitionError()
+    {
+        if (_uiReady && _api.ScreenshotsAllowed && _api.RecognitionError is { } message)
+            Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(
+                new { @event = "scan", data = new ScanStatus(false, message, false) }, HostApi.JsonOptions));
+    }
+
+    private void ConfigureCollection()
+    {
+        if (_scanner == null) return;
+        _scanner.CollectionFrame = _api.Settings.Collect ? _api.ObserveCollectionFrame : null;
+        _scanner.CollectionEnemyPanel = _api.Settings.Collect ? _api.CollectEnemyPanel : null;
+        _scanner.CollectionScanCompleted = _api.Settings.Collect ? _api.CompleteCollectionScan : null;
+        _capture.NativeFrame = _api.Settings.Collect ? _api.ObserveCollectionNative : null;
+        _capture.NativeFrameRequested = () => _api.NeedsCollectionRaw;
+    }
+
+    private void ResetCapture()
+    {
+        _capture.Connection.Dispose();
+        if (_closing) return;
+        _capture = new();
+        ConfigureConnection();
+        PublishConnection();
+    }
+
+    // 旁路仅按桌面窗口停靠。模拟器设备探测与 ADB 连接只在截图或手动读取资料时需要。
+    private bool ConfigureCapture(bool includeEmulators) =>
+        _capture.Connection.Configure(includeEmulators ? _api.Settings.GameSource : "pc",
+            _api.Settings.EmulatorSerial, _api.Settings.AdbAddress, _api.Settings.HideCaptureBorder);
+
+    private IntPtr FindTrackedWindow() =>
+        !_api.ScreenshotsAllowed && !_api.IsRosterScanning && _api.Settings.GameSource is not ("pc" or "auto")
+            ? IntPtr.Zero : _capture.Connection.FindGameWindow();
+
+    private void ConfigureConnection()
+    {
+        ConfigureCapture(!_connectGame);
+        _capture.Connection.WindowCapture.MethodChanged += () => Dispatcher.BeginInvoke(PublishConnection);
+        _capture.Connection.Changed += _ =>
+        {
+            _scanner?.InvalidateShop();
+            _api.LeaveAdviceShop();
+            Dispatcher.BeginInvoke(PublishConnection);
+        };
+    }
+
+    // 窗口跟随只读位置，切换来源无需重新订阅。
+    private void InitializeGameTracking()
+    {
+        ConfigureConnection();
+        _api.CollectionEnabledChanged += ConfigureCollection;
+        _overlay.PlacementChanged += () => RefreshShopOverlay();
+        _api.ShopChanged += () =>
+        {
+            if (!_api.ScreenshotsAllowed) Dispatcher.BeginInvoke(() =>
+            {
+                if (!_closing && !_api.ScreenshotsAllowed) RefreshShopOverlay();
+            });
+        };
+        _api.ShopChanged += () => PostScreenshot(() =>
+        {
+            _scanner?.SetShopScanSpeed(_api.Settings.ShopScanSpeed);
+            _overlay.UpdateRouteSettings(_api.Settings.Routes);
+            RefreshShopOverlay();
+        });
+        _api.FieldOverlayChanged += (field, geometry) => PostScreenshot(() =>
         {
             _overlay.UpdateField(field, geometry);
             RefreshShopOverlay();
         });
-        _api.PlacementOverlayChanged += plan => Dispatcher.BeginInvoke(() =>
+        _api.PlacementOverlayChanged += plan => PostScreenshot(() =>
         {
             _overlay.UpdatePlacement(plan);
             RefreshShopOverlay();
         });
-        _overlay.UpdatePlacement(HostApi.ToOverlayPlacement(_api.Placement));
         // 敌人路线：识别结果在扫描线程上来，交给界面线程画
-        _api.BoardRoutesChanged += routes => Dispatcher.BeginInvoke(() =>
+        _api.BoardRoutesChanged += routes => PostScreenshot(() =>
         {
             _overlay.UpdateRoutes(routes, _api.Settings.Routes);
             RefreshShopOverlay();
@@ -267,49 +418,6 @@ public partial class MainWindow
         {
             ASPAssistant.Core.AppLogger.Info("Board", $"快捷键 MainWindow 收到 down={down}");
             _overlay.SetRouteHotkey(down);
-        };
-        await _api.InitializeRecognitionAsync(data, _ocr, async () =>
-        {
-            await _scanner.WaitForIdleAsync();
-            if (_automaticOpeningScreenshot is { } opening)
-            {
-                _automaticOpeningScreenshot = null;
-                return opening;
-            }
-            return await CaptureInformationScreenAsync();
-        });
-        _api.InitializeRoster(data, _ocr, _capture.Connection, async paused =>
-        {
-            _scanner.SetBanScreenDetectionPaused(paused || _closing);
-            if (paused) await _scanner.WaitForIdleAsync();
-            await Dispatcher.InvokeAsync(() =>
-            {
-                _capturingInformation = paused;
-                if (paused) _overlay.Hide(); else RefreshShopOverlay();
-            });
-        });
-        _scanner.AwaitingDetail = () => _api.Match.AwaitingDetail;
-        _scanner.BanScreenDetected += solo => _automaticScan = Dispatcher.InvokeAsync(() => RecordAutomaticallyAsync(solo)).Task.Unwrap();
-        _scanner.DetailScreenDetected += () => _automaticScan = Dispatcher.InvokeAsync(RecordDetailAutomaticallyAsync).Task.Unwrap();
-    }
-
-    private void PublishRecognitionError()
-    {
-        if (_uiReady && _api.RecognitionError is { } message)
-            Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(
-                new { @event = "scan", data = new ScanStatus(false, message, false) }, HostApi.JsonOptions));
-    }
-
-    // 跟随定位不等待 OCR 预热；首次发现和后续移动共用 UpdateGame。
-    private void InitializeGameTracking()
-    {
-        _capture.Connection.Configure(_api.Settings.GameSource, _api.Settings.EmulatorSerial, _api.Settings.AdbAddress, _api.Settings.HideCaptureBorder);
-        _capture.Connection.WindowCapture.MethodChanged += () => Dispatcher.BeginInvoke(PublishConnection);
-        _capture.Connection.Changed += _ =>
-        {
-            _scanner?.InvalidateShop();
-            _api.LeaveAdviceShop();
-            Dispatcher.BeginInvoke(PublishConnection);
         };
         _tracker.GameWindowMoved += rect => Dispatcher.BeginInvoke(() => UpdateGame(rect));
         _tracker.GameWindowPolled += rect => Dispatcher.BeginInvoke(() => UpdateGame(rect));
@@ -368,7 +476,7 @@ public partial class MainWindow
 
     private async Task<byte[]?> CaptureInformationScreenAsync()
     {
-        if (!_connectGame) return null;
+        if (!_connectGame || !_api.ScreenshotsAllowed) return null;
         if (_capture.Connection.IsAdb)
             return _closing ? null : await Task.Run(() => _capture.CaptureScreen());
         if (_closing) return null;
@@ -382,7 +490,7 @@ public partial class MainWindow
         var game = _tracker.CurrentGameWindowHandle;
         var sidebar = new WindowInteropHelper(this).Handle;
         var foreground = User32.GetForegroundWindow();
-        if (_closing || game == IntPtr.Zero || User32.IsIconic(game)
+        if (_closing || !_api.ScreenshotsAllowed || game == IntPtr.Zero || User32.IsIconic(game)
             || foreground != game && foreground != sidebar) return null;
         var client = User32.GetClientRectScreen(game);
         if (client is null) return null;
@@ -395,7 +503,7 @@ public partial class MainWindow
         {
             User32.SetForegroundWindow(game);
             await Task.Delay(150);
-            return await Capture();
+            return _api.ScreenshotsAllowed && !_closing ? await Capture() : null;
         });
     }
 
@@ -660,8 +768,7 @@ public partial class MainWindow
         {
             await Task.Run(() =>
             {
-                if (_capture.Connection.Configure(_api.Settings.GameSource, _api.Settings.EmulatorSerial, _api.Settings.AdbAddress, _api.Settings.HideCaptureBorder))
-                    _capture.Connection.FindGameWindow();
+                if (ConfigureCapture(_api.ScreenshotsAllowed || _api.IsRosterScanning)) FindTrackedWindow();
             });
         }
         if (!_workbench && followedBefore && !_api.Settings.FollowGame)
@@ -699,8 +806,9 @@ public partial class MainWindow
         e.Cancel = true;
         if (_closing) return;
         _closing = true;
+        _tracker.Stop();
         _api?.CloseLocalApi();
-        if (_api is not null) await _api.StopControlAsync();
+        if (_api is not null) await _api.StopLiveAsync();
         _keyboardHook?.Dispose();
         if (_api is not null)
         {
@@ -717,7 +825,7 @@ public partial class MainWindow
         Hide();
         _overlay.Hide();
         await _initialization;
-        _tracker.Stop();
+        if (_ocrInitialization != null) await _ocrInitialization;
         if (_scanner is not null)
         {
             _scanner.SetBanScreenDetectionPaused(true);
@@ -726,8 +834,7 @@ public partial class MainWindow
         await _automaticScan;
         await _api!.WaitForRecordingAsync();
         await _api.FinishCollectionsAsync();
-        _routeSystemHotkey.Dispose(() => User32.UnregisterHotKey(new WindowInteropHelper(this).Handle, 3));
-        _fieldSystemHotkey.Dispose(() => User32.UnregisterHotKey(new WindowInteropHelper(this).Handle, 4));
+        ReleaseRecognitionHotkeys();
         UnregisterHotkey();
         _source?.RemoveHook(OnWindowMessage);
         _overlay.Close();
@@ -739,11 +846,21 @@ public partial class MainWindow
 
     private void RefreshShopOverlay(bool animate = true)
     {
-        _api.UpdateShopTracking(_shopItems);
-        var items = _api.Settings.ShopMarkers ? _shopItems : [];
-        _overlay.UpdateShopItems(items, animate, _api.Settings.MarkerStyles);
-        _overlay.UpdateLayerSettings(_api.Settings.OverlayLayers);
-        _overlay.UpdateUpgrade(_upgradeButton, _api.UpgradeTarget);
+        bool screen = _api.ScreenshotsAllowed;
+        var items = screen && _api.Settings.ShopMarkers ? _shopItems : [];
+        if (screen)
+        {
+            _api.UpdateShopTracking(_shopItems);
+            _overlay.UpdateShopItems(items, animate, _api.Settings.MarkerStyles);
+            _overlay.UpdateLayerSettings(_api.Settings.OverlayLayers);
+            _overlay.UpdateUpgrade(_upgradeButton, _api.UpgradeTarget);
+        }
+        else
+        {
+            var upgrade = _api.Settings.OverlayLayers.Upgrade && _api.Match.Replay?.Shop?.State == "open"
+                ? _api.UpgradeTarget : null;
+            _overlay.UpdateLiveShop(_api.LiveTargets, _api.Settings.MarkerStyles, upgrade);
+        }
         if (!_connectGame || _closing || _capturingInformation || _lastGameRect is null
             || (!items.Any(i => i.IsTracked || i.IsSecondary) && !_overlay.HasOverlayContent))
         {
@@ -754,7 +871,7 @@ public partial class MainWindow
         var foreground = User32.GetForegroundWindow();
         if (game == IntPtr.Zero || User32.IsIconic(game) || _tracker.CurrentViewport is not { } client
             || foreground != game && foreground != new WindowInteropHelper(this).Handle
-            || _capture.Connection.State.Problem is not null)
+            || screen && _capture.Connection.State.Problem is not null)
         {
             _overlay.Hide();
             return;

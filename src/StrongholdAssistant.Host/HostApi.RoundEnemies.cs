@@ -22,11 +22,17 @@ public sealed partial class HostApi
     {
         lock (_historyGate)
         {
-            if (Match.Economy is not { } economy)
+            if ((Match.Economy?.Round ?? Match.Replay?.Round) is not int round)
                 throw new InvalidOperationException("还不知道现在是第几回合，等助手读到回合数再补");
             (name, var id) = _placementAdapter.ResolveEnemy(name);
             if (name.Length == 0) return Match;
-            var previous = RoundEnemiesFor(economy.Round);
+            if (ProjectingFrames)
+            {
+                Match = Match with { RoundEnemies = _sources!.EditEnemy(Match.Replay!, name, id, present) };
+                Changed?.Invoke("match", Match);
+                return Match;
+            }
+            var previous = RoundEnemiesFor(round);
             var enemies = previous.Enemies.ToList();
             var removed = previous.Removed.ToList();
             var existing = enemies.Find(e => e.Name == name);
@@ -62,10 +68,10 @@ public sealed partial class HostApi
     public RoundEnemyOptions? GetRoundEnemyOptions()
     {
         var match = Match;
-        if (match.Economy is not { } economy) return null;
-        var streams = _placementAdapter.RoundStreams(economy.Round, match.Mode?.Id, match.Solo, match.EnemyTypes, match.BossId);
+        if ((match.Economy?.Round ?? match.Replay?.Round) is not int round) return null;
+        var streams = _placementAdapter.RoundStreams(round, match.Mode?.Id, match.Solo, match.EnemyTypes, match.BossId, PlacementVersion(match));
         if (streams.Count == 0) return null;
-        return new(economy.Round, streams.Select(s => new RoundEnemyGroup(s.Label, s.Weight,
+        return new(round, streams.Select(s => new RoundEnemyGroup(s.Label, s.Weight,
             s.Spawns.GroupBy(e => e.Profile.Name).Select(g => new RoundEnemyOption(
                 _placementAdapter.ResolveEnemy(g.Key).Id, g.Key, g.Count())).ToArray())).ToArray());
     }

@@ -174,6 +174,12 @@ public sealed class BanScreenAnalyzer
                 AnalysisFailed?.Invoke($"本次信息未完整读出（核心 {read.Core.Count}、附加 {read.Additional.Count}、未命名 {unnamed}），未替换现有结果；请保持页面完整可见后重试。");
                 return;
             }
+            // 名字读全时仍可能没有可辨的激活色，不能据此把本局所有盟约都判为禁用。
+            if (read.Core.All(c => c.IsBanned) && read.Additional.All(c => c.IsBanned))
+            {
+                AnalysisFailed?.Invoke("没能识别出已激活的盟约，未替换现有结果。请等盟约图标完全显示后重试。");
+                return;
+            }
             if (enemy is null && SmallHudText.NeedsEnlargement(rawWidth, rawHeight))
                 enemy = await _enemyRecognizer.ReadSmallInformationAsync(shot, imgWidth, imgHeight);
             if (enemy is null && read.UsedLineOcr)

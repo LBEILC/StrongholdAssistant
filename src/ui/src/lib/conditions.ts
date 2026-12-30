@@ -36,9 +36,10 @@ export function conditionHits(l: Lineup): CondHit[] {
     if (c.kind === 'enemyType') return m.enemyTypes.includes(c.id) ? [{ good: c.fit, text: `${c.fit ? '适合' : '不适合'}${name}` }] : []
     if (!known) return []
     const mc = app.matchCovenant(c.id)
-    const usable = !!mc && !mc.incomplete
-    if (c.fit) return [usable ? { good: true, text: `${name}可用` } : { good: false, text: mc ? `${name}被禁` : `本局无${name}` }]
-    return usable ? [] : [{ good: true, text: mc ? `${name}被禁` : `本局无${name}` }]
+    if (!mc) return []
+    const usable = !mc.incomplete
+    if (c.fit) return [usable ? { good: true, text: `${name}可用` } : { good: false, text: `${name}不完整` }]
+    return usable ? [] : [{ good: true, text: `${name}不完整` }]
   })
 }
 

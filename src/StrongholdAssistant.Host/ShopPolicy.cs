@@ -8,7 +8,13 @@ namespace StrongholdAssistant.Host;
 internal sealed record ShopAction(string Kind, int? ShopSlot = null, string? TargetId = null);
 internal sealed record ShopPreference(double TopShare, double? LogitGap, int LegalCount);
 internal sealed record ShopAdvice(long StateRevision, string ModelId, string Status, string[] MissingInputs,
-    ShopAction? Action, ShopPreference? Preference);
+    ShopAction? Action, ShopPreference? Preference)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? LiveMatchId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? LiveSequence { get; init; }
+}
 
 internal sealed record ShopContext(int? InitialHp, string? Main, string? Second,
     int Actions = 0, int Buys = 0, int Refreshes = 0, int? DeployCap = null, int?[]? Losses = null, int?[]? Leaks = null,
@@ -291,6 +297,27 @@ internal sealed class ShopPolicy : IDisposable
         return new(revision, ModelId, "ready", o.Missing.ToArray(), action,
             new(1 / order.Sum(i => Math.Exp(logits[i] - top)), top - logits[order[1]], order.Length));
     }
+    // 旁路未报告刷新费用时，模型只区分免费、付费可刷和资金不足三种情况。
+    // 只展示所有情况都一致的购买或升级结论，不把假设回写为实际资金或刷新费。
+    internal ShopAdvice PredictLive(long revision, MatchState state, ShopContext context, IReadOnlyDictionary<int, int> slots)
+    {
+        ShopAdvice PredictCost(int cost) => Predict(revision, state with { RefreshCost = MatchFact<int?>.Of(cost, "inferred") }, context);
+        ShopAdvice Unknown() => new(revision, ModelId, "unavailable", ["refreshCost"], null, null);
+        var answer = PredictCost(0);
+        if (answer.Action == null) return answer;
+        if (answer.Action.Kind == "refresh") return Unknown();
+        int money = state.Money.Value!.Value;
+        if (money > 0 && PredictCost(1).Action != answer.Action || PredictCost(money + 1).Action != answer.Action)
+            return Unknown();
+        var action = answer.Action;
+        if (action.ShopSlot is int model)
+        {
+            if (!slots.TryGetValue(model, out int slot)) return Unknown();
+            action = action with { ShopSlot = slot };
+        }
+        return answer with { Action = action, MissingInputs = [.. answer.MissingInputs, "refreshCost"], Preference = null };
+    }
+
     public void Dispose() => _session.Dispose();
 }
 

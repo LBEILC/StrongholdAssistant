@@ -235,6 +235,23 @@ export function analyzeSquad(data: GraphData, opts: Pick<GraphOptions, 'squad' |
 interface ImageEntry {
   img: HTMLImageElement
   loaded: boolean
+  tinted?: { color: string; canvas: HTMLCanvasElement }
+}
+
+// 盟约原图是白色字形。浅色皮肤按和界面遮罩相同的前景色着色，缩放和悬停重绘时复用。
+function bondGlyph(entry: ImageEntry, pal: GraphPalette) {
+  if (!pal.isLight) return entry.img
+  if (entry.tinted?.color === pal.fg2) return entry.tinted.canvas
+  const canvas = document.createElement('canvas')
+  canvas.width = entry.img.naturalWidth
+  canvas.height = entry.img.naturalHeight
+  const ctx = canvas.getContext('2d')!
+  ctx.drawImage(entry.img, 0, 0)
+  ctx.globalCompositeOperation = 'source-in'
+  ctx.fillStyle = pal.fg2
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  entry.tinted = { color: pal.fg2, canvas }
+  return canvas
 }
 
 const imageCache = new Map<string, ImageEntry>()
@@ -1156,7 +1173,7 @@ export class SynergyGraphCanvas {
     const img = loadImg(asset.bond(cov.id), () => (this.dirty = true))
     if (img.loaded) {
       const sz = r * 1.15
-      ctx.drawImage(img.img, node.x - sz / 2, node.y - sz / 2, sz, sz)
+      ctx.drawImage(bondGlyph(img, pal), node.x - sz / 2, node.y - sz / 2, sz, sz)
     }
 
     let text: string

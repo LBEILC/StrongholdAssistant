@@ -71,6 +71,22 @@ public sealed class RecognitionBridgeTests(EnemyRecognitionFixture fixture)
     }
 
     [Fact]
+    public async Task ManualOpeningAfterFirstRoundStartsOnceEvenWithSameEnemiesAndCovenants()
+    {
+        var api = await CreateApi("ban-sample-1920x1080.png");
+        var opening = await api.RecordInformationAsync();
+        var name = api.Catalog.GetProperty("operators").EnumerateArray()
+            .Select(o => o.GetProperty("name").GetString()!).First(n => !opening.BannedOperators.Contains(n));
+        api.SetOperatorBanned(name, true);
+        api.ObserveEconomy(new(1, 5, 1, 5, true));
+        api.ObserveEconomy(new(1, 5, 1, 5, true));
+        Assert.DoesNotContain(name, (await api.RecordInformationAsync()).BannedOperators);
+        api.SetOperatorBanned(name, true);
+        Assert.Contains(name, (await api.RecordInformationAsync()).BannedOperators);
+        Assert.Equal(2, api.History().Length);
+    }
+
+    [Fact]
     public async Task NewMatchSampleClearsPreviousBansAndSlots()
     {
         var api = await CreateApi("info-scrolled-new-match-1920x1080.png");

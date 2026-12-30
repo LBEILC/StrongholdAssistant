@@ -48,7 +48,7 @@
 
 {#if e}
   <div class="econ" class:stale class:compact style:--coin="url({asset.hud('s_icon_gold')})">
-    <div class="line">
+    <div class="line" class:wrap={app.sourceKind === 'live'}>
       <!-- 经典（助手原来的样子）：「6 回合」，没有底块和等级牌 -->
       {#if classic}<span class="rd"><b>{e.round}</b>回合</span>{:else}<span class="rd">回合<b class="tag">{e.round}</b></span>{/if}
       <span class="sep"></span>
@@ -68,7 +68,7 @@
         </span>
       {/if}
       <span class="spacer"></span>
-      {#if stale}<span class="old" title="不在休整期，读不到资金；显示最后读到的数">未更新</span>{/if}
+      {#if stale}<span class="old" title={app.livePassive ? '资金暂未更新，显示上次收到的数值' : '不在休整期，读不到资金；显示最后读到的数'}>未更新</span>{/if}
       {#if sources.length}
         <button class="add" class:on={picking} onclick={() => (picking = !picking)} title="有些装备和干员会加以后回合的钱，助手识别不了，点上就算进预计">
           <Icon name="add" size={12} />收入
@@ -146,6 +146,13 @@
     color: var(--fg-3);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+  }
+  .line.wrap {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .wrap .add {
+    margin-left: auto;
   }
   /* 数字照游戏 HUD：粗体无衬线（用界面的 MiSans，和游戏的数字字形接近） */
   .line b {
@@ -319,6 +326,7 @@
     color: var(--fg-1);
   }
   .pick {
+    container-type: inline-size;
     position: absolute;
     z-index: 5;
     top: calc(100% + 2px);
@@ -387,5 +395,12 @@
   }
   .opt:hover {
     background: var(--bg-4);
+  }
+  @container (width < 310px) {
+    .src { gap: 4px; }
+    .src img { width: 24px; height: 24px; }
+    .sn { white-space: normal; font-size: var(--fs-sm); }
+    .opt { width: 80px; }
+    .opt b { font-size: var(--fs-xs); }
   }
 </style>

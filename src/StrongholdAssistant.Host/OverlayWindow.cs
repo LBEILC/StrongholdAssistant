@@ -2,6 +2,7 @@
 // 2026-11-11：整卡标记改用共享绘制层，按固定卡位定位。
 // 2026-11-13：加敌人路线绘制层（RouteLayer），画在商店标记下面。
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using ASPAssistant.Core.Interop;
@@ -29,9 +30,11 @@ public sealed class OverlayWindow : Window
     private MarkerStyles _markerStyles = new();
     private RECT? _client;
     public event Action? PlacementChanged;
+    private readonly StackPanel _targets = new() { Orientation = Orientation.Horizontal };
+    private (IReadOnlyList<ShopItem> Items, MarkerStyles Styles, int? Upgrade)? _targetState;
     public bool HasMarkers => _canvas.Children.Count > 0;
     public bool HasRoutes => _routes.HasRoutes;
-    public bool HasOverlayContent => HasMarkers || HasRoutes || _pending.Children.Count > 0 || _placement.Children.Count > 0 || _upgrade.Children.Count > 0;
+    public bool HasOverlayContent => _targets.Children.Count > 0 || HasMarkers || HasRoutes || _pending.Children.Count > 0 || _placement.Children.Count > 0 || _upgrade.Children.Count > 0;
 
     public OverlayWindow()
     {
@@ -42,7 +45,9 @@ public sealed class OverlayWindow : Window
         Topmost = true;
         ShowActivated = false;
         ShowInTaskbar = false;
-        Content = new System.Windows.Controls.Grid { Children = { _routes, _placement, _pending, _canvas, _upgrade } };
+        Content = new System.Windows.Controls.Grid { Children = { _routes, _placement, _pending, _canvas, _upgrade,
+            new Viewbox { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(12), StretchDirection = StretchDirection.DownOnly, Child = _targets, IsHitTestVisible = false } } };
         // 任一层仍有内容时保留窗口。
         _canvas.Emptied += () => { if (!HasOverlayContent) Hide(); };
         SourceInitialized += (_, _) =>
@@ -58,6 +63,50 @@ public sealed class OverlayWindow : Window
             _routes.Resize(ActualWidth, ActualHeight);
             RedrawFieldLayers();
         };
+    }
+
+    internal void ClearMatch()
+    {
+        Hide();
+        _client = null;
+        _targets.Children.Clear();
+        _targetState = null;
+        _items = [];
+        // 同时取消已从字典移除、仍在淡出的商店标记。
+        _canvas.Update([], 0, 0, false);
+        _routes.ClearMatch();
+        _boardRoutes = null;
+        _field = null;
+        _fieldGeometry = null;
+        _placementPlan = null;
+        _upgradeButton = null;
+        _upgradeLevel = null;
+        RedrawFieldLayers();
+    }
+
+    // 旁路只知道货架内容。提示跟随游戏窗口，不假定卡片坐标。
+    public void UpdateLiveShop(IReadOnlyList<ShopItem> items, MarkerStyles styles, int? upgrade)
+    {
+        if (_targetState == (items, styles, upgrade)) return;
+        _targetState = (items, styles, upgrade);
+        _targets.Children.Clear();
+        void Add(string text, string color)
+        {
+            var accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+            _targets.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(225, 19, 24, 27)),
+                BorderBrush = accent, BorderThickness = new Thickness(0, 0, 0, 2),
+                Margin = new Thickness(2, 0, 2, 0), Padding = new Thickness(10, 4, 10, 4),
+                Child = new TextBlock { Text = text, Foreground = accent, FontSize = 16, FontWeight = FontWeights.SemiBold }
+            });
+        }
+        foreach (var item in items)
+        {
+            var style = item.IsKey ? styles.Key : item.IsTracked ? styles.Tracked : styles.Pickable;
+            if (style.Show) Add(item.Name + (styles.Labels ? item.Price == 0 ? " · 免费" : $" · {item.Price}" : ""), style.Color);
+        }
+        if (upgrade != null) Add($"升至 {upgrade} 档", "#F3B322");
     }
 
     public void UpdatePosition(RECT client)

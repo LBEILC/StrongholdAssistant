@@ -24,6 +24,64 @@ public class MenuControlTests(ASPAssistant.Tests.Services.EnemyRecognitionFixtur
         Assert.Throws<ArgumentException>(() => Command.Parse(["start", "0"]));
     }
 
+    [Theory]
+    [InlineData("01", true)]
+    [InlineData("32", false)]
+    [InlineData("42", false)]
+    public void RestActionRequiresExpectedSurfaceAndRejectsMultiplayer(string id, bool soloAllowed)
+    {
+        var bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "live398", id + ".jpg"));
+        using var compiler = new ActionCompiler(fixture.Engine, Path.Combine(AppContext.BaseDirectory, "data"));
+        var frame = new ControlFrame(bytes, 1920, 1080, null, new ASPAssistant.Core.Models.MatchState
+            { ModeId = ASPAssistant.Core.Models.MatchFact<string?>.Of("mode_single_1") }, false);
+        Assert.Equal(soloAllowed, compiler.Compile(new RefreshAction(), frame).Plan != null);
+        var multi = new ASPAssistant.Core.Models.MatchState
+            { ModeId = ASPAssistant.Core.Models.MatchFact<string?>.Of("mode_multi_normal") };
+        Assert.Equal("screen", compiler.Compile(new RefreshAction(), frame with { State = multi }).Reason);
+    }
+
+    [Theory]
+    [InlineData("shop-terminal-ui100-2000x1125.png")]
+    [InlineData("shop-ursus-ui100-2000x1125.png")]
+    public void UntimedRestIsRecognizedOnOtherThemes(string sample)
+    {
+        var bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", sample));
+        using var compiler = new ActionCompiler(fixture.Engine, Path.Combine(AppContext.BaseDirectory, "data"));
+        var result = compiler.Compile(new RefreshAction(), new ControlFrame(bytes, 2000, 1125, null, null, false));
+        Assert.True(result.Plan != null, result.Problem);
+        Assert.Null(result.Plan.RestEndsAt);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NumericRestClockSetsDeadlineAndUnreadableClockRefusesInput(bool visible)
+    {
+        using var bitmap = new Bitmap(Path.Combine(AppContext.BaseDirectory, "TestData/live398/01.jpg"));
+        // 只替换右上时钟以隔离倒计时读取；原多人帧另由头像栏回归验证拒绝。
+        var clock = new Rectangle(1658, 0, 225, 120);
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            if (visible)
+            {
+                using var timed = new Bitmap(Path.Combine(AppContext.BaseDirectory, "TestData/live398/42.jpg"));
+                g.DrawImage(timed, clock, clock, GraphicsUnit.Pixel);
+            }
+            else g.FillRectangle(Brushes.Black, clock);
+        }
+        using var stream = new MemoryStream();
+        bitmap.Save(stream, ImageFormat.Png);
+        using var compiler = new ActionCompiler(fixture.Engine, Path.Combine(AppContext.BaseDirectory, "data"));
+        var frame = new ControlFrame(stream.ToArray(), 1920, 1080, null, null, false);
+        var result = compiler.Compile(new RefreshAction(), frame);
+        if (visible) Assert.Equal(frame.CapturedAt.AddSeconds(59), result.Plan?.RestEndsAt);
+        else
+        {
+            Assert.Null(result.Plan);
+            Assert.Equal("timeout", result.Reason);
+        }
+    }
+
     [Fact]
     public async Task DifficultyUsesSelectedLevelAndScrollsTowardHigherRows()
     {

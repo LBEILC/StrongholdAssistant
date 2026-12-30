@@ -54,13 +54,16 @@ public sealed partial class HostApi
         bool inferred;
         lock (_fieldGate)
         {
-            field = _fieldTracker.State;
+            field = Field;
             inferred = field != null && ReferenceEquals(field, _inferredState);
             rest = _matchRest;
             hp = _matchHp;
             covered = _coveredHud;
         }
-        var round = covered.HasValue ? covered.Value.Round : rest?.Economy.Round ?? match.Economy?.Round ?? field?.Round;
+        bool live = LiveMatchSource;
+        var replay = live ? match.Replay : null;
+        if (live) { covered = null; hp = null; rest = null; inferred = false; }
+        var round = covered.HasValue ? covered.Value.Round : rest?.Economy.Round ?? match.Economy?.Round ?? match.Replay?.Round ?? field?.Round;
         if (field?.Round != round) field = null;
         if (rest?.Economy.Round != round) rest = null;
         var economy = !covered.HasValue && match.Economy?.Round == round ? match.Economy : null;
@@ -76,7 +79,7 @@ public sealed partial class HostApi
         }
         MatchUnit Unit(FieldUnit u)
         {
-            string source = u.Source switch { "manual" => "confirmed", "panel" => "read", _ => "inferred" };
+            string source = live ? "read" : u.Source switch { "manual" => "confirmed", "panel" => "read", _ => "inferred" };
             var op = u.Operator is not null && u.Status is "sure" or "auto" ? Entity(u.Operator, source) : null;
             var position = u.Source == "inferred" ? "inferred" : "read";
             return new() { Zone = TextFact(u.Zone, position), Col = NumberFact(u.Col, position), Row = NumberFact(u.Row, position),
@@ -103,6 +106,22 @@ public sealed partial class HostApi
                 Price = NumberFact(price > 0 ? price : null), Bought = BoolFact(false) };
             cards[slot] = card;
         }
+        if (replay?.Shop is ReplayStockedShop shelf)
+        {
+            // 业务接口使用服务端原始序号。空格只表示没有商品，不能断言玩家买过。
+            foreach (var offer in shelf.Offers)
+            {
+                string? name = LiveCardName(offer);
+                int? tier = offer is ReplayOperatorOffer op ? op.Tier :
+                    name != null && items.TryGetValue(name, out var item) ? item.GetProperty("tier").GetInt32() : null;
+                cards[offer.Slot] = new MatchCard
+                {
+                    Card = MatchFact<MatchEntity?>.Of(name == null ? null : Entity(name)),
+                    Kind = TextFact(offer is ReplayOperatorOffer ? "operator" : "equipment"),
+                    Tier = NumberFact(tier), Price = NumberFact(offer.Price), Bought = BoolFact(false)
+                };
+            }
+        }
         var kinds = Catalog.GetProperty("covenants").EnumerateArray().ToDictionary(
             c => c.GetProperty("id").GetString()!, c => c.GetProperty("kind").GetString());
         var selection = match.Source == "none" ? [] : match.Covenants.Where(c => c.SelectionSource != null).ToArray();
@@ -115,25 +134,30 @@ public sealed partial class HostApi
                 Incomplete = BoolFact(ban?.Incomplete, ban?.SelectionSource ?? "read"),
                 Level = NumberFact(reading?.Level), Layers = NumberFact(reading?.Layers) };
         }).ToArray();
-        return new() { GameDataVersion = TextFact(_gameDataVersion, "inferred"), ModeId = TextFact(match.Mode?.Id),
+        // 每件商品的锁定状态一致时才能推断货架状态。
+        bool? frozen = replay?.Shop is ReplayStockedShop { State: "open", Offers: { Length: > 0 } offers }
+            && offers.All(o => o.Locked == offers[0].Locked) ? offers[0].Locked : null;
+        return new() { GameDataVersion = !ProjectingFrames ? TextFact(_gameDataVersion, "inferred") : TextFact(replay?.Version is { } version ? "act3autochess@" + version : match.Replay?.Version),
+            ModeId = TextFact(match.Mode?.Id), Phase = live ? TextFact(replay?.Phase) : null,
             Difficulty = TextFact(Difficulty(match.Mode?.Id), "inferred"), Round = NumberFact(round, covered.HasValue ? "inferred" : "read"),
-            MapId = TextFact(field?.MapId ?? _boardMap), BossId = TextFact(match.BossId),
+            MapId = TextFact(field?.MapId ?? match.Replay?.MapId ?? (live ? null : _boardMap)), BossId = TextFact(match.BossId),
             StrategyId = TextFact(match.StrategyId, match.StrategySource == "manual" ? "confirmed" : "read"),
             Enemies = ListFact(match.RoundEnemies is { } enemies && enemies.Round == round ? enemies.Enemies.Select(e =>
             { var source = e.Source == "manual" ? "confirmed" : "read"; return new MatchEntity
                 { Id = TextFact(e.Id, source), Name = TextFact(e.Name, source) }; }).ToArray() : null),
-            BannedOperators = ListFact(match.Source == "none" && match.BannedOperators.Length == 0 ? null :
+            BannedOperators = ListFact((match.Source == "none" || ProjectingFrames) && match.BannedOperators.Length == 0 && !(live && match.BansScanned) ? null :
                 match.BannedOperators.Select(n => Entity(n, _manualBans.ContainsKey(n) ? "confirmed" :
-                    _avatarBans.Contains(n) ? "read" : "inferred")).ToArray(), "inferred"),
+                    live || _avatarBans.Contains(n) ? "read" : "inferred")).ToArray(), live ? "read" : "inferred"),
             CustomPicks = MatchFact<Dictionary<int, MatchEntity[]>?>.Of(match.CustomPicks?.ToDictionary(
                 p => p.Key, p => p.Value.Select(n => Entity(n)).ToArray())),
             Covenants = ListFact(covenants.Length == 0 ? null : covenants),
-            Hp = NumberFact(!covered.HasValue && hp?.Round == round ? hp?.Hp : null),
+            Hp = NumberFact(live ? replay?.Hp : !covered.HasValue && hp?.Round == round ? hp?.Hp : null),
             Money = NumberFact(covered.HasValue ? covered.Value.Money : rest is null ? economy?.Money : rest.Economy.Money),
             Level = NumberFact(rest is null ? economy?.Level : rest.Economy.Level),
-            Frozen = BoolFact(rest?.Economy.Frozen), RefreshCost = NumberFact(rest?.Economy.RefreshCost),
+            Frozen = live ? BoolFact(frozen, "inferred") : BoolFact(rest?.Economy.Frozen), RefreshCost = NumberFact(rest?.Economy.RefreshCost),
             UpgradeProgress = NumberFact(rest?.Economy.UpgradeProgress),
             UpgradeCost = NumberFact(rest is null ? economy?.UpgradeCost : rest.Economy.UpgradeCost),
+            BenchItems = ListFact(covered.HasValue ? null : field?.BenchItems?.Select(i => new MatchBenchItem(NumberFact(i.Col), TextFact(i.Name))).ToArray()),
             Units = ListFact(field?.Units.Select(Unit).ToArray(), inferred ? "inferred" : "read"), Shop = cards };
     }
 }

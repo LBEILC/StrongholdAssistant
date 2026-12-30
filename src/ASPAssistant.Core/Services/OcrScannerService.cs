@@ -12,6 +12,8 @@ using Timer = System.Timers.Timer;
 
 namespace ASPAssistant.Core.Services;
 
+public sealed class FieldDetailException() : InvalidOperationException("棋盘被详情面板挡住了，关掉面板再点");
+
 public class OcrScannerService : IDisposable
 {
     private readonly ScreenCaptureService _captureService;
@@ -214,7 +216,8 @@ public class OcrScannerService : IDisposable
         var (width, height) = GetFrameDimensions(frame);
         (bool Obscured, bool Detail, bool ConfirmationCandidate) surface;
         using (FieldRecognitionTiming.Measure("surface")) surface = FieldReader.InspectSurface(frame);
-        if (surface.Obscured || surface.Detail)
+        if (surface.Detail) throw new FieldDetailException();
+        if (surface.Obscured)
             throw new InvalidOperationException("棋盘被面板挡住了，关掉面板再点");
         if (surface.ConfirmationCandidate)
         {

@@ -2,9 +2,10 @@
   import { slide } from 'svelte/transition'
   import { app } from '../lib/state.svelte'
   import { asset } from '../lib/assets'
-  import { history, modeText, resultText, stats, pct, defaultsFromHistory, layerTrend, type ModeId, type RangeId } from '../lib/history.svelte'
+  import { history, modeText, defaultsFromHistory } from '../lib/history.svelte'
+  import { recordTime, durationMs, durationText, resultText, results, stats, pct, layerTrend, type ModeId, type RangeId } from '../lib/historyStats'
   import { charMap, itemMap, recordToLineup } from '../lib/skland'
-  import type { MatchRecord } from '../lib/api/types'
+  import type { MatchRecord, SklandRecord } from '../lib/api/types'
   import SectionHeader from '../components/SectionHeader.svelte'
   import Seg from '../components/Seg.svelte'
   import BondIcon from '../components/BondIcon.svelte'
@@ -21,55 +22,68 @@
   let range = $state<RangeId>('all')
   const records = $derived(history.records ?? [])
   const layerable = new Set(app.catalog.covenants.filter((c) => c.hasLayers).map((c) => c.id))
-  const s = $derived(stats(records, mode, range, layerable))
+  const filtered = $derived(results(records, mode, range))
+  const s = $derived(stats(filtered, layerable))
+  const duration = $derived.by(() => {
+    const ms = s.durationMs
+    if (ms === null) return { value: '—', unit: '' }
+    if (ms < 60000) return { value: Math.floor(ms / 1000), unit: '秒' }
+    if (ms < 3600000) return { value: Math.floor(ms / 60000), unit: '分钟' }
+    return { value: (ms / 3600000).toFixed(1), unit: '小时' }
+  })
+  const coverage = $derived(s.coverage.join(' · '))
   const byCov = new Map(app.catalog.covenants.map((c) => [c.id, c]))
   const byChar = charMap(app.catalog)
   const byItem = itemMap(app.catalog)
 
   // 近 10 场叠层图：筛选只作用于这块图，不动上面的偏好统计
   let layerCov = $state<string>('all')
-  const layer = $derived(layerTrend(records, mode, range, layerable, layerCov))
+  const layer = $derived(layerTrend(filtered, layerable, layerCov))
   const layerLabel = $derived(layerCov === 'all' ? '全部盟约' : (byCov.get(layerCov)?.name ?? layerCov))
   const chart = $derived.by(() => {
     const pts = layer.points
-    const max = Math.max(1, ...pts.map((p) => p.layer))
+    const max = Math.max(1, ...pts.map((p) => p.layer ?? 0))
     const points = pts.map((p, i) => ({
       ...p,
       x: pts.length > 1 ? (i / (pts.length - 1)) * 100 : 50,
-      y: 100 - (p.layer / max) * 100,
+      y: 100 - ((p.layer ?? 0) / max) * 100,
     }))
-    const line = points.map((p) => `${p.x},${p.y}`).join(' ')
+    // 缺层数的局断开折线，不连到 0 层。
+    const lines: (typeof points)[] = []
+    for (const [i, p] of points.entries()) {
+      if (p.layer === null) continue
+      if (points[i - 1]?.layer == null) lines.push([])
+      lines.at(-1)!.push(p)
+    }
     return {
-      max,
       points,
-      line,
-      area: points.length > 1 ? `0,100 ${line} 100,100` : '',
-      avgY: 100 - (layer.average / max) * 100,
+      lines: lines.filter((line) => line.length > 1).map((line) => ({
+        first: line[0].x, last: line.at(-1)!.x, path: line.map((p) => `${p.x},${p.y}`).join(' '),
+      })),
+      avgY: 100 - ((layer.average ?? 0) / max) * 100,
     }
   })
+  const avgLabel = $derived(layer.average === null ? '暂无记录' : `均 ${Math.round(layer.average)} 层`)
   let layerDialog = $state<HTMLDialogElement>()
   let layerPick = $state('all')
   $effect(() => {
-    if (layerCov !== 'all' && !layer.options.some((o) => o.id === layerCov)) layerCov = 'all'
+    if (layerCov !== 'all' && !layer.options.includes(layerCov)) layerCov = 'all'
   })
   function openLayerFilter() {
-    layerPick = layer.options.some((o) => o.id === layerCov) ? layerCov : 'all'
+    layerPick = layer.options.includes(layerCov) ? layerCov : 'all'
     if (!layerDialog) return
     layerDialog.returnValue = ''
     layerDialog.showModal()
     layerDialog.querySelector<HTMLButtonElement>('.apply')?.focus()
   }
-  function closeLayerFilter() {
-    layerDialog?.close()
-  }
   function onLayerFilterClose() {
     if (layerDialog?.returnValue === 'apply') {
-      const valid = layerPick === 'all' || layer.options.some((o) => o.id === layerPick)
+      const valid = layerPick === 'all' || layer.options.includes(layerPick)
       layerCov = valid ? layerPick : 'all'
     }
     if (layerDialog) layerDialog.returnValue = ''
   }
-  function layerTip(p: { time: string; layer: number; result: string; topId: string | null }) {
+  function layerTip(p: { time: string | null; layer: number | null; result: string; topId: string | null }) {
     const top = p.topId ? (byCov.get(p.topId)?.name ?? p.topId) : ''
     return `${when(p.time)} · ${p.result}\n${top ? `${top} ${p.layer} 层` : '没有叠层记录'}`
   }
@@ -79,12 +93,27 @@
   let open = $state<string | null>(null)
   let confirmDel = $state<string | null>(null)
 
-  const when = (iso: string) => {
+  const when = (iso: string | null) => {
+    if (!iso) return '—'
     const d = new Date(iso)
     const p = (n: number) => String(n).padStart(2, '0')
     return `${d.getMonth() + 1}月${d.getDate()}日 ${p(d.getHours())}:${p(d.getMinutes())}`
   }
-  const minutes = (a: string, b: string) => Math.max(1, Math.round((Date.parse(b) - Date.parse(a)) / 60000))
+  // 逐件扣除已经归属到干员的装备。旧版战绩或部分补齐的记录仍保留其余装备。
+  function unassigned(sk: SklandRecord) {
+    const items = [...sk.equipment]
+    for (const o of sk.operators)
+      for (const id of o.equipment ?? []) {
+        if (!id) continue
+        const i = items.indexOf(id)
+        if (i >= 0) items.splice(i, 1)
+      }
+    return items
+  }
+  function bossText(b: SklandRecord['bosses'][number]) {
+    const result = b.killed == null ? '结果未知' : b.killed ? '已击败' : '未击败'
+    return `${b.hidden ? '隐秘·' : ''}${bossName(b.id)}（${result}）`
+  }
 
   // 从战绩生成「我的默认」技能、模组：编辑阵容时加干员就默认用自己常用的那套
   function makeDefaults() {
@@ -147,6 +176,17 @@
   }
 </script>
 
+{#snippet equipment(id: string | null)}
+  {@const name = id && byItem.get(id)}
+  {#if name}
+    <button class="face eq" title={name} onclick={() => (app.detail = { kind: 'equipment', name })}>
+      <img src={asset.equipment(name)} alt={name} />
+    </button>
+  {:else}
+    <span class="face eq slot" title={id ? `未知装备 · ${id}` : '空槽'}>{id ? '?' : ''}</span>
+  {/if}
+{/snippet}
+
 <div class="page">
   <section class="rec">
     <SectionHeader title="对局记录" tag="{records.length} 局" en="MATCH RECORDS" ontoggle={fold('records')} folded={!shown('records')}>
@@ -198,48 +238,63 @@
               <!-- 森空岛给结束时激活的盟约和层数；本地只知道这局开局有哪些盟约（太多，不列），写当时的目标阵容 -->
               {#if sk?.covenants.length}
                 <div class="bonds">
-                  {#each sk.covenants as c (c.id)}
-                    <span class="bond" title="{app.cov(c.id)?.name ?? c.id} {c.layer} 层"><BondIcon id={c.id} size={30} on /><i class="term">{c.layer}</i></span>
+                  {#each sk.covenants as c, i (i)}
+                    {@const cov = byCov.get(c.id)}
+                    {#if cov}
+                      <span class="bond" title={cov.hasLayers && c.layer != null ? `${cov.name} ${c.layer} 层` : cov.name}>
+                        <BondIcon id={c.id} size={30} on />
+                        {#if cov.hasLayers}<i class="term">{c.layer ?? '—'}</i>{/if}
+                      </span>
+                    {/if}
                   {/each}
                 </div>
               {/if}
               {#if lo}
                 <dl class="facts">
                   <div><dt>当时的目标</dt><dd>{lo.lineup?.name ?? '没有设目标'}</dd></div>
-                  {#if lo.bossId}<div><dt>首领</dt><dd>{bossName(lo.bossId)}</dd></div>{/if}
+                  {#if lo.bossId}<div><dt>开局首领</dt><dd>{bossName(lo.bossId)}</dd></div>{/if}
                   {#if lo.bannedOperators.length}<div><dt>本局禁用</dt><dd class="term">{lo.bannedOperators.length} 名</dd></div>{/if}
                 </dl>
               {/if}
 
               {#if sk}
+                {@const loose = unassigned(sk)}
                 <div class="faces">
                   {#each sk.operators as o, i (i)}
                     {@const op = byChar.get(o.id)}
-                    {#if op}
-                      <button class="face" class:elite={o.elite} title="{op.name}{o.elite ? '（精锐）' : ''}" onclick={() => (app.detail = { kind: 'operator', name: op.name })}>
-                        <img src={asset.operator(op.name)} alt={op.name} />
-                      </button>
-                    {/if}
-                  {/each}
-                  {#each sk.equipment as id, i (i)}
-                    {@const name = byItem.get(id)}
-                    {#if name}
-                      <button class="face eq" title={name} onclick={() => (app.detail = { kind: 'equipment', name })}>
-                        <img src={asset.equipment(name)} alt={name} />
-                      </button>
-                    {/if}
+                    <div class="loadout">
+                      {#if op}
+                        <button class="face" class:elite={o.elite} title="{op.name}{o.elite ? '（精锐）' : ''}" onclick={() => (app.detail = { kind: 'operator', name: op.name })}>
+                          <img src={asset.operator(op.name)} alt={op.name} />
+                        </button>
+                      {:else}
+                        <span class="face slot" title="未知干员 · {o.id}">?</span>
+                      {/if}
+                      {#if o.equipment}
+                        {@const count = op?.equipSlots[o.elite ? 'elite' : 'normal'] ?? 0}
+                        <div class="slots">
+                          {#each Array(Math.max(count, o.equipment.length)) as _, j}
+                            {@render equipment(o.equipment[j] ?? null)}
+                          {/each}
+                        </div>
+                      {/if}
+                    </div>
                   {/each}
                 </div>
+                {#if loose.length}
+                  <div class="faces loose">
+                    <span>未注明干员</span>
+                    {#each loose as id}{@render equipment(id)}{/each}
+                  </div>
+                {/if}
                 <dl class="facts">
-                  <div><dt>花费资金</dt><dd class="term">{sk.coinSpent}</dd></div>
-                  <div><dt>击倒</dt><dd class="term">{sk.kills}</dd></div>
-                  <div><dt>用时</dt><dd class="term">{minutes(sk.startTime, sk.time)} 分钟</dd></div>
-                  {#if sk.bosses.length}
-                    <div class="wide">
-                      <dt>首领</dt>
-                      <dd>{sk.bosses.map((b) => `${bossName(b.id)}${b.killed ? '' : '（未击败）'}`).join('、')}</dd>
-                    </div>
-                  {/if}
+                  <div><dt>花费资金</dt><dd class="term">{sk.coinSpent ?? '—'}</dd></div>
+                  <div><dt>击倒</dt><dd class="term">{sk.kills ?? '—'}</dd></div>
+                  <div><dt>用时</dt><dd class="term">{durationText(durationMs(sk))}</dd></div>
+                  <div class="wide">
+                    <dt>首领</dt>
+                    <dd>{sk.bosses.length ? sk.bosses.map(bossText).join('、') : sk.bossesRecorded ? '未登场' : '—'}</dd>
+                  </div>
                 </dl>
               {/if}
 
@@ -289,21 +344,29 @@
       <p class="empty">没有带结果的对局。统计只算对上了森空岛战绩的局。</p>
     {:else}
       <div class="kpis">
-        <div><b class="term">{s.total}</b><span>局数</span></div>
-        <div><b class="term ok">{pct(s.wins, s.total)}</b><span>通关率</span></div>
-        <div><b class="term">{s.avgRound.toFixed(1)}</b><span>平均到达回合</span></div>
-        <div><b class="term">{Math.round(s.avgSpent)}</b><span>平均花费资金</span></div>
+        <div><b class="term">{s.total}</b><span>总场次</span></div>
+        <div><b class="term ok">{pct(s.wins, s.total)}</b><span>完成率</span></div>
+        <div><b class="term">{s.bossKills ?? '—'}</b><span>首领击杀</span><small>其中隐秘 {s.hiddenKills ?? '—'}</small></div>
+        <div title={durationText(s.durationMs)}>
+          <b class="term">{duration.value}</b>
+          <span>游戏时长</span>
+          {#if duration.unit}<small>{duration.unit}</small>{/if}
+        </div>
       </div>
+      {#if coverage}<p class="coverage">仅计已知数据 · {coverage}</p>{/if}
 
+      {#if s.trend.length}
       <button class="h5" class:folded={!shown('trend')} onclick={fold('trend')} aria-expanded={shown('trend')}>最近 {s.trend.length} 局到达回合 <small>亮色为通关</small><Icon name="arrowDown" size={13} /></button>
       {#if shown('trend')}
       <div class="trend" role="img" aria-label="最近对局到达的回合">
         {#each s.trend as t (t.id)}
-          <span class="bar" class:ok={t.success} style:height="{(Math.max(t.passRound, 0.5) / 15) * 100}%" title="{when(t.time)} · {resultText(t)}"></span>
+          <span class="round-bar" class:ok={t.success} style:height="{(Math.max(t.passRound!, 0.5) / 15) * 100}%" title="{when(recordTime(t))} · {resultText(t)}"></span>
         {/each}
       </div>
       {/if}
+      {/if}
 
+      {#if s.strategies.length}
       <button class="h5" class:folded={!shown('strats')} onclick={fold('strats')} aria-expanded={shown('strats')}>策略<small>{s.strategies.length} 种</small><Icon name="arrowDown" size={13} /></button>
       {#if shown('strats')}
       <div class="strats">
@@ -316,6 +379,7 @@
           </div>
         {/each}
       </div>
+      {/if}
       {/if}
 
       {#if s.covenants.length}
@@ -342,25 +406,25 @@
 
       {#if layer.options.length}
         <div class="h5row">
-          <button class="h5" class:folded={!shown('layer')} onclick={fold('layer')} aria-expanded={shown('layer')}>近 {layer.points.length} 场叠层 <small>均 {Math.round(layer.average)}</small><Icon name="arrowDown" size={13} /></button>
+          <button class="h5" class:folded={!shown('layer')} onclick={fold('layer')} aria-expanded={shown('layer')}>近 {layer.points.length} 场叠层 <small>{avgLabel}</small><Icon name="arrowDown" size={13} /></button>
           {#if shown('layer')}
             <button class="fbtn" class:on={layerCov !== 'all'} onclick={openLayerFilter} aria-haspopup="dialog">{layerLabel}<Icon name="arrowDown" size={11} /></button>
           {/if}
         </div>
         {#if shown('layer')}
-        <div class="lchart" role="img" aria-label="最近 {layer.points.length} 场叠层，平均 {Math.round(layer.average)} 层">
+        <div class="lchart" role="img" aria-label="最近 {layer.points.length} 场叠层，{avgLabel}">
           <div class="lplot">
             <svg class="lline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              <line class="lavg" x1="0" x2="100" y1={chart.avgY} y2={chart.avgY} />
-              {#if chart.points.length > 1}
-                <polygon class="larea" points={chart.area} />
-                <polyline points={chart.line} />
-              {/if}
+              {#if layer.average !== null}<line class="lavg" x1="0" x2="100" y1={chart.avgY} y2={chart.avgY} />{/if}
+              {#each chart.lines as line}
+                <polygon class="larea" points="{line.first},100 {line.path} {line.last},100" />
+                <polyline points={line.path} />
+              {/each}
             </svg>
-            {#each chart.points as p, i (p.time + i)}
+            {#each chart.points as p, i (i)}
               <span class="lpt" style:left="{p.x}%" style:top="{p.y}%" title={layerTip(p)}>
-                <span class="ldot"></span>
-                <b class="lval term">{p.layer}</b>
+                {#if p.layer !== null}<span class="ldot"></span>{/if}
+                <b class="lval term">{p.layer ?? '—'}</b>
               </span>
             {/each}
           </div>
@@ -368,6 +432,7 @@
         {/if}
       {/if}
 
+      {#if s.operators.length}
       <button class="h5" class:folded={!shown('ops')} onclick={fold('ops')} aria-expanded={shown('ops')}>常用干员 <small>出场局数 · 出场时通关率</small><Icon name="arrowDown" size={13} /></button>
       {#if shown('ops')}
       <div class="ops">
@@ -383,6 +448,7 @@
         {/each}
       </div>
       {/if}
+      {/if}
     {/if}
     </div>
     {/if}
@@ -397,17 +463,17 @@
           <span class="dlg-label" id="layer-cov-label">盟约</span>
           <div class="covpick" role="group" aria-labelledby="layer-cov-label">
             <button type="button" class="pick all" class:on={layerPick === 'all'} aria-pressed={layerPick === 'all'} onclick={() => (layerPick = 'all')}>全部</button>
-            {#each layer.options as o (o.id)}
-              {@const cov = byCov.get(o.id)}
+            {#each layer.options as id (id)}
+              {@const cov = byCov.get(id)}
               {#if cov}
-                <button type="button" class="pick" class:on={layerPick === o.id} aria-pressed={layerPick === o.id} onclick={() => (layerPick = o.id)} title={cov.name}>
-                  <BondIcon id={o.id} size={22} on asButton={false} />
+                <button type="button" class="pick" class:on={layerPick === id} aria-pressed={layerPick === id} onclick={() => (layerPick = id)} title={cov.name}>
+                  <BondIcon id={id} size={22} on asButton={false} />
                   <span>{cov.name}</span>
                 </button>
               {/if}
             {/each}
           </div>
-          <p class="lnote">「全部」时每场取层数最高的盟约；选定盟约时只统计含该盟约的局。只影响这块叠层图。</p>
+          <p class="lnote">全部盟约取每场最高层数，选定后只看含该盟约的对局。缺失的层数用「—」表示，不计入平均值。</p>
         </div>
         <footer class="dlg-foot">
           <button class="apply" value="apply">确定</button>
@@ -603,6 +669,34 @@
     color: var(--fg-1);
     background: var(--bg-0);
   }
+  .loadout {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+  .slots {
+    display: grid;
+    grid-template-columns: repeat(2, 18px);
+    gap: 2px;
+  }
+  .slots .eq {
+    width: 18px;
+    height: 18px;
+  }
+  .slots .eq img {
+    padding: 0;
+  }
+  .slot {
+    display: grid;
+    place-items: center;
+    color: var(--fg-3);
+  }
+  .loose {
+    align-items: center;
+    font-size: var(--fs-sm);
+    color: var(--fg-3);
+  }
   .face {
     position: relative;
     width: 38px;
@@ -619,7 +713,7 @@
     object-fit: contain;
     padding: 3px;
   }
-  .face:hover {
+  button.face:hover {
     box-shadow: 0 0 0 1px var(--mint);
   }
   /* 精锐：右上角金色三角 */
@@ -647,6 +741,7 @@
     flex-basis: 100%;
   }
   dt {
+    flex: none;
     color: var(--fg-3);
   }
   dd {
@@ -711,6 +806,12 @@
   }
   .kpis b {
     font-size: var(--fs-2xl);
+  }
+  .kpis small,
+  .coverage {
+    margin: 0;
+    font-size: var(--fs-2xs);
+    color: var(--fg-3);
   }
   .kpis span {
     font-size: var(--fs-xs);
@@ -851,12 +952,12 @@
     padding: 0 1px;
     border-bottom: 1px solid var(--line);
   }
-  .bar {
+  .round-bar {
     flex: 1;
     max-width: 18px;
     background: var(--bg-4);
   }
-  .bar.ok {
+  .round-bar.ok {
     background: var(--mint);
     box-shadow: var(--mint-glow);
   }

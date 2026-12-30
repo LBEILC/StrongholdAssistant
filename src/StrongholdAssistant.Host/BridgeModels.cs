@@ -119,6 +119,13 @@ public sealed record MatchInfo(string Source, string? StrategyId, CovenantState[
     string[] BannedOperators, string? BossId, string[] EnemyTypes,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RecognizedAt = null)
 {
+    // 仅向界面传本席的只读快照，完整回放帧留在宿主。
+    [JsonIgnore]
+    internal ReplayFrame? Replay { get; init; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal ReplayTable? ReplayTable { get; init; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal LiveShopMark[]? LiveShopMarks { get; init; }
     public StrategyAdvice? StrategyAdvice { get; init; }
     public BanGroup[] BanGroups { get; init; } = [];
     public bool BansScanned { get; init; }

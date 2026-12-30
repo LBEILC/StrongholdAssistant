@@ -184,7 +184,7 @@
           <!-- 一页渲染出错只挡住这一页，别的页照常能切 -->
           <svelte:boundary onerror={(e) => reportUiError(`${app.tab} 页出错`, e)}>
             {#if app.tab === 'match'}
-              <MatchPage />
+              {#key app.matchEpoch}<MatchPage />{/key}
             {:else if app.tab === 'lineup'}
               <LineupPage />
             {:else if app.tab === 'codex'}

@@ -46,6 +46,7 @@ public sealed class GarrisonMap
     public BoardCellType[,] Cells { get; }
     // 保留数据文件中的原始格子字符，供小棋盘使用。
     public string[]? CellRows { get; init; }
+    internal GarrisonMap? BossVariant { get; init; }
     /// <summary>Ordered ground routes, each from a spawn to the defense point.</summary>
     public IReadOnlyList<IReadOnlyList<BoardCell>> Routes { get; }
     /// <summary>The map's special tiles (garrison_maps.json terrain).</summary>
@@ -77,5 +78,9 @@ public sealed class GarrisonMap
 public sealed class GarrisonBoardData
 {
     public required IReadOnlyList<GarrisonMap> Maps { get; init; }
-    public GarrisonMap? Find(string id) => Maps.FirstOrDefault(m => m.Id == id);
+    public GarrisonMap? Find(string id, bool bossRound = false)
+    {
+        var map = Maps.FirstOrDefault(m => m.Id == id);
+        return bossRound ? map?.BossVariant ?? map : map;
+    }
 }

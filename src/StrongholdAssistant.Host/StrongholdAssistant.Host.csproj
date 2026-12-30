@@ -29,6 +29,21 @@
     <Content Include="../../data/skills/skchr_acast_1.webp;../../data/skills/skchr_pithst_1.webp" Link="ui/assets/data/skills/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../data/modules/uniequip_002_pithst.webp" Link="ui/assets/data/modules/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <LiveInputs Include="../replay/**/*.ts;../replay/**/*.mts;../replay/**/*.mjs;../replay/**/*.json;../ui/package-lock.json" />
+    <EmbeddedResource Include="../../out/embedded/live.js" LogicalName="Stronghold.Live.js" />
+  </ItemGroup>
+  <!-- 权重仅供本地非商业验证。正式构建和发布不加载、不复制。 -->
+  <PropertyGroup Condition="'$(WithPlacementModel)' == 'true' and '$(ReleaseBuild)' != 'true'">
+    <DefineConstants>$(DefineConstants);SA_PLACEMENT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WithPlacementModel)' == 'true' and '$(ReleaseBuild)' != 'true'">
+    <Content Include="../../out/placement-local/sa_placement.dll;../../out/placement-local/placement-v0.2.0.genrs;../../out/placement-local/NOTICE.txt"
+             Link="placement/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+  <Target Name="BuildLiveEngine" BeforeTargets="PrepareForBuild" Inputs="@(LiveInputs)" Outputs="../../out/embedded/live.js">
+    <Exec Command="node ../replay/build-embedded.mjs" />
+  </Target>
   <Target Name="RequireBuiltUi" BeforeTargets="PrepareForBuild">
     <Error Condition="!Exists('$(MSBuildProjectDirectory)/../ui/dist/index.html')" Text="界面产物不存在，请先运行 npm --prefix src/ui run build" />
   </Target>
