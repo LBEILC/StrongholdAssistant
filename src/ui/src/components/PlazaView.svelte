@@ -7,6 +7,8 @@
   import Icon from './Icon.svelte'
   import BondIcon from './BondIcon.svelte'
   import { currentGameVersion } from '../lib/share-version'
+  import { matchLineups } from '../lib/matchLineups.svelte'
+  import { matchPage, rankGuides, type MatchPage } from '../lib/matchGuides'
   import BondPick from './BondPick.svelte'
   import StrategyGrid from './StrategyGrid.svelte'
   import { asset } from '../lib/assets'
@@ -18,6 +20,7 @@
   let sort = $state<Sort>(app.match.source !== 'none' ? 'match' : 'hot')
   let posts = $state<Post[]>([])
   let cursor = $state<string | null>(null)
+  let order: MatchPage['order'] = 'new'
   let loading = $state(false)
   let error = $state('')
   let seq = 0
@@ -58,7 +61,7 @@
 
   // 先显示上次的列表（v0.9.3）：同样的排序和筛选，第一页存在本机，打开时先摆出来，后台再刷新
   const CACHE = 'sa_plaza_lists'
-  type Cached = Record<string, { posts: Post[]; cursor: string | null; at: number }>
+  type Cached = Record<string, { posts: Post[]; cursor: string | null; at: number; order?: MatchPage['order'] }>
   const readCache = (): Cached => {
     try {
       return JSON.parse(localStorage.getItem(CACHE) ?? '{}')
@@ -68,7 +71,7 @@
   }
   function writeCache(key: string, posts: Post[], cursor: string | null) {
     const all = readCache()
-    all[key] = { posts, cursor, at: Date.now() }
+    all[key] = { posts, cursor, at: Date.now(), ...(sort === 'match' && { order }) }
     // 只留最近用过的 6 种
     const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 6)
     try {
@@ -86,23 +89,31 @@
       cursor = null
       return
     }
-    // 收藏跟账号走，换账号会串，不缓存
-    const key = sort === 'favorite' ? '' : JSON.stringify([sort === 'match' ? 'hot' : sort, f.q, [...f.covenants].sort(), f.strategy, f.author?.id ?? null])
-    if (!more && key) {
-      const c = readCache()[key]
-      if (c) {
-        posts = c.posts
-        cursor = c.cursor
-      }
+    // 收藏跟账号走，不缓存。本局混合了最新和热门，不能再共用热门的缓存和游标。
+    const key = sort === 'favorite' ? '' : JSON.stringify([sort, f.q, [...f.covenants].sort(), f.strategy, f.author?.id ?? null])
+    if (!more) {
+      const c = key ? readCache()[key] : undefined
+      posts = c?.posts ?? []
+      cursor = c?.cursor ?? null
+      order = c?.order ?? 'new'
     }
     loading = true
     error = ''
     try {
-      const r = await plaza.list({ sort: sort === 'match' ? 'hot' : sort, q: f.q, covenant: f.covenants, strategy: f.strategy, author: f.author?.id, cursor: more ? cursor : null })
-      if (my !== seq) return
-      posts = more ? [...posts, ...r.posts] : r.posts
-      cursor = r.cursor
-      if (!more && key) writeCache(key, r.posts, r.cursor)
+      const filters = { q: f.q, covenant: f.covenants, strategy: f.strategy, author: f.author?.id }
+      if (sort === 'match') {
+        const page = await matchPage((sort, cursor) => plaza.list({ ...filters, sort, cursor }), more ? { posts, cursor, order } : undefined)
+        if (my !== seq) return
+        posts = page.posts
+        cursor = page.cursor
+        order = page.order
+      } else {
+        const r = await plaza.list({ ...filters, sort, cursor: more ? cursor : null })
+        if (my !== seq) return
+        posts = more ? [...posts, ...r.posts] : r.posts
+        cursor = r.cursor
+      }
+      if (!more && key) writeCache(key, posts, cursor)
     } catch (e) {
       if (my === seq) error = (e as Error).message
     } finally {
@@ -119,14 +130,14 @@
     plaza.check()
   })
 
-  // 本局排序在本地算：只看当期能导入的，按阵容适配度（不完整盟约 × 100 + 被禁人数）排，热度次之
+  // current 表示本赛季能导入，同赛季的旧客户端版本仍可查看。
   const shown = $derived(
     sort === 'match'
-      ? posts
-          .filter((p) => p.current)
-          .map((p) => ({ p, pen: app.lineupPenalty(postToLineup(p)) }))
-          .sort((a, b) => a.pen - b.pen)
-          .map((x) => x.p)
+      ? rankGuides(posts.filter(p => p.current), matchLineups.plan, p => ({
+          lineup: { ...postToLineup(p), groups: p.lineup.groups },
+          current: p.gameVersion === currentGameVersion,
+          updated: p.updatedAt || p.createdAt,
+        }))
       : posts,
   )
 
@@ -270,7 +281,7 @@
   <div class="state"><p>收藏跟着广场账号走，登录后在这里看收藏的阵容。</p><button class="retry" disabled={plaza.loggingIn} onclick={() => plaza.login().catch((e) => app.showToast(e.message, true))}>{plaza.loggingIn ? '等待登录…' : '登录'}</button></div>
 {:else if error && !posts.length}
   <div class="state"><p>{error}</p><button class="retry" onclick={() => load()}>重试</button></div>
-{:else if !shown.length && !loading}
+{:else if !shown.length && !loading && !(sort === 'match' && cursor)}
   <div class="state"><p>{f.q || count ? '没有符合条件的阵容，换个关键词或筛选试试。' : sort === 'favorite' ? '还没有收藏。打开广场里的阵容，点「收藏」就会出现在这里。' : sort === 'featured' ? '还没有精选阵容。' : '广场里还没有阵容。在「我的阵容」里右键阵容卡「发布到广场」，做第一个分享的人。'}</p></div>
 {:else}
   {#if error}<p class="stale">{error} 下面是上次的结果。<button class="link" onclick={() => load()}>重试</button></p>{/if}
@@ -315,10 +326,10 @@
       </div>
     {/each}
   </div>
-  {#if cursor && sort !== 'match'}
+  {#if cursor}
     <button class="more" disabled={loading} onclick={() => load(true)}>{loading ? '加载中…' : '加载更多'}</button>
   {/if}
-  {#if sort === 'match'}<p class="note">本局排序取热门前 50 套{f.q || count ? '符合条件的' : ''}里当期能用的，按本局盟约和禁用排。</p>{/if}
+  {#if sort === 'match'}<p class="note">已读到 {shown.length} 套，按本局适配、游戏版本和更新时间排。</p>{/if}
 {/if}
 {#if loading && !posts.length}<p class="state muted">加载中…</p>{/if}
 

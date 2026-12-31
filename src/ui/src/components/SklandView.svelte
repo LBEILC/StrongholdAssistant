@@ -17,6 +17,9 @@
   import { app } from '../lib/state.svelte'
   import { api, type Lineup, type SklandGuideItem } from '../lib/api'
   import { guideToLineup } from '../lib/skland'
+  import { matchLineups } from '../lib/matchLineups.svelte'
+  import { rankGuides } from '../lib/matchGuides'
+  import { gameVersions } from '../lib/game-versions'
   import { asset } from '../lib/assets'
   import LineupCard from './LineupCard.svelte'
   import Icon from './Icon.svelte'
@@ -29,6 +32,7 @@
   // 「本局」排序只在已经读到的这些里排（不是森空岛全部攻略），按本局盟约和禁用
   const hasMatch = $derived(app.match.source !== 'none')
   const isAll = $derived(st.section === 'all')
+  const listSort = $derived(st.sort === 'latest' ? 'latest' : 'recommended')
 
   let items = $state<SklandGuideItem[]>([])
   let token = $state<string | null>(null)
@@ -48,7 +52,7 @@
       const r = await api.sklandGuides({
         section: st.section,
         keyword: st.q,
-        ...(isAll && { sort: st.sort === 'latest' ? 'latest' : 'recommended', core: st.core, extras: st.extras, strategyId: st.strategy }),
+        ...(isAll && { sort: listSort, core: st.core, extras: st.extras, strategyId: st.strategy }),
         ...(more && token && { pageToken: token }),
       })
       if (my !== seq) return
@@ -68,7 +72,7 @@
   }
   // 「本局」和「推荐」取的是同一份数据，切换不重新读
   $effect(() => {
-    void [st.section, st.sort === 'latest', st.q, st.core, st.extras, st.strategy]
+    void [st.section, listSort, st.q, st.core, st.extras, st.strategy]
     untrack(() => load())
   })
 
@@ -121,12 +125,18 @@
     st.strategy = null
   }
 
-  // 列表：自带攻略的换成阵容；「本局」在已读到的里按阵容适配度排（不完整盟约 × 100 + 被禁人数）
+  // 森空岛提供的是赛季标识，并非客户端版本号。
+  const season = gameVersions[0].season.split('/').at(-1)
   const cards = $derived(items.map((it) => ({ it, sk: it.guide ? guideToLineup(it.guide, app.catalog) : null })))
   const shown = $derived(
     st.sort === 'match' && isAll
-      ? [...cards].sort((a, b) => (pageOf.get(a.it.id) ?? 0) - (pageOf.get(b.it.id) ?? 0)
-          || (a.sk ? app.lineupPenalty(a.sk.lineup) : 1e9) - (b.sk ? app.lineupPenalty(b.sk.lineup) : 1e9))
+      ? rankGuides(cards, matchLineups.plan, ({ it, sk }) => ({
+          page: pageOf.get(it.id),
+          lineup: sk?.lineup ?? null,
+          unknown: sk ? sk.unknown.operators + sk.unknown.equipment : 0,
+          current: it.guide?.versionId?.split('/').at(-1) === season,
+          updated: it.editedAt,
+        }))
       : cards,
   )
   const num = (n: number) => (n >= 10000 ? `${(n / 10000).toFixed(1)}万` : String(n))
@@ -280,7 +290,7 @@
       <button class="retry" disabled={logging} onclick={login}>{logging ? '等待登录…' : '登录森空岛'}</button>
     </div>
   {/if}
-  {#if st.sort === 'match' && isAll}<p class="note">「本局」只在已经读到的 {items.length} 篇里排，按本局盟约和禁用；往下加载会一起排。</p>{/if}
+  {#if st.sort === 'match' && isAll}<p class="note">已读到 {items.length} 篇。每页按本局适配、赛季和更新时间排，加载更多时接在下面。</p>{/if}
 {/if}
 {#if loading && !items.length}<p class="state muted">正在读森空岛…</p>{/if}
 
